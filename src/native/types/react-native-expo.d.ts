@@ -23,6 +23,7 @@ declare module 'react-native' {
     flexGrow?: number;
     flexShrink?: number;
     flexDirection?: 'row' | 'column' | 'row-reverse' | 'column-reverse';
+    flexWrap?: 'wrap' | 'nowrap' | 'wrap-reverse';
     alignItems?: 'flex-start' | 'flex-end' | 'center' | 'stretch' | 'baseline';
     justifyContent?:
       | 'flex-start'
@@ -58,6 +59,8 @@ declare module 'react-native' {
     marginHorizontal?: number;
     marginVertical?: number;
     gap?: number;
+    rowGap?: number;
+    columnGap?: number;
     backgroundColor?: string;
     borderColor?: string;
     borderWidth?: number;
@@ -93,12 +96,13 @@ declare module 'react-native' {
     accessible?: boolean;
     accessibilityLabel?: string;
     accessibilityHint?: string;
-    accessibilityRole?: 'none' | 'button' | 'link' | 'header' | 'text' | 'alert' | 'image';
+    accessibilityRole?: 'none' | 'button' | 'link' | 'header' | 'text' | 'alert' | 'image' | 'tab';
     accessibilityLiveRegion?: 'none' | 'polite' | 'assertive';
     accessibilityState?: {
       disabled?: boolean;
       busy?: boolean;
       selected?: boolean;
+      checked?: boolean;
     };
     importantForAccessibility?: 'auto' | 'yes' | 'no' | 'no-hide-descendants';
   }
@@ -132,9 +136,11 @@ declare module 'react-native' {
     autoCorrect?: boolean;
     autoComplete?: string;
     textContentType?: string;
-    returnKeyType?: 'done' | 'next' | 'go' | 'send';
+    returnKeyType?: 'done' | 'next' | 'go' | 'send' | 'search';
     maxLength?: number;
     editable?: boolean;
+    multiline?: boolean;
+    numberOfLines?: number;
     selectionColor?: string;
     ref?: React.Ref<TextInput>;
   }
@@ -154,8 +160,19 @@ declare module 'react-native' {
     contentContainerStyle?: StyleProp<ViewStyle>;
     keyboardShouldPersistTaps?: 'always' | 'never' | 'handled';
     showsVerticalScrollIndicator?: boolean;
+    showsHorizontalScrollIndicator?: boolean;
+    horizontal?: boolean;
     bounces?: boolean;
   }
+
+  export interface SwitchProps extends AccessibilityProps {
+    value?: boolean;
+    onValueChange?: (value: boolean) => void;
+    trackColor?: { false?: string; true?: string };
+    thumbColor?: string;
+  }
+
+  export const Switch: React.FC<SwitchProps>;
 
   export interface KeyboardAvoidingViewProps extends ViewProps {
     behavior?: 'height' | 'position' | 'padding';

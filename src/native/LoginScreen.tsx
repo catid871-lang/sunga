@@ -23,6 +23,7 @@ import {
   formatPhoneDisplay,
   isLoginFormSubmittable,
   LoginValidationErrors,
+  sanitizePhoneDigits,
   validateLoginFields,
 } from '../utils/authValidation';
 import { AuthInput } from './components/AuthInput';
@@ -39,6 +40,11 @@ export interface LoginScreenProps {
    * (compatible Expo Router, React Navigation ou navigation personnalisée).
    */
   onNavigateToRegister?: () => void;
+  /**
+   * Callback optionnel après validation locale de démonstration pour accéder
+   * aux écrans principaux SUNGA sans conserver le mot de passe.
+   */
+  onAuthDemoSuccess?: (seed: { dialCode: string; phoneDigits: string }) => void;
 }
 
 /**
@@ -46,7 +52,10 @@ export interface LoginScreenProps {
  * Compatible Android en priorité et iOS dès le départ.
  * Aucun backend connecté à ce stade ; validation locale isolée dans handleLogin().
  */
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onNavigateToRegister }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({
+  onNavigateToRegister,
+  onAuthDemoSuccess,
+}) => {
   const { height, width } = useWindowDimensions();
   const isCompactScreen = height < 680 || width < 360;
 
@@ -118,6 +127,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onNavigateToRegister }
       }
 
       setFeedbackMessage(outcome.message);
+      onAuthDemoSuccess?.({
+        dialCode: selectedCountry.dialCode,
+        phoneDigits: sanitizePhoneDigits(phoneNumber),
+      });
     } finally {
       setIsLoading(false);
     }

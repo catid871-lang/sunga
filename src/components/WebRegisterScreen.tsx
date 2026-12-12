@@ -16,6 +16,7 @@ import {
   isRegisterFormSubmittable,
   RegisterFormInput,
   RegisterValidationErrors,
+  sanitizePhoneDigits,
   validateRegisterFields,
 } from '../utils/authValidation';
 import { WebAccountTypeSelector } from './WebAccountTypeSelector';
@@ -24,12 +25,25 @@ import { WebBrandHeader } from './WebBrandHeader';
 import { WebGlassCard } from './WebGlassCard';
 import { WebPrimaryButton } from './WebPrimaryButton';
 
+export interface RegisterDemoSeed {
+  accountType: AccountType;
+  lastName: string;
+  middleName: string;
+  firstName: string;
+  dialCode: string;
+  phoneDigits: string;
+  commune: string;
+  quartier: string;
+}
+
 interface WebRegisterScreenProps {
   onNavigateToLogin: () => void;
+  onRegisterDemoSuccess?: (seed: RegisterDemoSeed) => void;
 }
 
 export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
   onNavigateToLogin,
+  onRegisterDemoSuccess,
 }) => {
   const [accountType, setAccountType] = useState<AccountType | null>(null);
   const [lastName, setLastName] = useState('');
@@ -114,6 +128,18 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
       }
 
       setNoticeMessage(outcome.message);
+      if (accountType) {
+        onRegisterDemoSuccess?.({
+          accountType,
+          lastName: lastName.trim(),
+          middleName: middleName.trim(),
+          firstName: firstName.trim(),
+          dialCode: selectedCountry.dialCode,
+          phoneDigits: sanitizePhoneDigits(phone),
+          commune,
+          quartier: quartier.trim(),
+        });
+      }
     } finally {
       setIsLoading(false);
     }

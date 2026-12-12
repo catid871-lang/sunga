@@ -23,6 +23,7 @@ import {
   isRegisterFormSubmittable,
   RegisterFormInput,
   RegisterValidationErrors,
+  sanitizePhoneDigits,
   validateRegisterFields,
 } from '../utils/authValidation';
 import { AccountTypeSelector } from './components/AccountTypeSelector';
@@ -40,6 +41,19 @@ export interface RegisterScreenProps {
    * (compatible Expo Router, React Navigation ou navigation personnalisée).
    */
   onNavigateToLogin?: () => void;
+  /**
+   * Transmet les informations non sensibles saisies pour pré-remplir le profil local.
+   */
+  onRegisterDemoSuccess?: (seed: {
+    accountType: AccountType;
+    lastName: string;
+    middleName: string;
+    firstName: string;
+    dialCode: string;
+    phoneDigits: string;
+    commune: string;
+    quartier: string;
+  }) => void;
 }
 
 /**
@@ -47,7 +61,10 @@ export interface RegisterScreenProps {
  * Réutilise la direction artistique, le thème et les composants de LoginScreen.
  * Validation locale uniquement, sans base de données ni backend connecté.
  */
-export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onNavigateToLogin }) => {
+export const RegisterScreen: React.FC<RegisterScreenProps> = ({
+  onNavigateToLogin,
+  onRegisterDemoSuccess,
+}) => {
   const { height, width } = useWindowDimensions();
   const isCompactScreen = height < 680 || width < 360;
 
@@ -151,6 +168,18 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onNavigateToLogi
       }
 
       setFeedbackMessage(outcome.message);
+      if (accountType) {
+        onRegisterDemoSuccess?.({
+          accountType,
+          lastName: lastName.trim(),
+          middleName: middleName.trim(),
+          firstName: firstName.trim(),
+          dialCode: selectedCountry.dialCode,
+          phoneDigits: sanitizePhoneDigits(phone),
+          commune,
+          quartier: quartier.trim(),
+        });
+      }
     } finally {
       setIsLoading(false);
     }

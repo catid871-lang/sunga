@@ -1,30 +1,100 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Info } from 'lucide-react';
 import { CountryDialCode, DEFAULT_COUNTRY_CODE } from './data/countryCodes';
+import {
+  DEFAULT_DEMO_PROFILE,
+  DEMO_CONVERSATIONS,
+  DemoConversation,
+  DemoProvider,
+  ServiceCategoryId,
+  UserProfileState,
+} from './data/sungaMockData';
 import {
   executeIsolatedLogin,
   formatPhoneDisplay,
   isLoginFormSubmittable,
   LoginValidationErrors,
+  sanitizePhoneDigits,
   validateLoginFields,
 } from './utils/authValidation';
+import {
+  appendDemoMessage,
+  INITIAL_SEARCH_FILTERS,
+  MainTabId,
+  markConversationAsRead,
+  openOrCreateProviderConversation,
+  ProviderSearchFilters,
+} from './utils/sungaLogic';
 import { WebAuthInput } from './components/WebAuthInput';
 import { WebBackgroundEffects } from './components/WebBackgroundEffects';
 import { WebBrandHeader } from './components/WebBrandHeader';
 import { WebGlassCard } from './components/WebGlassCard';
 import { WebPrimaryButton } from './components/WebPrimaryButton';
 import { WebRegisterScreen } from './components/WebRegisterScreen';
+import { WebBottomNavigation } from './components/main/WebBottomNavigation';
+import { WebChatScreen } from './components/main/WebChatScreen';
+import { WebHomeScreen } from './components/main/WebHomeScreen';
+import { WebProfileScreen } from './components/main/WebProfileScreen';
+import { WebProviderDetailModal } from './components/main/WebProviderDetailModal';
+import { WebSearchScreen } from './components/main/WebSearchScreen';
+import { WebSettingsScreen } from './components/main/WebSettingsScreen';
 
-type AuthRoute = 'login' | 'register';
+type AppRoute = 'login' | 'register' | 'main';
+
+const TAB_TITLES: Record<MainTabId, string> = {
+  home: 'SUNGA — Accueil',
+  search: 'SUNGA — Recherche',
+  chat: 'SUNGA — Messages',
+  profile: 'SUNGA — Profil',
+  settings: 'SUNGA — Paramètres',
+};
+
+function getInitialRoute(): AppRoute {
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autostart') === '1') {
+      return 'main';
+    }
+  }
+  return 'login';
+}
 
 export default function App() {
-  const [activeRoute, setActiveRoute] = useState<AuthRoute>('login');
+  const [activeRoute, setActiveRoute] = useState<AppRoute>(getInitialRoute);
+  const [activeTab, setActiveTab] = useState<MainTabId>('home');
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (activeRoute === 'login') {
+      document.title = 'SUNGA — Connexion';
+    } else if (activeRoute === 'register') {
+      document.title = 'SUNGA — Créer un compte';
+    } else {
+      document.title = TAB_TITLES[activeTab];
+    }
+  }, [activeRoute, activeTab]);
+
   const [selectedCountry, setSelectedCountry] = useState<CountryDialCode>(DEFAULT_COUNTRY_CODE);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<LoginValidationErrors>({});
   const [isLoading, setIsLoading] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+
+  const [profile, setProfile] = useState<UserProfileState>(DEFAULT_DEMO_PROFILE);
+  const [searchFilters, setSearchFilters] = useState<ProviderSearchFilters>(
+    INITIAL_SEARCH_FILTERS,
+  );
+  const [conversations, setConversations] = useState<readonly DemoConversation[]>(
+    DEMO_CONVERSATIONS,
+  );
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [selectedProvider, setSelectedProvider] = useState<DemoProvider | null>(null);
+
+  const unreadChatCount = useMemo(
+    () => conversations.reduce((sum, c) => sum + c.unreadCount, 0),
+    [conversations],
+  );
 
   const isSubmitEnabled = isLoginFormSubmittable(phoneNumber, password);
 
@@ -52,6 +122,13 @@ export default function App() {
     setSelectedCountry(country);
     setPhoneNumber((prev) => formatPhoneDisplay(prev, country.maxDigits));
     setErrors((prev) => ({ ...prev, phone: undefined }));
+  };
+
+  const navigateTo = (route: AppRoute) => {
+    setActiveRoute(route);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   /**
@@ -84,6 +161,14 @@ export default function App() {
       }
 
       setNoticeMessage(outcome.message);
+      setProfile((prev) => ({
+        ...prev,
+        dialCode: selectedCountry.dialCode,
+        phoneDigits: sanitizePhoneDigits(phoneNumber),
+      }));
+      setPassword('');
+      setActiveTab('home');
+      navigateTo('main');
     } finally {
       setIsLoading(false);
     }
@@ -95,19 +180,117 @@ export default function App() {
     );
   };
 
-  const navigateTo = (route: AuthRoute) => {
-    setActiveRoute(route);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+  const handleHomeSearch = (query: string, categoryId?: ServiceCategoryId) => {
+    setSearchFilters((prev) => ({
+      ...prev,
+      query,
+      categoryId: categoryId ?? prev.categoryId,
+      userCommune: profile.commune,
+    }));
+    setActiveTab('search');
   };
+
+  const handleStartChatWithProvider = (provider: DemoProvider) => {
+    const result = openOrCreateProviderConversation(conversations, provider);
+    setConversations(result.conversations);
+    setActiveConversationId(result.conversationId);
+    setSelectedProvider(null);
+    setActiveTab('chat');
+  };
+
+  if (activeRoute === 'main') {
+    return (
+      <div className="relative min-h-dvh w-full overflow-x-hidden bg-black pb-24">
+        <WebBackgroundEffects />
+
+        <main className="relative z-10 mx-auto w-full max-w-5xl px-4 pt-5 sm:px-6 sm:pt-7">
+          {activeTab === 'home' ? (
+            <WebHomeScreen
+              firstName={profile.firstName}
+              onSearchSubmit={handleHomeSearch}
+              onSelectProvider={setSelectedProvider}
+            />
+          ) : null}
+
+          {activeTab === 'search' ? (
+            <WebSearchScreen
+              filters={searchFilters}
+              onChangeFilters={setSearchFilters}
+              onSelectProvider={setSelectedProvider}
+            />
+          ) : null}
+
+          {activeTab === 'chat' ? (
+            <WebChatScreen
+              conversations={conversations}
+              activeConversationId={activeConversationId}
+              onOpenConversation={(id) => {
+                setConversations((prev) => markConversationAsRead(prev, id));
+                setActiveConversationId(id);
+              }}
+              onCloseConversation={() => setActiveConversationId(null)}
+              onSendMessage={(id, text) =>
+                setConversations((prev) => appendDemoMessage(prev, id, text))
+              }
+            />
+          ) : null}
+
+          {activeTab === 'profile' ? (
+            <WebProfileScreen
+              profile={profile}
+              onUpdateProfile={setProfile}
+              onSignOutToLogin={() => navigateTo('login')}
+            />
+          ) : null}
+
+          {activeTab === 'settings' ? (
+            <WebSettingsScreen onBackToLogin={() => navigateTo('login')} />
+          ) : null}
+        </main>
+
+        <WebBottomNavigation
+          activeTab={activeTab}
+          onSelectTab={(tab) => {
+            setActiveTab(tab);
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }}
+          unreadChatCount={unreadChatCount}
+        />
+
+        <WebProviderDetailModal
+          provider={selectedProvider}
+          onClose={() => setSelectedProvider(null)}
+          onStartChat={handleStartChatWithProvider}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="relative flex min-h-dvh w-full flex-col justify-center overflow-x-hidden bg-black px-4 py-6 sm:px-6 sm:py-10">
       <WebBackgroundEffects />
 
       {activeRoute === 'register' ? (
-        <WebRegisterScreen onNavigateToLogin={() => navigateTo('login')} />
+        <WebRegisterScreen
+          onNavigateToLogin={() => navigateTo('login')}
+          onRegisterDemoSuccess={(seed) => {
+            setProfile((prev) => ({
+              ...prev,
+              accountType: seed.accountType,
+              lastName: seed.lastName,
+              middleName: seed.middleName,
+              firstName: seed.firstName,
+              dialCode: seed.dialCode,
+              phoneDigits: seed.phoneDigits,
+              commune: seed.commune,
+              quartier: seed.quartier,
+            }));
+            setActiveTab('home');
+            navigateTo('main');
+          }}
+        />
       ) : (
         <main className="relative z-10 mx-auto flex w-full max-w-[420px] flex-col items-center">
           {/* A. En-tête de marque */}
@@ -185,7 +368,7 @@ export default function App() {
 
               {/* G. Création de compte */}
               <div className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[13.5px] leading-5">
-                <span className="text-[#F5F7FF]/75">Vous n'avez pas encore de compte ?</span>
+                <span className="text-[#F5F7FF]/75">Vous n&apos;avez pas encore de compte ?</span>
                 <button
                   type="button"
                   onClick={() => navigateTo('register')}
