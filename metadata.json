@@ -1,0 +1,6 @@
+{
+  "name": "SUNGA — Connexion",
+  "description": "Écran de connexion SUNGA pour connecter les habitants de Kinshasa aux prestataires de services fiables.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
