@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { DemoProvider, ProviderPromotion } from '../../data/sungaMockData';
 import { SUNGA_COLORS, SUNGA_SURFACES } from '../theme/colors';
 import { SUNGA_FONTS } from '../theme/typography';
+import { S1Badge } from './S1Badge';
 import { ProviderImage, ProviderVideoPreview } from './media/ProviderMedia';
 
 interface VerticalCardProps {
@@ -79,8 +80,7 @@ export const ShowcasePhotoCard: React.FC<VerticalCardProps> = ({
         </Pressable>
 
         <View style={styles.topBadge}>
-          <Ionicons name="sparkles" size={11} color={SUNGA_COLORS.white} />
-          <Text style={styles.topBadgeText}>Mis en avant</Text>
+          <S1Badge size="sm" />
         </View>
       </View>
 
@@ -117,8 +117,7 @@ export const ShowcaseVideoCard: React.FC<ShowcaseVideoCardProps> = ({
         />
 
         <View style={styles.topBadge}>
-          <Ionicons name="sparkles" size={11} color={SUNGA_COLORS.white} />
-          <Text style={styles.topBadgeText}>Mis en avant</Text>
+          <S1Badge size="sm" />
         </View>
       </View>
 
@@ -176,18 +175,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 8,
     left: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderRadius: 6,
-    backgroundColor: SUNGA_COLORS.orangePrimary,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  topBadgeText: {
-    fontFamily: SUNGA_FONTS.bold,
-    fontSize: 11,
-    color: SUNGA_COLORS.white,
   },
   body: {
     paddingHorizontal: 10,

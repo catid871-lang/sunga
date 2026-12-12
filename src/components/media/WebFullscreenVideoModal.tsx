@@ -10,6 +10,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { DemoProvider } from '../../data/sungaMockData';
+import { S1Badge } from '../S1Badge';
 
 export interface FullscreenVideoTarget {
   provider: DemoProvider;
@@ -130,12 +131,7 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          {target.isPromoted ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF7900] px-2.5 py-1 text-[0.8125rem] font-bold text-[#FFFFFF]">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Mis en avant
-            </span>
-          ) : null}
+          {target.isPromoted ? <S1Badge size="md" /> : null}
           {target.provider.isVerified ? (
             <span className="inline-flex items-center gap-1 rounded-lg border border-[#FFFFFF]/25 bg-[#FFFFFF]/10 px-2.5 py-1 text-[0.8125rem] font-medium text-[#FFFFFF]">
               <BadgeCheck className="h-3.5 w-3.5 text-[#FF922E]" aria-hidden="true" />

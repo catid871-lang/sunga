@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { DemoProvider } from '../../../data/sungaMockData';
+import { S1Badge } from '../S1Badge';
 import { SUNGA_COLORS } from '../../theme/colors';
 import { SUNGA_FONTS } from '../../theme/typography';
 
@@ -49,11 +50,7 @@ export const FullscreenVideoModal: React.FC<FullscreenVideoModalProps> = ({
             <Text style={styles.backText}>Retour</Text>
           </Pressable>
 
-          {target.isPromoted ? (
-            <View style={styles.promotedPill}>
-              <Text style={styles.promotedText}>Mis en avant</Text>
-            </View>
-          ) : null}
+          {target.isPromoted ? <S1Badge size="md" /> : null}
         </View>
 
         <View style={styles.stage}>

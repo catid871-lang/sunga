@@ -20,8 +20,11 @@ import { AuthInput, SelectOptionItem } from '../components/AuthInput';
 import { ProviderImage } from '../components/media/ProviderMedia';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ProfileHeader } from '../components/ProfileHeader';
+import { S1Badge } from '../components/S1Badge';
+import { S1Logo } from '../components/S1Logo';
 import { SUNGA_COLORS, SUNGA_SURFACES } from '../theme/colors';
 import { SUNGA_FONTS } from '../theme/typography';
+import { S1CenterScreen } from './S1CenterScreen';
 
 interface ProfileScreenProps {
   profile: UserProfileState;
@@ -35,6 +38,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onSignOutToLogin,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
+  const [showS1Center, setShowS1Center] = useState(false);
   const [draft, setDraft] = useState<UserProfileState>(profile);
   const [errors, setErrors] = useState<ProfileEditValidationErrors>({});
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
@@ -138,10 +142,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <View style={styles.visibilityCard}>
           <View style={styles.providerHead}>
             <Text style={styles.sectionTitle}>Ma visibilité sur SUNGA</Text>
-            <View style={styles.promoBadge}>
-              <Ionicons name="sparkles" size={14} color={SUNGA_COLORS.white} />
-              <Text style={styles.promoBadgeText}>À LA UNE</Text>
-            </View>
+            <S1Badge size="sm" />
           </View>
 
           <InfoRow
@@ -207,6 +208,41 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           ) : null}
         </View>
       ) : null}
+
+      {/* Centre SUNGA ONE (S1) */}
+      {isProvider ? (
+        <View style={styles.s1Card}>
+          <View style={styles.s1Top}>
+            <S1Logo size="md" variant="icon" />
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.s1CardTitle}>SUNGA ONE</Text>
+                <View style={styles.s1Pill}>
+                  <Text style={styles.s1PillText}>S1</Text>
+                </View>
+              </View>
+              <Text style={styles.s1CardDesc}>
+                Centre des avantages payants, promotions, vérifications et paiements
+              </Text>
+            </View>
+          </View>
+          <Pressable
+            onPress={() => setShowS1Center(true)}
+            style={styles.openS1Btn}
+            accessibilityRole="button"
+          >
+            <Text style={styles.openS1BtnText}>Accéder au Centre S1</Text>
+            <Ionicons name="arrow-forward" size={16} color={SUNGA_COLORS.white} />
+          </Pressable>
+        </View>
+      ) : null}
+
+      <S1CenterScreen
+        visible={showS1Center}
+        profile={profile}
+        onClose={() => setShowS1Center(false)}
+        onUpdateProfile={onUpdateProfile}
+      />
 
       <PrimaryButton
         title="Modifier mon profil"
@@ -563,6 +599,58 @@ const styles = StyleSheet.create({
   buyPromoBtnText: {
     fontFamily: SUNGA_FONTS.bold,
     fontSize: 15,
+    color: SUNGA_COLORS.white,
+  },
+  s1Card: {
+    backgroundColor: '#05091F',
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.orangePrimary,
+    padding: 18,
+    marginBottom: 16,
+    gap: 14,
+  },
+  s1Top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  s1CardTitle: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 17,
+    color: SUNGA_COLORS.white,
+  },
+  s1Pill: {
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  s1PillText: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 10,
+    color: SUNGA_COLORS.white,
+  },
+  s1CardDesc: {
+    fontFamily: SUNGA_FONTS.regular,
+    fontSize: 12,
+    color: '#D9D9D9',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  openS1Btn: {
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  openS1BtnText: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 14,
     color: SUNGA_COLORS.white,
   },
 });

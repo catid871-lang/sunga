@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
-  Clock,
   FileText,
   MessageSquare,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   X,
@@ -18,8 +16,15 @@ import {
   S1VerificationDetails,
 } from '../../data/sungaOneData';
 import { UserProfileState } from '../../data/sungaMockData';
-import { S1Badge } from '../S1Badge';
-import { S1Logo } from '../S1Logo';
+import {
+  S1AutoReplySettings,
+  S1Badge,
+  S1Logo,
+  S1PaymentHistory,
+  S1PromotionManager,
+  S1ServiceCard,
+  S1VerificationRequest,
+} from '../s1';
 
 interface S1CenterScreenProps {
   profile: UserProfileState;
@@ -33,8 +38,8 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
   onUpdateProfile,
 }) => {
   const [activeTab, setActiveTab] = useState<'services' | 'promos' | 'verification' | 'autoreply' | 'payments'>('services');
-  const [services, setServices] = useState<readonly S1ServiceItem[]>(INITIAL_S1_SERVICES);
-  const [transactions, setTransactions] = useState<readonly S1TransactionItem[]>(INITIAL_S1_TRANSACTIONS);
+  const [services] = useState<readonly S1ServiceItem[]>(INITIAL_S1_SERVICES);
+  const [transactions] = useState<readonly S1TransactionItem[]>(INITIAL_S1_TRANSACTIONS);
   const [verification, setVerification] = useState<S1VerificationDetails>({
     status: profile.providerDetails.isVerifiedDemo ? 'approved' : 'pending',
     submittedDate: '01 Déc 2026',
@@ -67,17 +72,18 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
     );
   };
 
-  const handleRequestVerification = () => {
+  const handleRequestVerification = (docName: string) => {
     setVerification((prev) => ({
       ...prev,
       status: 'in_progress',
       submittedDate: 'Aujourd’hui',
+      documentLabel: docName,
     }));
     setNotice('Demande de vérification professionnelle transmise à l’administration (démo).');
   };
 
-  const handleSaveAutoReply = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAutoReply = (settings: S1AutoReplyDetails) => {
+    setAutoReply(settings);
     setNotice('Paramètres de réponse automatique enregistrés avec succès.');
   };
 
@@ -187,254 +193,48 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {services.map((svc) => (
-                  <div
+                  <S1ServiceCard
                     key={svc.id}
-                    className="flex flex-col justify-between rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-4 transition-colors hover:border-[#FF7900]"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#000000]">{svc.name}</span>
-                        <span
-                          className={`rounded-lg px-2 py-0.5 text-[0.75rem] font-bold ${
-                            svc.isActive
-                              ? 'bg-[#FF7900]/10 text-[#FF7900] border border-[#FF7900]/40'
-                              : 'bg-[#F2F2F2] text-[#737373] border border-[#D9D9D9]'
-                          }`}
-                        >
-                          {svc.isActive ? 'Actif' : 'Disponible'}
-                        </span>
-                      </div>
-                      <p className="mt-2 text-[0.875rem] leading-relaxed text-[#4D4D4D]">
-                        {svc.description}
-                      </p>
-                    </div>
-
-                    <div className="mt-4 border-t border-[#D9D9D9] pt-3 flex items-center justify-between">
-                      <span className="text-[0.875rem] font-bold text-[#FF7900]">
-                        {svc.priceLabel}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (svc.category === 'promotion') setActiveTab('promos');
-                          else if (svc.category === 'verification') setActiveTab('verification');
-                          else if (svc.category === 'autoreply') setActiveTab('autoreply');
-                          else setNotice(`Activation de "${svc.name}" (service de démonstration).`);
-                        }}
-                        className="cursor-pointer rounded-xl bg-[#000000] px-3 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#FF7900] transition-colors"
-                      >
-                        Gérer / Activer
-                      </button>
-                    </div>
-                  </div>
+                    service={svc}
+                    onSelect={(s) => {
+                      if (s.category === 'promotion') setActiveTab('promos');
+                      else if (s.category === 'verification') setActiveTab('verification');
+                      else if (s.category === 'autoreply') setActiveTab('autoreply');
+                      else setNotice(`Service "${s.name}" sélectionné.`);
+                    }}
+                  />
                 ))}
               </div>
             </div>
           )}
 
           {activeTab === 'promos' && (
-            <div className="space-y-4">
-              <div className="rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <h3 className="text-[1.125rem] font-bold text-[#000000]">
-                    Gestion de la Mise en Avant À LA UNE
-                  </h3>
-                  <S1Badge size="md" />
-                </div>
-                <p className="text-[0.875rem] leading-relaxed text-[#4D4D4D] mb-4">
-                  La mise en avant payante place vos photos et vidéos dans la galerie TikTok-style de la page d&apos;accueil. 
-                  Règle absolue : payer une mise en avant n&apos;attribue jamais automatiquement le badge de vérification professionnelle.
-                </p>
-
-                <div className="rounded-xl border border-[#D9D9D9] bg-[#F2F2F2] p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[0.9375rem] font-bold text-[#000000]">Statut de la promotion</span>
-                    <span className="font-bold text-[#FF7900]">
-                      {profile.providerDetails.promotionStatus === 'active' ? 'Active — Visible' : 'Inactive ou Expirée'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[0.875rem] text-[#737373]">
-                    <span>Période : {profile.providerDetails.promotionStartDate || '—'} au {profile.providerDetails.promotionEndDate || '—'}</span>
-                    <span>Tarif démo : 15 000 FC</span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleTogglePromo}
-                    className="w-full cursor-pointer rounded-xl bg-[#FF7900] py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E] transition-colors"
-                  >
-                    {profile.providerDetails.promotionStatus === 'active' ? 'Mettre en pause la promotion' : 'Activer la mise en avant À LA UNE (15 000 FC)'}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <S1PromotionManager
+              status={profile.providerDetails.promotionStatus || 'none'}
+              startDate={profile.providerDetails.promotionStartDate}
+              endDate={profile.providerDetails.promotionEndDate}
+              priceFc={15000}
+              onToggleStatus={handleTogglePromo}
+            />
           )}
 
           {activeTab === 'verification' && (
-            <div className="space-y-4">
-              <div className="rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <h3 className="text-[1.125rem] font-bold text-[#000000]">
-                    Vérification Professionnelle S1
-                  </h3>
-                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF7900]/10 px-2.5 py-1 text-[0.8125rem] font-bold text-[#FF7900] border border-[#FF7900]">
-                    <ShieldCheck className="h-4 w-4" />
-                    <span>{verification.status === 'approved' ? 'Vérifié' : 'En attente'}</span>
-                  </span>
-                </div>
-
-                <p className="text-[0.875rem] leading-relaxed text-[#4D4D4D] mb-4">
-                  Le badge vérifié garantit aux clients de Kinshasa que votre identité et vos compétences ont été rigoureusement contrôlées par l&apos;administration SUNGA.
-                  Frais de traitement démo : 10 000 FC.
-                </p>
-
-                <div className="rounded-xl border border-[#D9D9D9] bg-[#F2F2F2] p-4 space-y-3">
-                  <div className="flex items-center justify-between text-[0.875rem]">
-                    <span className="text-[#737373]">État actuel du dossier</span>
-                    <span className="font-bold text-[#000000]">
-                      {verification.status === 'approved' ? 'Approuvé par l’administration' : 'Dossier soumis pour examen'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[0.875rem]">
-                    <span className="text-[#737373]">Justificatifs fournis</span>
-                    <span className="font-medium text-[#000000]">{verification.documentLabel}</span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleRequestVerification}
-                    disabled={verification.status === 'in_progress'}
-                    className="w-full cursor-pointer rounded-xl bg-[#000000] py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF7900] transition-colors disabled:opacity-50"
-                  >
-                    {verification.status === 'in_progress' ? 'Examen en cours...' : 'Soumettre / Mettre à jour les justificatifs (10 000 FC)'}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <S1VerificationRequest
+              details={verification}
+              feeFc={10000}
+              onSubmitRequest={handleRequestVerification}
+            />
           )}
 
           {activeTab === 'autoreply' && (
-            <div className="space-y-4">
-              <form onSubmit={handleSaveAutoReply} className="rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[1.125rem] font-bold text-[#000000]">
-                    Réponse Automatique (Mode Absence)
-                  </h3>
-                  <label className="relative inline-flex cursor-pointer items-center">
-                    <input
-                      type="checkbox"
-                      checked={autoReply.enabled}
-                      onChange={(e) => setAutoReply((p) => ({ ...p, enabled: e.target.checked }))}
-                      className="peer sr-only"
-                    />
-                    <div className="peer h-6 w-11 rounded-full bg-[#D9D9D9] after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-[#FFFFFF] after:transition-all after:content-[''] peer-checked:bg-[#FF7900] peer-checked:after:translate-x-full" />
-                  </label>
-                </div>
-
-                <p className="text-[0.875rem] text-[#4D4D4D]">
-                  Lorsqu&apos;un client vous écrit pendant vos heures de repos ou d&apos;intervention, SUNGA envoie automatiquement ce message en votre nom.
-                </p>
-
-                <div>
-                  <label className="mb-1.5 block text-[0.875rem] font-bold text-[#000000]">
-                    Message automatique personnalisé
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={autoReply.message}
-                    onChange={(e) => setAutoReply((p) => ({ ...p, message: e.target.value }))}
-                    className="w-full rounded-xl border border-[#D9D9D9] bg-[#FFFFFF] p-3 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1 block text-[0.8125rem] font-bold text-[#737373]">Début d&apos;absence</label>
-                    <input
-                      type="text"
-                      value={autoReply.startTime}
-                      onChange={(e) => setAutoReply((p) => ({ ...p, startTime: e.target.value }))}
-                      className="w-full rounded-xl border border-[#D9D9D9] p-2.5 text-[0.9375rem]"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[0.8125rem] font-bold text-[#737373]">Fin d&apos;absence</label>
-                    <input
-                      type="text"
-                      value={autoReply.endTime}
-                      onChange={(e) => setAutoReply((p) => ({ ...p, endTime: e.target.value }))}
-                      className="w-full rounded-xl border border-[#D9D9D9] p-2.5 text-[0.9375rem]"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full cursor-pointer rounded-xl bg-[#FF7900] py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E]"
-                >
-                  Enregistrer les paramètres de réponse
-                </button>
-              </form>
-            </div>
+            <S1AutoReplySettings
+              initialSettings={autoReply}
+              onSave={handleSaveAutoReply}
+            />
           )}
 
           {activeTab === 'payments' && (
-            <div className="space-y-4">
-              <div className="rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <div>
-                    <h3 className="text-[1.125rem] font-bold text-[#000000]">
-                      Mes paiements S1
-                    </h3>
-                    <p className="text-[0.8125rem] text-[#737373]">
-                      Historique des transactions et services commerciaux de démonstration
-                    </p>
-                  </div>
-                  <span className="rounded-xl border border-[#D9D9D9] bg-[#F2F2F2] px-3 py-1.5 text-[0.8125rem] font-bold text-[#000000]">
-                    {transactions.length} transactions
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[0.875rem]">
-                    <thead>
-                      <tr className="border-b border-[#D9D9D9] text-[#737373]">
-                        <th className="pb-2.5 font-bold">Référence</th>
-                        <th className="pb-2.5 font-bold">Service S1</th>
-                        <th className="pb-2.5 font-bold">Montant</th>
-                        <th className="pb-2.5 font-bold">Date</th>
-                        <th className="pb-2.5 font-bold">Statut</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#D9D9D9]">
-                      {transactions.map((tx) => (
-                        <tr key={tx.id} className="hover:bg-[#F2F2F2]/40">
-                          <td className="py-3 font-mono text-[0.8125rem] font-bold text-[#000000]">{tx.reference}</td>
-                          <td className="py-3 font-medium text-[#000000]">{tx.serviceName}</td>
-                          <td className="py-3 font-bold text-[#FF7900]">{tx.amountFc.toLocaleString('fr-FR')} FC</td>
-                          <td className="py-3 text-[#737373]">{tx.dateLabel}</td>
-                          <td className="py-3">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[0.75rem] font-bold ${
-                                tx.status === 'successful'
-                                  ? 'bg-[#10B981]/10 text-[#047857]'
-                                  : 'bg-[#F59E0B]/10 text-[#B45309]'
-                              }`}
-                            >
-                              {tx.statusLabel}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <p className="mt-4 text-[0.75rem] text-[#737373]">
-                  Note : Aucun fonds réel n&apos;est conservé. Toutes les transactions affichées sont gérées en mémoire locale à des fins de démonstration.
-                </p>
-              </div>
-            </div>
+            <S1PaymentHistory transactions={transactions} />
           )}
         </div>
 

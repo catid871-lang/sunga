@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEMO_PROMOTIONS, DemoProvider } from '../../data/sungaMockData';
+import { S1Badge } from '../S1Badge';
 import { isPromotionActive } from '../../utils/sungaLogic';
 import {
   FullscreenVideoTarget,
@@ -98,10 +99,9 @@ export const WebProviderDetailModal: React.FC<WebProviderDetailModalProps> = ({
 
           <div className="flex items-center gap-2">
             {isPromotedActive ? (
-              <span className="hidden items-center gap-1 rounded-lg bg-[#FF7900] px-2.5 py-1 text-[0.75rem] font-bold text-[#FFFFFF] sm:inline-flex">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Mis en avant
-              </span>
+              <div className="hidden sm:inline-flex">
+                <S1Badge size="sm" />
+              </div>
             ) : null}
 
             <button
