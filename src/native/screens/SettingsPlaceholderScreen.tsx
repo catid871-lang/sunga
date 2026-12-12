@@ -19,7 +19,7 @@ export const SettingsPlaceholderScreen: React.FC<SettingsPlaceholderScreenProps>
     <View style={styles.container}>
       <GlassCard>
         <View style={styles.iconBox}>
-          <Ionicons name="settings-outline" size={28} color={SUNGA_COLORS.electricBlue} />
+          <Ionicons name="settings-outline" size={30} color={SUNGA_COLORS.orangePrimary} />
         </View>
         <Text style={SUNGA_TYPOGRAPHY.title}>Paramètres</Text>
         <Text style={[SUNGA_TYPOGRAPHY.subtitle, styles.subtitle]}>
@@ -48,35 +48,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   iconBox: {
-    width: 56,
-    height: 56,
+    width: 60,
+    height: 60,
     borderRadius: 18,
     backgroundColor: SUNGA_SURFACES.infoSurface,
-    borderWidth: 1,
-    borderColor: SUNGA_SURFACES.infoBorder,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.orangePrimary,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
-    marginBottom: 14,
+    marginBottom: 16,
   },
   subtitle: {
-    marginTop: 8,
+    marginTop: 10,
     alignSelf: 'center',
-    maxWidth: 300,
+    maxWidth: 320,
   },
   loginBtn: {
     marginTop: 22,
-    minHeight: 46,
+    minHeight: 48,
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.orangeBright,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
   },
   loginBtnText: {
-    fontFamily: SUNGA_FONTS.medium,
-    fontSize: 14,
-    color: SUNGA_COLORS.electricBlue,
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 16,
+    color: SUNGA_COLORS.white,
   },
 });

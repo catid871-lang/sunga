@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { Check, CheckCircle2, Info, MapPin, Sparkles, X } from 'lucide-react';
 import { KINSHASA_COMMUNES } from '../../data/kinshasaCommunes';
 import { UserProfileState } from '../../data/sungaMockData';
 import { formatPhoneDisplay, sanitizePhoneDigits } from '../../utils/authValidation';
@@ -8,7 +8,11 @@ import {
   ProfileEditValidationErrors,
   validateProfileEdit,
 } from '../../utils/sungaLogic';
+import { S1Badge } from '../S1Badge';
+import { S1Logo } from '../S1Logo';
+import { WebProviderImage } from '../media/WebProviderMedia';
 import { WebProfileHeader } from './WebProfileHeader';
+import { WebS1CenterScreen } from './S1CenterComponents';
 
 interface WebProfileScreenProps {
   profile: UserProfileState;
@@ -22,9 +26,11 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   onSignOutToLogin,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
+  const [showS1Center, setShowS1Center] = useState(false);
   const [draft, setDraft] = useState<UserProfileState>(profile);
   const [errors, setErrors] = useState<ProfileEditValidationErrors>({});
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [promoPaymentNotice, setPromoPaymentNotice] = useState(false);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -64,20 +70,20 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
       {savedBanner ? (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-2xl border border-[#087FF5]/40 bg-[#087FF5]/[0.12] px-4 py-3 text-[13px] text-[#F5F7FF]"
+          className="flex items-center gap-2.5 rounded-2xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] px-4 py-3.5 text-[0.9375rem] font-medium text-[#000000]"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#087FF5]" aria-hidden="true" />
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#FF7900]" aria-hidden="true" />
           <span>{savedBanner}</span>
         </div>
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Informations personnelles */}
-        <section className="rounded-[22px] border border-[#343B5C]/90 bg-[#05091F]/80 p-5 backdrop-blur-xl">
-          <h2 className="mb-3 text-[16px] font-bold text-[#F5F7FF]">
+        <section className="rounded-[22px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5">
+          <h2 className="mb-3 text-[1.125rem] font-bold text-[#000000]">
             Informations personnelles
           </h2>
-          <dl className="divide-y divide-[#343B5C]/50">
+          <dl className="divide-y divide-[#D9D9D9]">
             <InfoRow label="Nom" value={profile.lastName} />
             <InfoRow label="Postnom" value={profile.middleName || 'Non renseigné'} />
             <InfoRow label="Prénom" value={profile.firstName} />
@@ -92,16 +98,19 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 
         {/* Section dédiée uniquement aux comptes Prestataire */}
         {isProvider ? (
-          <section className="rounded-[22px] border border-[#343B5C]/90 bg-[#05091F]/80 p-5 backdrop-blur-xl">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="text-[16px] font-bold text-[#F5F7FF]">Profil Prestataire</h2>
-              <span className="text-[12.5px] font-medium text-[#087FF5]">
-                {profile.providerDetails.isVerifiedDemo
-                  ? 'Vérifié (démo)'
-                  : 'Standard (démo)'}
+          <section className="rounded-[22px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[1.125rem] font-bold text-[#000000]">Profil Prestataire</h2>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#FF7900] bg-[#FF7900]/[0.08] px-2.5 py-1 text-[0.875rem] font-medium text-[#000000]">
+                <CheckCircle2 className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
+                <span>
+                  {profile.providerDetails.isVerifiedDemo
+                    ? 'Vérifié (démo)'
+                    : 'Standard (démo)'}
+                </span>
               </span>
             </div>
-            <dl className="divide-y divide-[#343B5C]/50">
+            <dl className="divide-y divide-[#D9D9D9]">
               <InfoRow
                 label="Métier principal"
                 value={profile.providerDetails.mainProfession}
@@ -134,12 +143,162 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
         ) : null}
       </div>
 
+      {/* Section Prestataire : « Ma visibilité sur SUNGA » */}
+      {isProvider ? (
+        <section
+          aria-labelledby="visibility-section-title"
+          className="rounded-[22px] border-[1.5px] border-[#FF7900]/45 bg-[#FFF4EA]/50 p-5"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF7900] px-2.5 py-1 text-[0.75rem] font-bold uppercase tracking-wider text-[#FFFFFF]">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                Espace Prestataire
+              </span>
+              <h2
+                id="visibility-section-title"
+                className="mt-1.5 text-[1.25rem] font-bold text-[#000000]"
+              >
+                Ma visibilité sur SUNGA
+              </h2>
+            </div>
+            <span className="rounded-xl border border-[#D9D9D9] bg-[#FFFFFF] px-3 py-1.5 text-[0.875rem] font-bold text-[#000000]">
+              {profile.providerDetails.promotionStatus === 'active'
+                ? 'Active (démo)'
+                : profile.providerDetails.promotionStatus === 'expired'
+                  ? 'Expirée'
+                  : 'Inactive (Offre gratuite)'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* Statut, dates & médias utilisés */}
+            <div className="space-y-3 rounded-2xl border border-[#D9D9D9] bg-[#FFFFFF] p-4">
+              <dl className="divide-y divide-[#D9D9D9]">
+                <InfoRow
+                  label="Statut actuel de mise en avant"
+                  value={
+                    profile.providerDetails.promotionStatus === 'active'
+                      ? 'Active — visible dans À LA UNE'
+                      : profile.providerDetails.promotionStatus === 'expired'
+                        ? 'Expirée — retirée automatiquement de À LA UNE'
+                        : 'Non activée (profil gratuit standard)'
+                  }
+                />
+                <InfoRow
+                  label="Date de début"
+                  value={profile.providerDetails.promotionStartDate || '—'}
+                />
+                <InfoRow
+                  label="Date d'expiration"
+                  value={profile.providerDetails.promotionEndDate || '—'}
+                />
+                <InfoRow
+                  label="Médias utilisés"
+                  value={
+                    profile.providerDetails.promotionMediaType === 'video'
+                      ? `Vidéo · ${profile.providerDetails.videoDemoLabel}`
+                      : 'Photo professionnelle et réalisations'
+                  }
+                />
+              </dl>
+
+              <button
+                type="button"
+                onClick={() => setPromoPaymentNotice(true)}
+                className="mt-2 min-h-[50px] w-full cursor-pointer rounded-xl border border-[#FF7900] bg-[#FF7900] px-4 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#FF922E] hover:bg-[#FF922E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]"
+              >
+                Acheter une mise en avant
+              </button>
+
+              {promoPaymentNotice ? (
+                <div
+                  role="status"
+                  className="flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FFF4EA] p-3 text-[0.875rem] leading-5 text-[#000000]"
+                >
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7900]" aria-hidden="true" />
+                  <span>
+                    Le paiement mobile (M-Pesa, Orange Money, Airtel Money) pour activer
+                    une mise en avant sera disponible dans une prochaine version de SUNGA.
+                    Aucun paiement n&apos;est simulé dans cette démonstration.
+                  </span>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Aperçu de la carte publicitaire */}
+            <div className="rounded-2xl border border-[#D9D9D9] bg-[#FFFFFF] p-4">
+              <p className="mb-2.5 text-[0.875rem] font-bold text-[#4D4D4D]">
+                Aperçu de la carte publicitaire (À LA UNE)
+              </p>
+              <div className="rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-3 shadow-sm">
+                <div className="relative">
+                  <WebProviderImage
+                    src={
+                      profile.providerDetails.promotionMediaUrl ??
+                      '/assets/sunga/prov-2-photo.svg'
+                    }
+                    alt={`Aperçu carte publicitaire de ${profile.firstName} ${profile.lastName}`}
+                    fallbackInitials={`${profile.firstName.charAt(0)}${profile.lastName.charAt(0)}`.toUpperCase()}
+                    aspectClassName="aspect-[16/9]"
+                  />
+                  <div className="absolute left-2.5 top-2.5">
+                    <S1Badge />
+                  </div>
+                </div>
+                <p className="mt-2.5 text-[1rem] font-bold text-[#000000]">
+                  {profile.firstName} {profile.lastName}
+                </p>
+                <p className="text-[0.875rem] font-bold text-[#FF7900]">
+                  {profile.providerDetails.mainProfession}
+                </p>
+                <p className="mt-0.5 flex items-center gap-1 text-[0.8125rem] text-[#4D4D4D]">
+                  <MapPin className="h-3.5 w-3.5 text-[#737373]" aria-hidden="true" />
+                  <span>
+                    {profile.commune} · {profile.quartier}
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Centre SUNGA ONE (S1) — Écosystème commercial et de paiement */}
+      {isProvider ? (
+        <section className="rounded-[22px] border-[1.5px] border-[#FF7900] bg-[#05091F] p-5 text-[#FFFFFF]">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <S1Logo size="lg" variant="icon" />
+              <div>
+                <span className="rounded bg-[#FF7900] px-2 py-0.5 text-[0.6875rem] font-black tracking-wider uppercase text-[#FFFFFF]">
+                  Centre S1 officiel
+                </span>
+                <h2 className="mt-1 text-[1.25rem] font-bold text-[#FFFFFF]">
+                  SUNGA ONE (Écosystème & Paiements)
+                </h2>
+                <p className="text-[0.875rem] text-[#F2F2F2]/80">
+                  Gérez vos promotions, vérifications professionnelles, réponse automatique et paiements.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowS1Center(true)}
+              className="cursor-pointer rounded-xl bg-[#FF7900] px-5 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E] transition-colors shadow-md"
+            >
+              Ouvrir le Centre S1
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       {/* Actions */}
       <div className="flex flex-col gap-3 sm:flex-row">
         <button
           type="button"
           onClick={openEditor}
-          className="min-h-[50px] flex-1 cursor-pointer rounded-2xl bg-[#087FF5] px-5 py-3 text-[15px] font-bold text-[#F5F7FF] shadow-[0_8px_22px_rgba(8,127,245,0.34)] transition-all hover:bg-[#087FF5]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087FF5]"
+          className="min-h-[54px] flex-1 cursor-pointer rounded-2xl border border-[#FF7900] bg-[#FF7900] px-5 py-3 text-[1rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#FF922E] hover:bg-[#FF922E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]"
         >
           Modifier mon profil
         </button>
@@ -147,34 +306,42 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
         <button
           type="button"
           onClick={onSignOutToLogin}
-          className="min-h-[50px] cursor-pointer rounded-2xl border border-[#343B5C] bg-[#05091F]/80 px-5 py-3 text-[14px] font-medium text-[#F5F7FF]/80 transition-colors hover:border-[#087FF5] hover:text-[#F5F7FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087FF5]"
+          className="min-h-[54px] cursor-pointer rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-5 py-3 text-[0.9375rem] font-bold text-[#000000] transition-colors hover:border-[#FF7900] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
         >
           Revenir à l&apos;écran de connexion
         </button>
       </div>
 
+      {showS1Center ? (
+        <WebS1CenterScreen
+          profile={profile}
+          onClose={() => setShowS1Center(false)}
+          onUpdateProfile={onUpdateProfile}
+        />
+      ) : null}
+
       {/* Modale locale de modification */}
       {isEditing ? (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#000000]/55 p-0 sm:items-center sm:p-4"
           onClick={() => setIsEditing(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-profile-modal-title"
-            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[24px] border border-[#343B5C] bg-[#05091F] p-5 text-[#F5F7FF] shadow-[0_16px_48px_rgba(8,127,245,0.28)] sm:rounded-[24px] sm:p-6"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[24px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5 text-[#000000] shadow-[0_16px_40px_rgba(0,0,0,0.2)] sm:rounded-[24px] sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between border-b border-[#343B5C]/70 pb-3">
-              <h2 id="edit-profile-modal-title" className="text-[18px] font-bold">
+            <div className="mb-4 flex items-center justify-between border-b border-[#D9D9D9] pb-3">
+              <h2 id="edit-profile-modal-title" className="text-[1.25rem] font-bold text-[#000000]">
                 Modifier mon profil
               </h2>
               <button
                 type="button"
                 onClick={() => setIsEditing(false)}
                 aria-label="Fermer l'édition du profil"
-                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-[#F5F7FF]/80 hover:bg-[#343B5C]/45"
+                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[#D9D9D9] bg-[#F2F2F2] text-[#000000] hover:border-[#FF7900]"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -183,7 +350,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
             <form onSubmit={handleSave} className="space-y-3.5">
               {/* Type de compte (aperçu local) */}
               <div>
-                <p className="mb-1.5 text-[12.5px] font-medium text-[#F5F7FF]/75">
+                <p className="mb-2 text-[0.9375rem] font-medium text-[#000000]">
                   Type de compte (aperçu démonstration)
                 </p>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -193,14 +360,16 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                       <button
                         key={type}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setDraft((p) => ({ ...p, accountType: type }))}
-                        className={`min-h-[42px] cursor-pointer rounded-xl border text-[13.5px] font-medium transition-colors ${
+                        className={`inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[1.5px] px-3 text-[0.9375rem] transition-colors ${
                           active
-                            ? 'border-[#087FF5] bg-[#087FF5] text-[#F5F7FF]'
-                            : 'border-[#343B5C] bg-black/35 text-[#F5F7FF]/80 hover:border-[#087FF5]/60'
+                            ? 'border-[#FF7900] bg-[#FF7900] font-bold text-[#FFFFFF]'
+                            : 'border-[#D9D9D9] bg-[#F2F2F2] font-medium text-[#000000] hover:border-[#FF7900]'
                         }`}
                       >
-                        {type === 'client' ? 'Client' : 'Prestataire'}
+                        {active ? <Check className="h-4 w-4" aria-hidden="true" /> : null}
+                        <span>{type === 'client' ? 'Client' : 'Prestataire'}</span>
                       </button>
                     );
                   })}
@@ -246,7 +415,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                 <div>
                   <label
                     htmlFor="edit-commune"
-                    className="mb-1.5 block text-[12.5px] font-medium text-[#F5F7FF]"
+                    className="mb-1.5 block text-[0.9375rem] font-medium text-[#000000]"
                   >
                     Commune
                   </label>
@@ -256,20 +425,20 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                     onChange={(e) =>
                       setDraft((p) => ({ ...p, commune: e.target.value }))
                     }
-                    className="min-h-[46px] w-full rounded-xl border border-[#343B5C] bg-black/45 px-3 text-[14px] text-[#F5F7FF] focus:border-[#087FF5] focus:outline-none"
+                    className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3 text-[1rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
                   >
                     {KINSHASA_COMMUNES.map((c) => (
                       <option
                         key={c.id}
                         value={c.name}
-                        className="bg-[#05091F] text-[#F5F7FF]"
+                        className="bg-[#FFFFFF] text-[#000000]"
                       >
                         {c.name}
                       </option>
                     ))}
                   </select>
                   {errors.commune ? (
-                    <p className="mt-1 text-[12px] text-[#087FF5]">{errors.commune}</p>
+                    <p className="mt-1 text-[0.875rem] font-medium text-[#C62828]">{errors.commune}</p>
                   ) : null}
                 </div>
 
@@ -283,8 +452,8 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               </div>
 
               {draft.accountType === 'provider' ? (
-                <div className="space-y-3 rounded-2xl border border-[#343B5C]/75 bg-black/30 p-3.5">
-                  <p className="text-[12.5px] font-bold text-[#087FF5]">
+                <div className="space-y-3 rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#F2F2F2] p-4">
+                  <p className="text-[0.9375rem] font-bold text-[#FF7900]">
                     Informations Prestataire
                   </p>
                   <Field
@@ -326,7 +495,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 
               <button
                 type="submit"
-                className="mt-2 min-h-[50px] w-full cursor-pointer rounded-2xl bg-[#087FF5] px-4 py-3 text-[15px] font-bold text-[#F5F7FF] shadow-[0_8px_22px_rgba(8,127,245,0.34)] hover:bg-[#087FF5]/90"
+                className="mt-2 min-h-[54px] w-full cursor-pointer rounded-2xl border border-[#FF7900] bg-[#FF7900] px-4 py-3 text-[1rem] font-bold text-[#FFFFFF] hover:border-[#FF922E] hover:bg-[#FF922E]"
               >
                 Enregistrer localement
               </button>
@@ -339,9 +508,9 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 };
 
 const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="py-2.5">
-    <dt className="text-[12px] text-[#F5F7FF]/55">{label}</dt>
-    <dd className="mt-0.5 text-[14.5px] font-medium text-[#F5F7FF]">{value}</dd>
+  <div className="py-3">
+    <dt className="text-[0.9375rem] font-medium text-[#737373]">{label}</dt>
+    <dd className="mt-1 text-[1rem] font-medium text-[#000000]">{value}</dd>
   </div>
 );
 
@@ -353,7 +522,7 @@ const Field: React.FC<{
   error?: string;
 }> = ({ id, label, value, onChange, error }) => (
   <div>
-    <label htmlFor={id} className="mb-1.5 block text-[12.5px] font-medium text-[#F5F7FF]">
+    <label htmlFor={id} className="mb-1.5 block text-[0.9375rem] font-medium text-[#000000]">
       {label}
     </label>
     <input
@@ -361,8 +530,8 @@ const Field: React.FC<{
       type="text"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="min-h-[46px] w-full rounded-xl border border-[#343B5C] bg-black/45 px-3 text-[14px] text-[#F5F7FF] focus:border-[#087FF5] focus:outline-none"
+      className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3.5 text-[1rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
     />
-    {error ? <p className="mt-1 text-[12px] text-[#087FF5]">{error}</p> : null}
+    {error ? <p className="mt-1 text-[0.875rem] font-medium text-[#C62828]">{error}</p> : null}
   </div>
 );

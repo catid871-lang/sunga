@@ -17,6 +17,7 @@ import {
   validateProfileEdit,
 } from '../../utils/sungaLogic';
 import { AuthInput, SelectOptionItem } from '../components/AuthInput';
+import { ProviderImage } from '../components/media/ProviderMedia';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ProfileHeader } from '../components/ProfileHeader';
 import { SUNGA_COLORS, SUNGA_SURFACES } from '../theme/colors';
@@ -37,6 +38,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [draft, setDraft] = useState<UserProfileState>(profile);
   const [errors, setErrors] = useState<ProfileEditValidationErrors>({});
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [promoPaymentNotice, setPromoPaymentNotice] = useState(false);
 
   const communeOptions = useMemo<readonly SelectOptionItem[]>(
     () =>
@@ -76,7 +78,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
       {savedBanner ? (
         <View style={styles.savedBanner}>
-          <Ionicons name="checkmark-circle-outline" size={18} color={SUNGA_COLORS.electricBlue} />
+          <Ionicons name="checkmark-circle-outline" size={20} color={SUNGA_COLORS.orangePrimary} />
           <Text style={styles.savedBannerText}>{savedBanner}</Text>
         </View>
       ) : null}
@@ -101,11 +103,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <View style={styles.sectionCard}>
           <View style={styles.providerHead}>
             <Text style={styles.sectionTitle}>Profil Prestataire</Text>
-            <Text style={styles.verifiedText}>
-              {profile.providerDetails.isVerifiedDemo
-                ? 'Vérifié (démo)'
-                : 'Standard (démo)'}
-            </Text>
+            <View style={styles.verifiedPill}>
+              <Ionicons
+                name={profile.providerDetails.isVerifiedDemo ? 'checkmark-circle' : 'person-circle-outline'}
+                size={16}
+                color={SUNGA_COLORS.orangePrimary}
+              />
+              <Text style={styles.verifiedText}>
+                {profile.providerDetails.isVerifiedDemo
+                  ? 'Vérifié (démo)'
+                  : 'Standard (démo)'}
+              </Text>
+            </View>
           </View>
 
           <InfoRow label="Métier principal" value={profile.providerDetails.mainProfession} />
@@ -121,6 +130,81 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             value={profile.providerDetails.portfolioLabels.join(' · ')}
             isLast
           />
+        </View>
+      ) : null}
+
+      {/* Section dédiée : « Ma visibilité sur SUNGA » */}
+      {isProvider ? (
+        <View style={styles.visibilityCard}>
+          <View style={styles.providerHead}>
+            <Text style={styles.sectionTitle}>Ma visibilité sur SUNGA</Text>
+            <View style={styles.promoBadge}>
+              <Ionicons name="sparkles" size={14} color={SUNGA_COLORS.white} />
+              <Text style={styles.promoBadgeText}>À LA UNE</Text>
+            </View>
+          </View>
+
+          <InfoRow
+            label="Statut actuel de mise en avant"
+            value={
+              profile.providerDetails.promotionStatus === 'active'
+                ? 'Active — visible dans À LA UNE'
+                : profile.providerDetails.promotionStatus === 'expired'
+                  ? 'Expirée'
+                  : 'Inactive (Offre gratuite standard)'
+            }
+          />
+          <InfoRow
+            label="Date de début"
+            value={profile.providerDetails.promotionStartDate || '—'}
+          />
+          <InfoRow
+            label="Date d'expiration"
+            value={profile.providerDetails.promotionEndDate || '—'}
+          />
+          <InfoRow
+            label="Médias utilisés"
+            value={profile.providerDetails.videoDemoLabel}
+            isLast
+          />
+
+          <Text style={styles.previewLabel}>Aperçu de la carte publicitaire</Text>
+          <View style={styles.adPreviewCard}>
+            <ProviderImage
+              mediaUrl={profile.providerDetails.promotionMediaUrl}
+              label={profile.providerDetails.mainProfession}
+              initials={`${profile.firstName.charAt(0)}${profile.lastName.charAt(0)}`.toUpperCase()}
+              height={120}
+            />
+            <Text style={styles.adPreviewName}>
+              {profile.firstName} {profile.lastName}
+            </Text>
+            <Text style={styles.adPreviewProfession}>
+              {profile.providerDetails.mainProfession}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => setPromoPaymentNotice(true)}
+            style={styles.buyPromoBtn}
+            accessibilityRole="button"
+          >
+            <Text style={styles.buyPromoBtnText}>Acheter une mise en avant</Text>
+          </Pressable>
+
+          {promoPaymentNotice ? (
+            <View style={styles.savedBanner}>
+              <Ionicons
+                name="information-circle-outline"
+                size={20}
+                color={SUNGA_COLORS.orangePrimary}
+              />
+              <Text style={styles.savedBannerText}>
+                Le paiement pour activer une mise en avant sera disponible dans une
+                prochaine version de SUNGA. Aucun paiement n&apos;est simulé ici.
+              </Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
 
@@ -157,7 +241,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Fermer l'édition du profil"
               >
-                <Ionicons name="close" size={22} color={SUNGA_COLORS.luminousWhite} />
+                <Ionicons name="close" size={24} color={SUNGA_COLORS.black} />
               </Pressable>
             </View>
 
@@ -286,95 +370,112 @@ const InfoRow: React.FC<{ label: string; value: string; isLast?: boolean }> = ({
 const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 18,
-    paddingTop: 14,
+    paddingTop: 16,
     paddingBottom: 28,
   },
   savedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: SUNGA_SURFACES.infoBorder,
+    gap: 10,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.orangePrimary,
     backgroundColor: SUNGA_SURFACES.infoSurface,
-    padding: 12,
-    marginBottom: 14,
+    padding: 14,
+    marginBottom: 16,
   },
   savedBannerText: {
     flex: 1,
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13,
-    color: SUNGA_COLORS.luminousWhite,
+    fontFamily: SUNGA_FONTS.medium,
+    fontSize: 15,
+    lineHeight: 21,
+    color: SUNGA_COLORS.black,
   },
   sectionCard: {
-    backgroundColor: SUNGA_SURFACES.glassBackground,
+    backgroundColor: SUNGA_COLORS.cardBg,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(52, 59, 92, 0.85)',
-    padding: 16,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    padding: 18,
     marginBottom: 16,
   },
   providerHead: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    gap: 8,
+    marginBottom: 6,
   },
   sectionTitle: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 16,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 19,
+    color: SUNGA_COLORS.black,
+    marginBottom: 8,
+  },
+  verifiedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: SUNGA_SURFACES.infoSurface,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.orangePrimary,
     marginBottom: 8,
   },
   verifiedText: {
     fontFamily: SUNGA_FONTS.medium,
-    fontSize: 12.5,
-    color: SUNGA_COLORS.electricBlue,
-    marginBottom: 8,
+    fontSize: 14,
+    color: SUNGA_COLORS.black,
   },
   infoRow: {
-    paddingVertical: 9,
+    paddingVertical: 11,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(52, 59, 92, 0.45)',
+    borderBottomColor: SUNGA_COLORS.divider,
   },
   infoRowLast: {
     borderBottomWidth: 0,
     paddingBottom: 2,
   },
   infoLabel: {
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 12,
+    fontFamily: SUNGA_FONTS.medium,
+    fontSize: 15,
     color: SUNGA_SURFACES.textMuted,
   },
   infoValue: {
     fontFamily: SUNGA_FONTS.medium,
-    fontSize: 14.5,
-    color: SUNGA_COLORS.luminousWhite,
-    marginTop: 2,
+    fontSize: 16,
+    lineHeight: 22,
+    color: SUNGA_COLORS.black,
+    marginTop: 3,
   },
   logoutBtn: {
     marginTop: 14,
-    minHeight: 46,
+    minHeight: 48,
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.cardBg,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 16,
   },
   logoutText: {
-    fontFamily: SUNGA_FONTS.medium,
-    fontSize: 14,
-    color: SUNGA_SURFACES.textSecondary,
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 15,
+    color: SUNGA_COLORS.black,
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.82)',
+    backgroundColor: SUNGA_SURFACES.modalBackdrop,
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: SUNGA_COLORS.midnightBlue,
-    borderTopWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
+    backgroundColor: SUNGA_COLORS.white,
+    borderTopWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
     borderRadius: 24,
     padding: 20,
     maxHeight: '88%',
@@ -383,17 +484,85 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   modalTitle: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 18,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 20,
+    color: SUNGA_COLORS.black,
   },
   closeBtn: {
-    minWidth: 44,
-    minHeight: 44,
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: SUNGA_COLORS.lightGray,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  visibilityCard: {
+    backgroundColor: SUNGA_SURFACES.infoSurface,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.orangePrimary,
+    padding: 18,
+    marginBottom: 16,
+  },
+  promoBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 8,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  promoBadgeText: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 12,
+    color: SUNGA_COLORS.white,
+  },
+  previewLabel: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 14,
+    color: SUNGA_COLORS.black,
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  adPreviewCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.white,
+    padding: 12,
+    marginBottom: 14,
+  },
+  adPreviewName: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 16,
+    color: SUNGA_COLORS.black,
+    marginTop: 10,
+  },
+  adPreviewProfession: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 14,
+    color: SUNGA_COLORS.orangePrimary,
+    marginTop: 2,
+  },
+  buyPromoBtn: {
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    marginBottom: 10,
+  },
+  buyPromoBtnText: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 15,
+    color: SUNGA_COLORS.white,
   },
 });

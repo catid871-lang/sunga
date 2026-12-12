@@ -6,130 +6,64 @@ export const WebBackgroundEffects: React.FC = () => {
       className="pointer-events-none fixed inset-0 overflow-hidden select-none"
       aria-hidden="true"
     >
-      {/* Dégradé discret noir profond vers bleu nuit */}
+      {/* Fond principal #FFFFFF avec très légère nuance #F2F2F2 */}
       <div
-        className="sunga-fade-in absolute inset-0"
+        className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 48%, rgba(20, 38, 168, 0.22) 0%, rgba(5, 9, 31, 0.78) 48%, #000000 100%)',
+            'radial-gradient(circle at 50% 30%, #FFFFFF 0%, #FFFFFF 64%, #F2F2F2 100%)',
         }}
       />
 
-      {/* Lignes lumineuses diagonales discrètes & ondes technologiques */}
-      <svg
-        className="sunga-fade-in absolute inset-0 h-full w-full"
-        style={{ animationDelay: '0.1s' }}
-        viewBox="0 0 1440 900"
-        preserveAspectRatio="xMidYMid slice"
-        fill="none"
-      >
-        <defs>
-          <linearGradient id="webSungaBeam" x1="0%" y1="15%" x2="100%" y2="85%">
-            <stop offset="0%" stopColor="#087FF5" stopOpacity="0" />
-            <stop offset="45%" stopColor="#1426A8" stopOpacity="0.4" />
-            <stop offset="72%" stopColor="#087FF5" stopOpacity="0.24" />
-            <stop offset="100%" stopColor="#087FF5" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <line
-          x1="-120"
-          y1="210"
-          x2="1520"
-          y2="760"
-          stroke="url(#webSungaBeam)"
-          strokeWidth="1.5"
-        />
-        <line
-          x1="120"
-          y1="120"
-          x2="1560"
-          y2="620"
-          stroke="#087FF5"
-          strokeOpacity="0.08"
-          strokeWidth="1"
-        />
-      </svg>
-
-      {/* Grand cercle lumineux supérieur droit (partiellement hors écran) */}
-      <div className="sunga-orb-top will-change-transform absolute -top-[10vw] -right-[36vw] h-[112vw] w-[112vw] max-h-[680px] max-w-[680px] min-h-[380px] min-w-[380px] sm:-top-[80px] sm:-right-[160px]">
+      {/* Grand cercle périphérique supérieur droit — géométrie conservée, palette Orange + Noir + Blanc */}
+      <div className="sunga-orb-top absolute -top-[22vw] -right-[42vw] h-[95vw] w-[95vw] max-h-[560px] max-w-[560px] min-h-[300px] min-w-[300px] opacity-80 sm:-top-[190px] sm:-right-[210px]">
         <svg viewBox="0 0 400 400" className="h-full w-full overflow-visible">
           <defs>
-            <radialGradient id="webTopOrb" cx="30%" cy="40%" r="72%">
-              <stop offset="0%" stopColor="#1426A8" stopOpacity="0.46" />
-              <stop offset="35%" stopColor="#0B1452" stopOpacity="0.58" />
-              <stop offset="70%" stopColor="#05091F" stopOpacity="0.88" />
-              <stop offset="100%" stopColor="#000000" stopOpacity="0.98" />
+            <radialGradient id="webTopOrbOrange" cx="35%" cy="40%" r="72%">
+              <stop offset="0%" stopColor="#FF7900" stopOpacity="0.14" />
+              <stop offset="58%" stopColor="#F2F2F2" stopOpacity="0.55" />
+              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
             </radialGradient>
           </defs>
           <circle
             cx="200"
             cy="200"
-            r="192"
-            fill="none"
-            stroke="#087FF5"
-            strokeOpacity="0.14"
-            strokeWidth="1"
-            transform="scale(1.12)"
-            style={{ transformOrigin: '200px 200px' }}
+            r="176"
+            fill="url(#webTopOrbOrange)"
+            stroke="#FF7900"
+            strokeOpacity="0.45"
+            strokeWidth="2.5"
           />
           <circle
             cx="200"
             cy="200"
-            r="176"
+            r="194"
             fill="none"
-            stroke="#087FF5"
-            strokeOpacity="0.16"
-            strokeWidth="14"
-          />
-          <circle
-            cx="200"
-            cy="200"
-            r="176"
-            fill="url(#webTopOrb)"
-            stroke="#087FF5"
-            strokeWidth="5"
+            stroke="#000000"
+            strokeOpacity="0.12"
+            strokeWidth="1.2"
           />
         </svg>
       </div>
 
-      {/* Grand cercle lumineux inférieur gauche (partiellement hors écran) */}
-      <div className="sunga-orb-bottom will-change-transform absolute -bottom-[14vw] -left-[38vw] h-[108vw] w-[108vw] max-h-[660px] max-w-[660px] min-h-[360px] min-w-[360px] sm:-bottom-[120px] sm:-left-[180px]">
+      {/* Grand cercle périphérique inférieur gauche — géométrie conservée */}
+      <div className="sunga-orb-bottom absolute -bottom-[24vw] -left-[44vw] h-[92vw] w-[92vw] max-h-[540px] max-w-[540px] min-h-[290px] min-w-[290px] opacity-75 sm:-bottom-[200px] sm:-left-[220px]">
         <svg viewBox="0 0 400 400" className="h-full w-full overflow-visible">
           <defs>
-            <radialGradient id="webBottomOrb" cx="70%" cy="40%" r="72%">
-              <stop offset="0%" stopColor="#1426A8" stopOpacity="0.44" />
-              <stop offset="38%" stopColor="#0B1452" stopOpacity="0.58" />
-              <stop offset="72%" stopColor="#05091F" stopOpacity="0.88" />
-              <stop offset="100%" stopColor="#000000" stopOpacity="0.98" />
+            <radialGradient id="webBottomOrbOrange" cx="65%" cy="45%" r="72%">
+              <stop offset="0%" stopColor="#FF922E" stopOpacity="0.14" />
+              <stop offset="60%" stopColor="#F2F2F2" stopOpacity="0.5" />
+              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
             </radialGradient>
           </defs>
           <circle
             cx="200"
             cy="200"
-            r="192"
-            fill="none"
-            stroke="#087FF5"
-            strokeOpacity="0.12"
-            strokeWidth="1"
-            transform="scale(1.13)"
-            style={{ transformOrigin: '200px 200px' }}
-          />
-          <circle
-            cx="200"
-            cy="200"
             r="176"
-            fill="none"
-            stroke="#087FF5"
-            strokeOpacity="0.15"
-            strokeWidth="14"
-          />
-          <circle
-            cx="200"
-            cy="200"
-            r="176"
-            fill="url(#webBottomOrb)"
-            stroke="#087FF5"
-            strokeWidth="5"
+            fill="url(#webBottomOrbOrange)"
+            stroke="#000000"
+            strokeOpacity="0.18"
+            strokeWidth="2.5"
           />
         </svg>
       </div>

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141414"/>
+      <stop offset="55%" stop-color="#1F1710"/>
+      <stop offset="100%" stop-color="#2D1B0B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.72" cy="0.24" r="0.65">
+      <stop offset="0%" stop-color="#FF7900" stop-opacity="0.42"/>
+      <stop offset="65%" stop-color="#FF922E" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="orangeCard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FF7900"/>
+      <stop offset="100%" stop-color="#FF922E"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="480" fill="url(#bgGrad)"/>
+  <rect width="360" height="480" fill="url(#glow)"/>
+  <circle cx="309" cy="76" r="151" fill="none" stroke="#FF7900" stroke-opacity="0.32" stroke-width="2.5"/>
+  <circle cx="309" cy="76" r="100" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.5"/>
+  <circle cx="50" cy="403" r="129" fill="none" stroke="#FF922E" stroke-opacity="0.22" stroke-width="2"/>
+  
+  <rect x="66" y="84" width="228" height="278" rx="24" fill="#FFFFFF" fill-opacity="0.07" stroke="#FF922E" stroke-opacity="0.45" stroke-width="2"/>
+  <polygon points="180,124 252,166 252,250 180,292 108,250 108,166" fill="#FF7900" fill-opacity="0.18" stroke="#FF7900" stroke-width="3"/>
+  <polyline points="108,166 180,208 252,166" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="3"/>
+  <line x1="180" y1="208" x2="180" y2="292" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="3"/>
+  <circle cx="180" cy="208" r="12" fill="#FF7900"/>
+  <rect x="96" y="392" width="168" height="12" rx="6" fill="#FFFFFF" fill-opacity="0.25"/>
+  <rect x="124" y="416" width="112" height="9" rx="4.5" fill="#FF922E" fill-opacity="0.7"/>
+
+</svg>

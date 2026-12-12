@@ -22,21 +22,21 @@ interface PrimaryButtonProps {
 
 /**
  * Bouton principal SUNGA :
- * - Bleu électrique #087FF5, texte blanc #F5F7FF
- * - Légère réduction à l'appui avec ressort natif
- * - État désactivé clair et indicateur de chargement animé
+ * - Fond orange principal #FF7900, texte blanc pur #FFFFFF
+ * - Bordure orange lumineux #FF922E pour délimiter nettement la zone cliquable
+ * - État désactivé bien lisible (#F2F2F2 + bordure #D9D9D9 + texte #737373)
  */
 export const PrimaryButton: React.FC<PrimaryButtonProps> = ({
   title,
   onPress,
   disabled = false,
   loading = false,
-  entranceDelayMs = 460,
+  entranceDelayMs = 220,
 }) => {
   const reduceMotion = useReducedMotion();
   const scale = useSharedValue(1);
   const entranceOpacity = useSharedValue(reduceMotion ? 1 : 0);
-  const entranceTranslateY = useSharedValue(reduceMotion ? 0 : 12);
+  const entranceTranslateY = useSharedValue(reduceMotion ? 0 : 10);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -47,11 +47,11 @@ export const PrimaryButton: React.FC<PrimaryButtonProps> = ({
 
     entranceOpacity.value = withDelay(
       entranceDelayMs,
-      withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }),
     );
     entranceTranslateY.value = withDelay(
       entranceDelayMs,
-      withTiming(0, { duration: 420, easing: Easing.out(Easing.cubic) }),
+      withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }),
     );
   }, [entranceDelayMs, entranceOpacity, entranceTranslateY, reduceMotion]);
 
@@ -64,7 +64,7 @@ export const PrimaryButton: React.FC<PrimaryButtonProps> = ({
 
   const handlePressIn = () => {
     if (isInactive || reduceMotion) return;
-    scale.value = withSpring(0.97, { damping: 18, stiffness: 320 });
+    scale.value = withSpring(0.98, { damping: 18, stiffness: 320 });
   };
 
   const handlePressOut = () => {
@@ -80,7 +80,7 @@ export const PrimaryButton: React.FC<PrimaryButtonProps> = ({
         onPressOut={handlePressOut}
         disabled={isInactive}
         android_ripple={
-          isInactive ? undefined : { color: 'rgba(245, 247, 255, 0.22)', borderless: false }
+          isInactive ? undefined : { color: 'rgba(255, 255, 255, 0.24)', borderless: false }
         }
         style={[
           styles.button,
@@ -91,7 +91,7 @@ export const PrimaryButton: React.FC<PrimaryButtonProps> = ({
         accessibilityState={{ disabled: isInactive, busy: loading }}
       >
         {loading ? (
-          <ActivityIndicator size="small" color={SUNGA_COLORS.luminousWhite} />
+          <ActivityIndicator size="small" color={SUNGA_COLORS.white} />
         ) : (
           <Text
             style={[
@@ -109,7 +109,7 @@ export const PrimaryButton: React.FC<PrimaryButtonProps> = ({
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 52,
+    minHeight: 54,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -117,17 +117,15 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   buttonActive: {
-    backgroundColor: SUNGA_COLORS.electricBlue,
-    shadowColor: SUNGA_COLORS.electricBlue,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 16,
-    elevation: 6,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.orangePrimary,
+    elevation: 4,
   },
   buttonDisabled: {
     backgroundColor: SUNGA_SURFACES.disabledButtonBg,
-    borderWidth: 1,
-    borderColor: 'rgba(52, 59, 92, 0.7)',
+    borderWidth: 1.5,
+    borderColor: SUNGA_SURFACES.disabledButtonBorder,
   },
   textDisabled: {
     color: SUNGA_SURFACES.disabledButtonText,

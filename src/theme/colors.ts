@@ -1,35 +1,57 @@
 /**
- * Palette officielle de l'application SUNGA.
- * Aucune couleur décorative étrangère (jaune, violet, etc.) n'est autorisée.
+ * Palette officielle SUNGA — Orange + Noir + Blanc.
+ * Centralise toutes les couleurs et surfaces de l'application (React Native & Web).
  */
 export const SUNGA_COLORS = {
-  deepBlack: '#000000',
-  midnightBlue: '#05091F',
-  electricBlue: '#087FF5',
-  deepNeonBlue: '#1426A8',
-  luminousWhite: '#F5F7FF',
-  slateBlue: '#343B5C',
+  orangePrimary: '#FF7900',
+  orangeBright: '#FF922E',
+  black: '#000000',
+  white: '#FFFFFF',
+  lightGray: '#F2F2F2',
+  mediumGray: '#737373',
+  darkGray: '#4D4D4D',
+  border: '#D9D9D9',
+
+  // Aliases sémantiques centralisés pour conserver l'architecture existante
+  primaryBg: '#FFFFFF',
+  secondaryBg: '#F2F2F2',
+  cardBg: '#FFFFFF',
+  inputBg: '#FFFFFF',
+  divider: '#D9D9D9',
+  textPrimary: '#000000',
+  textSecondary: '#4D4D4D',
+  textMuted: '#737373',
 } as const;
 
 export const SUNGA_SURFACES = {
-  glassBackground: 'rgba(5, 9, 31, 0.78)',
-  glassHighlightBorder: 'rgba(245, 247, 255, 0.14)',
-  glassBlueEdge: 'rgba(8, 127, 245, 0.28)',
-  inputBackground: 'rgba(5, 9, 31, 0.68)',
-  inputFocusBackground: 'rgba(8, 127, 245, 0.08)',
-  inputBorderDefault: '#343B5C',
-  inputBorderFocused: '#087FF5',
-  textPrimary: '#F5F7FF',
-  textSecondary: 'rgba(245, 247, 255, 0.72)',
-  textMuted: 'rgba(245, 247, 255, 0.50)',
-  placeholder: 'rgba(245, 247, 255, 0.42)',
-  disabledButtonBg: 'rgba(52, 59, 92, 0.55)',
-  disabledButtonText: 'rgba(245, 247, 255, 0.48)',
-  errorText: '#FF7A85',
-  errorBorder: 'rgba(255, 122, 133, 0.72)',
-  errorBg: 'rgba(255, 122, 133, 0.08)',
-  infoSurface: 'rgba(8, 127, 245, 0.12)',
-  infoBorder: 'rgba(8, 127, 245, 0.35)',
+  primaryBackground: '#FFFFFF',
+  secondaryBackground: '#F2F2F2',
+  cardBackground: '#FFFFFF',
+  cardAltBackground: '#F2F2F2',
+  cardSelectedBackground: '#FFF4EA',
+  cardEdgeHighlight: '#FF7900',
+  inputBackground: '#FFFFFF',
+  inputFocusBackground: '#FFFFFF',
+  inputBorderDefault: '#D9D9D9',
+  inputBorderFocused: '#FF7900',
+  divider: '#D9D9D9',
+  textPrimary: '#000000',
+  textSecondary: '#4D4D4D',
+  textMuted: '#737373',
+  placeholder: '#737373',
+  accentText: '#FF7900',
+  disabledButtonBg: '#F2F2F2',
+  disabledButtonBorder: '#D9D9D9',
+  disabledButtonText: '#737373',
+  errorText: '#C62828',
+  errorBorder: '#C62828',
+  errorBg: '#FEF2F2',
+  infoSurface: '#FFF4EA',
+  infoBorder: '#FF7900',
+  receivedBubbleBg: '#F2F2F2',
+  badgeHighlightBg: '#FF7900',
+  badgeHighlightText: '#FFFFFF',
+  modalBackdrop: 'rgba(0, 0, 0, 0.55)',
 } as const;
 
 export type SungaColorKey = keyof typeof SUNGA_COLORS;

@@ -51,13 +51,13 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
       {/* Champ recherche + bouton filtres */}
       <View style={styles.searchRow}>
         <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={18} color={SUNGA_SURFACES.textMuted} />
+          <Ionicons name="search-outline" size={20} color={SUNGA_SURFACES.textMuted} />
           <TextInput
             value={filters.query}
             onChangeText={(query) => onChangeFilters({ ...filters, query })}
             placeholder="Métier, nom, commune, compétence..."
             placeholderTextColor={SUNGA_SURFACES.placeholder}
-            selectionColor={SUNGA_COLORS.electricBlue}
+            selectionColor={SUNGA_COLORS.orangePrimary}
             style={styles.searchInput}
           />
           {filters.query.length > 0 ? (
@@ -67,7 +67,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Effacer la recherche"
             >
-              <Ionicons name="close-circle" size={18} color={SUNGA_SURFACES.textMuted} />
+              <Ionicons name="close-circle" size={20} color={SUNGA_SURFACES.textMuted} />
             </Pressable>
           ) : null}
         </View>
@@ -80,11 +80,12 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
           ]}
           accessibilityRole="button"
           accessibilityLabel="Afficher ou masquer les filtres"
+          accessibilityState={{ expanded: filtersVisible } as { selected?: boolean }}
         >
           <Ionicons
             name="options-outline"
-            size={20}
-            color={SUNGA_COLORS.luminousWhite}
+            size={22}
+            color={filtersVisible ? SUNGA_COLORS.white : SUNGA_COLORS.black}
           />
         </Pressable>
       </View>
@@ -99,7 +100,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
 
       {results.length === 0 ? (
         <View style={styles.emptyCard}>
-          <Ionicons name="search-outline" size={30} color={SUNGA_COLORS.electricBlue} />
+          <Ionicons name="search-outline" size={32} color={SUNGA_COLORS.orangePrimary} />
           <Text style={styles.emptyTitle}>Aucun prestataire trouvé</Text>
           <Text style={styles.emptyBody}>
             Essayez d'élargir votre commune, de modifier le budget ou de réinitialiser les
@@ -108,6 +109,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
           <Pressable
             onPress={() => onChangeFilters(INITIAL_SEARCH_FILTERS)}
             style={styles.resetButton}
+            accessibilityRole="button"
           >
             <Text style={styles.resetButtonText}>Réinitialiser la recherche</Text>
           </Pressable>
@@ -118,7 +120,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
             key={provider.id}
             provider={provider}
             onViewProfile={onSelectProvider}
-            entranceDelayMs={idx * 40}
+            entranceDelayMs={idx * 35}
           />
         ))
       )}
@@ -129,108 +131,113 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
 const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 24,
+    paddingTop: 16,
+    paddingBottom: 28,
   },
   title: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 23,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 28,
+    lineHeight: 34,
+    color: SUNGA_COLORS.black,
   },
   subtitle: {
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13,
+    fontSize: 16,
+    lineHeight: 22,
     color: SUNGA_SURFACES.textSecondary,
-    marginTop: 4,
-    marginBottom: 14,
+    marginTop: 6,
+    marginBottom: 16,
   },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 14,
+    marginBottom: 16,
   },
   searchBox: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minHeight: 50,
+    minHeight: 52,
     borderRadius: 16,
-    borderWidth: 1.2,
-    borderColor: SUNGA_COLORS.slateBlue,
-    backgroundColor: SUNGA_SURFACES.glassBackground,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.inputBg,
     paddingHorizontal: 12,
   },
   searchInput: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 46,
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 14.5,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 16,
+    color: SUNGA_COLORS.black,
   },
   clearBtn: {
-    minWidth: 32,
-    minHeight: 32,
+    minWidth: 44,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterToggleBtn: {
-    width: 50,
-    height: 50,
+    width: 52,
+    height: 52,
     borderRadius: 16,
-    borderWidth: 1.2,
-    borderColor: SUNGA_COLORS.slateBlue,
-    backgroundColor: SUNGA_SURFACES.glassBackground,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.cardBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterToggleBtnActive: {
-    borderColor: SUNGA_COLORS.electricBlue,
-    backgroundColor: SUNGA_COLORS.electricBlue,
+    borderColor: SUNGA_COLORS.orangeBright,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
   },
   countText: {
     fontFamily: SUNGA_FONTS.medium,
-    fontSize: 13,
+    fontSize: 15,
     color: SUNGA_SURFACES.textSecondary,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   emptyCard: {
     alignItems: 'center',
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
-    backgroundColor: SUNGA_SURFACES.glassBackground,
-    paddingHorizontal: 20,
-    paddingVertical: 28,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.cardBg,
+    paddingHorizontal: 22,
+    paddingVertical: 30,
     marginTop: 8,
   },
   emptyTitle: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 17,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 19,
+    color: SUNGA_COLORS.black,
     marginTop: 12,
+    textAlign: 'center',
   },
   emptyBody: {
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13.5,
-    lineHeight: 19,
+    fontSize: 16,
+    lineHeight: 22,
     color: SUNGA_SURFACES.textSecondary,
     textAlign: 'center',
-    marginTop: 6,
+    marginTop: 8,
   },
   resetButton: {
-    marginTop: 16,
-    minHeight: 42,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: SUNGA_COLORS.electricBlue,
+    marginTop: 18,
+    minHeight: 48,
+    paddingHorizontal: 20,
+    borderRadius: 14,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.orangeBright,
     alignItems: 'center',
     justifyContent: 'center',
   },
   resetButtonText: {
-    fontFamily: SUNGA_FONTS.medium,
-    fontSize: 13.5,
-    color: SUNGA_COLORS.luminousWhite,
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 16,
+    color: SUNGA_COLORS.white,
   },
 });

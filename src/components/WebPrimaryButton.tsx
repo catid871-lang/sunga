@@ -12,7 +12,7 @@ export const WebPrimaryButton: React.FC<WebPrimaryButtonProps> = ({
   label,
   disabled = false,
   loading = false,
-  entranceDelay = 0.48,
+  entranceDelay = 0.25,
 }) => {
   const isInactive = disabled || loading;
 
@@ -25,17 +25,16 @@ export const WebPrimaryButton: React.FC<WebPrimaryButtonProps> = ({
         type="submit"
         disabled={isInactive}
         aria-busy={loading}
-        className={`flex min-h-[52px] w-full items-center justify-center rounded-2xl px-5 py-3.5 text-[16px] font-bold tracking-[0.02em] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5F7FF] ${
+        className={`flex min-h-[54px] w-full items-center justify-center rounded-2xl border-[1.5px] px-5 py-3.5 text-[1rem] font-bold tracking-[0.02em] transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000] ${
           disabled && !loading
-            ? 'cursor-not-allowed border border-[#343B5C]/70 bg-[#343B5C]/55 text-[#F5F7FF]/48'
-            : 'cursor-pointer bg-[#087FF5] text-[#F5F7FF] hover:bg-[#1989F8] active:scale-[0.97]'
+            ? 'cursor-not-allowed border-[#D9D9D9] bg-[#F2F2F2] text-[#737373]'
+            : 'cursor-pointer border-[#FF7900] bg-[#FF7900] text-[#FFFFFF] hover:border-[#FF922E] hover:bg-[#FF922E] active:scale-[0.98]'
         }`}
         style={
           disabled && !loading
             ? undefined
             : {
-                boxShadow:
-                  '0 10px 24px rgba(8, 127, 245, 0.34), inset 0 1px 0 rgba(245, 247, 255, 0.22)',
+                boxShadow: '0 8px 20px rgba(255, 121, 0, 0.25)',
               }
         }
       >

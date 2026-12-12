@@ -270,3 +270,171 @@ export function validateProfileEdit(profile: UserProfileState): {
     errors,
   };
 }
+
+export interface PromotedShowcaseItem {
+  promotion: import('../data/sungaMockData').ProviderPromotion;
+  provider: DemoProvider;
+}
+
+function toIsoDateDay(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Règle commerciale absolue :
+ * Seuls les prestataires dont isPromoted === true, promotionStatus === 'active'
+ * et dont la période [promotionStartDate, promotionEndDate] est valide peuvent apparaître.
+ */
+export function isPromotionActive(
+  promotion: import('../data/sungaMockData').ProviderPromotion,
+  referenceDate: Date = new Date(),
+): boolean {
+  if (!promotion.isPromoted || promotion.promotionStatus !== 'active') {
+    return false;
+  }
+  if (!promotion.promotionStartDate || !promotion.promotionEndDate) {
+    return false;
+  }
+  const todayIso = toIsoDateDay(referenceDate);
+  return (
+    todayIso >= promotion.promotionStartDate &&
+    todayIso <= promotion.promotionEndDate
+  );
+}
+
+/**
+ * Retourne exclusivement les cartes « À LA UNE » ayant une promotion active et valide.
+ * Les prestataires gratuits et expirés sont strictement exclus.
+ */
+export function getActivePromotedShowcase(
+  providers: readonly DemoProvider[],
+  promotions: readonly import('../data/sungaMockData').ProviderPromotion[],
+  referenceDate: Date = new Date(),
+  categoryId?: ServiceCategoryId | null,
+): PromotedShowcaseItem[] {
+  const providerById = new Map(providers.map((p) => [p.id, p]));
+  const items: PromotedShowcaseItem[] = [];
+  const seenProviders = new Set<string>();
+
+  for (const promo of promotions) {
+    if (!isPromotionActive(promo, referenceDate)) continue;
+    if (seenProviders.has(promo.providerId)) continue;
+    const provider = providerById.get(promo.providerId);
+    if (!provider) continue;
+    if (categoryId && provider.categoryId !== categoryId) continue;
+    seenProviders.add(provider.id);
+    items.push({ promotion: promo, provider });
+  }
+
+  return items;
+}
+
+export type ShowcaseMediaFilter = 'all' | 'photos' | 'videos';
+
+/**
+ * Filtre les publications mises en avant actives selon le filtre média (Tous, Photos, Vidéos)
+ * et le champ de recherche (prestataire, métier, commune, quartier ou compétence).
+ */
+export function filterPromotedShowcase(
+  items: readonly PromotedShowcaseItem[],
+  mediaFilter: ShowcaseMediaFilter,
+  rawQuery: string,
+): PromotedShowcaseItem[] {
+  const query = rawQuery.trim().toLowerCase();
+
+  return items.filter(({ promotion, provider }) => {
+    if (mediaFilter === 'videos' && promotion.mediaType !== 'video') {
+      return false;
+    }
+    if (mediaFilter === 'photos' && promotion.mediaType === 'video') {
+      return false;
+    }
+    if (query) {
+      const haystack = `${provider.fullName} ${provider.profession} ${provider.commune} ${provider.quartier} ${provider.skills.join(' ')} ${promotion.mediaTitle}`.toLowerCase();
+      if (!haystack.includes(query)) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+/**
+ * Découpe progressivement la grille pour limiter l'usage réseau mobile.
+ */
+export function paginateShowcaseItems<T>(
+  items: readonly T[],
+  visibleCount: number,
+): { visibleItems: T[]; hasMore: boolean; remainingCount: number } {
+  const safeCount = Math.max(0, visibleCount);
+  const visibleItems = items.slice(0, safeCount);
+  const remainingCount = Math.max(0, items.length - visibleItems.length);
+  return {
+    visibleItems,
+    hasMore: remainingCount > 0,
+    remainingCount,
+  };
+}
+
+/**
+ * Prestataires à proximité selon commune et quartier (gratuit et payant sans favoritisme).
+ */
+export function getNearbyProviders(
+  providers: readonly DemoProvider[],
+  userCommune: string,
+  userQuartier: string,
+  categoryId?: ServiceCategoryId | null,
+  limit = 4,
+): DemoProvider[] {
+  const communeLower = userCommune.trim().toLowerCase();
+  const quartierLower = userQuartier.trim().toLowerCase();
+
+  return providers
+    .filter((p) => !categoryId || p.categoryId === categoryId)
+    .slice()
+    .sort((a, b) => {
+      const aQuartier = quartierLower && a.quartier.toLowerCase() === quartierLower ? 2 : 0;
+      const bQuartier = quartierLower && b.quartier.toLowerCase() === quartierLower ? 2 : 0;
+      const aCommune = communeLower && a.commune.toLowerCase() === communeLower ? 1 : 0;
+      const bCommune = communeLower && b.commune.toLowerCase() === communeLower ? 1 : 0;
+      const proximityDiff = bQuartier + bCommune - (aQuartier + aCommune);
+      if (proximityDiff !== 0) return proximityDiff;
+      return Number(b.isAvailableNow) - Number(a.isAvailableNow) || b.rating - a.rating;
+    })
+    .slice(0, limit);
+}
+
+/**
+ * Classement « Les mieux notés » : strictement basé sur les notes et avis.
+ * Une mise en avant payante ne modifie jamais cet ordre.
+ */
+export function getTopRatedProviders(
+  providers: readonly DemoProvider[],
+  categoryId?: ServiceCategoryId | null,
+  limit = 4,
+): DemoProvider[] {
+  return providers
+    .filter((p) => !categoryId || p.categoryId === categoryId)
+    .slice()
+    .sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount)
+    .slice(0, limit);
+}
+
+/**
+ * Section « Découvrir les services » : diversité de métiers (gratuits et payants).
+ */
+export function getDiscoverProviders(
+  providers: readonly DemoProvider[],
+  categoryId?: ServiceCategoryId | null,
+  limit = 6,
+): DemoProvider[] {
+  return providers
+    .filter((p) => !categoryId || p.categoryId === categoryId)
+    .slice()
+    .reverse()
+    .slice(0, limit);
+}
+

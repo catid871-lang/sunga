@@ -7,7 +7,6 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withDelay,
-  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -58,54 +57,51 @@ interface RoleCardProps {
 const RoleCard: React.FC<RoleCardProps> = ({ option, selected, onSelect, compact }) => {
   const reduceMotion = useReducedMotion();
   const activeProgress = useSharedValue(selected ? 1 : 0);
-  const pulseScale = useSharedValue(1);
+  const pressScale = useSharedValue(1);
 
   useEffect(() => {
     activeProgress.value = withTiming(selected ? 1 : 0, {
-      duration: reduceMotion ? 0 : 220,
+      duration: reduceMotion ? 0 : 180,
       easing: Easing.out(Easing.cubic),
     });
-
-    if (selected && !reduceMotion) {
-      pulseScale.value = withSequence(
-        withSpring(0.97, { damping: 18, stiffness: 360 }),
-        withSpring(1, { damping: 14, stiffness: 260 }),
-      );
-    }
-  }, [activeProgress, pulseScale, reduceMotion, selected]);
+  }, [activeProgress, reduceMotion, selected]);
 
   const animatedCardStyle = useAnimatedStyle(() => {
     const borderColor = interpolateColor(
       activeProgress.value,
       [0, 1],
-      [SUNGA_COLORS.slateBlue, SUNGA_COLORS.electricBlue],
+      [SUNGA_COLORS.border, SUNGA_COLORS.orangePrimary],
     );
     const backgroundColor = interpolateColor(
       activeProgress.value,
       [0, 1],
-      ['rgba(5, 9, 31, 0.72)', 'rgba(8, 127, 245, 0.14)'],
+      [SUNGA_COLORS.lightGray, SUNGA_SURFACES.cardSelectedBackground],
     );
 
     return {
       borderColor,
       backgroundColor,
-      transform: [{ scale: pulseScale.value }],
+      transform: [{ scale: pressScale.value }],
     };
   });
 
   return (
-    <Animated.View
-      style={[
-        styles.cardWrapper,
-        selected && styles.cardWrapperSelected,
-        animatedCardStyle,
-      ]}
-    >
+    <Animated.View style={[styles.cardWrapper, animatedCardStyle]}>
       <Pressable
-        onPress={onSelect}
+        onPress={onPressHandler(onSelect)}
+        onPressIn={() => {
+          if (!reduceMotion) {
+            pressScale.value = withSpring(0.98, { damping: 18, stiffness: 320 });
+          }
+        }}
+        onPressOut={() => {
+          if (!reduceMotion) {
+            pressScale.value = withSpring(1, { damping: 16, stiffness: 280 });
+          }
+        }}
         style={[styles.cardPressable, compact && styles.cardPressableCompact]}
-        android_ripple={{ color: 'rgba(8, 127, 245, 0.2)' }}
-        accessibilityRole="button"
+        android_ripple={{ color: 'rgba(255, 121, 0, 0.2)' }}
+        accessibilityRole="radio"
         accessibilityLabel={`${option.title}. ${option.description}`}
         accessibilityState={{ selected }}
       >
@@ -118,39 +114,44 @@ const RoleCard: React.FC<RoleCardProps> = ({ option, selected, onSelect, compact
           >
             <Ionicons
               name={option.iconName}
-              size={20}
-              color={selected ? SUNGA_COLORS.electricBlue : SUNGA_SURFACES.textSecondary}
+              size={22}
+              color={selected ? SUNGA_COLORS.white : SUNGA_COLORS.black}
             />
           </View>
 
-          <View style={[styles.radioDot, selected && styles.radioDotSelected]}>
-            {selected ? <View style={styles.radioDotInner} /> : null}
+          <View style={styles.stateRightRow}>
+            {selected ? (
+              <View style={styles.selectedIndicator}>
+                <Ionicons name="checkmark-circle" size={20} color={SUNGA_COLORS.orangePrimary} />
+                <Text style={styles.selectedLabel}>Sélectionné</Text>
+              </View>
+            ) : (
+              <View style={styles.radioDot} />
+            )}
           </View>
         </View>
 
-        <Text style={[styles.cardTitle, selected && styles.cardTitleSelected]}>
-          {option.title}
-        </Text>
+        <Text style={styles.cardTitle}>{option.title}</Text>
         <Text style={styles.cardDescription}>{option.description}</Text>
       </Pressable>
     </Animated.View>
   );
 };
 
-/**
- * Sélecteur de type de compte SUNGA (Client ou Prestataire).
- * Aucune option sélectionnée par défaut, sélection unique, animation native fluide.
- */
+function onPressHandler(fn: () => void) {
+  return () => fn();
+}
+
 export const AccountTypeSelector: React.FC<AccountTypeSelectorProps> = ({
   value,
   onChange,
   error,
   compact = false,
-  entranceDelayMs = 310,
+  entranceDelayMs = 160,
 }) => {
   const reduceMotion = useReducedMotion();
   const opacity = useSharedValue(reduceMotion ? 1 : 0);
-  const translateY = useSharedValue(reduceMotion ? 0 : 12);
+  const translateY = useSharedValue(reduceMotion ? 0 : 10);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -161,11 +162,11 @@ export const AccountTypeSelector: React.FC<AccountTypeSelectorProps> = ({
 
     opacity.value = withDelay(
       entranceDelayMs,
-      withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) }),
     );
     translateY.value = withDelay(
       entranceDelayMs,
-      withTiming(0, { duration: 420, easing: Easing.out(Easing.cubic) }),
+      withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) }),
     );
   }, [entranceDelayMs, opacity, reduceMotion, translateY]);
 
@@ -194,7 +195,7 @@ export const AccountTypeSelector: React.FC<AccountTypeSelectorProps> = ({
 
       {error ? (
         <View style={styles.errorRow} accessibilityLiveRegion="polite" accessibilityRole="alert">
-          <Ionicons name="alert-circle-outline" size={14} color={SUNGA_SURFACES.errorText} />
+          <Ionicons name="alert-circle-outline" size={16} color={SUNGA_SURFACES.errorText} />
           <Text style={[SUNGA_TYPOGRAPHY.errorText, styles.errorText]}>{error}</Text>
         </View>
       ) : null}
@@ -207,82 +208,79 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   sectionTitle: {
-    marginBottom: 10,
+    marginBottom: 12,
     marginLeft: 2,
   },
   cardsColumn: {
-    gap: 10,
+    gap: 12,
   },
   cardWrapper: {
-    borderRadius: 16,
-    borderWidth: 1.4,
+    borderRadius: 18,
+    borderWidth: 1.8,
     overflow: 'hidden',
   },
-  cardWrapperSelected: {
-    shadowColor: SUNGA_COLORS.electricBlue,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    elevation: 5,
-  },
   cardPressable: {
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    minHeight: 88,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    minHeight: 96,
   },
   cardPressableCompact: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
   },
   cardTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   iconContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: 'rgba(52, 59, 92, 0.38)',
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: SUNGA_COLORS.white,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconContainerSelected: {
-    backgroundColor: 'rgba(8, 127, 245, 0.18)',
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    borderColor: SUNGA_COLORS.orangePrimary,
+  },
+  stateRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  selectedIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  selectedLabel: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 13,
+    color: SUNGA_COLORS.orangePrimary,
   },
   radioDot: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1.6,
-    borderColor: SUNGA_COLORS.slateBlue,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioDotSelected: {
-    borderColor: SUNGA_COLORS.electricBlue,
-  },
-  radioDotInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: SUNGA_COLORS.electricBlue,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: SUNGA_COLORS.mediumGray,
+    backgroundColor: SUNGA_COLORS.white,
   },
   cardTitle: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 15.5,
-    lineHeight: 20,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 18,
+    lineHeight: 24,
+    color: SUNGA_COLORS.black,
     marginBottom: 4,
-  },
-  cardTitleSelected: {
-    color: SUNGA_COLORS.luminousWhite,
   },
   cardDescription: {
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 15,
+    lineHeight: 21,
     color: SUNGA_SURFACES.textSecondary,
   },
   errorRow: {

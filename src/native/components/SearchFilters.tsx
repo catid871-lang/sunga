@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { KINSHASA_COMMUNES } from '../../data/kinshasaCommunes';
 import { SERVICE_CATEGORIES, ServiceCategoryId } from '../../data/sungaMockData';
 import {
@@ -43,7 +44,7 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
   return (
     <View style={styles.panel}>
       <View style={styles.panelHeader}>
-        <Text style={[SUNGA_TYPOGRAPHY.label, styles.panelTitle]}>Filtres et tri</Text>
+        <Text style={styles.panelTitle}>Filtres et tri</Text>
         <Pressable
           onPress={() => onChangeFilters({ ...INITIAL_SEARCH_FILTERS, query: filters.query })}
           style={styles.resetBtn}
@@ -71,6 +72,9 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
             >
+              {active ? (
+                <Ionicons name="checkmark" size={16} color={SUNGA_COLORS.white} />
+              ) : null}
               <Text style={[styles.chipText, active && styles.chipTextActive]}>
                 {opt.label}
               </Text>
@@ -89,7 +93,12 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
         <Pressable
           onPress={() => update({ categoryId: 'all' })}
           style={[styles.chip, filters.categoryId === 'all' && styles.chipActive]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: filters.categoryId === 'all' }}
         >
+          {filters.categoryId === 'all' ? (
+            <Ionicons name="checkmark" size={16} color={SUNGA_COLORS.white} />
+          ) : null}
           <Text
             style={[
               styles.chipText,
@@ -106,7 +115,12 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
               key={cat.id}
               onPress={() => update({ categoryId: cat.id as ServiceCategoryId })}
               style={[styles.chip, active && styles.chipActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
             >
+              {active ? (
+                <Ionicons name="checkmark" size={16} color={SUNGA_COLORS.white} />
+              ) : null}
               <Text style={[styles.chipText, active && styles.chipTextActive]}>
                 {cat.shortLabel}
               </Text>
@@ -125,7 +139,12 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
         <Pressable
           onPress={() => update({ commune: '' })}
           style={[styles.chip, filters.commune === '' && styles.chipActive]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: filters.commune === '' }}
         >
+          {filters.commune === '' ? (
+            <Ionicons name="checkmark" size={16} color={SUNGA_COLORS.white} />
+          ) : null}
           <Text style={[styles.chipText, filters.commune === '' && styles.chipTextActive]}>
             Toutes
           </Text>
@@ -137,7 +156,12 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
               key={c.id}
               onPress={() => update({ commune: c.name })}
               style={[styles.chip, active && styles.chipActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
             >
+              {active ? (
+                <Ionicons name="checkmark" size={16} color={SUNGA_COLORS.white} />
+              ) : null}
               <Text style={[styles.chipText, active && styles.chipTextActive]}>
                 {c.name}
               </Text>
@@ -155,6 +179,7 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
             onChangeText={(quartier) => update({ quartier })}
             placeholder="Ex. Socimat"
             placeholderTextColor={SUNGA_SURFACES.placeholder}
+            selectionColor={SUNGA_COLORS.orangePrimary}
             style={styles.smallInput}
           />
         </View>
@@ -168,6 +193,8 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
                   key={r}
                   onPress={() => update({ minRating: r })}
                   style={[styles.ratingPill, active && styles.chipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
                 >
                   <Text style={[styles.chipText, active && styles.chipTextActive]}>
                     {r === 0 ? 'Toutes' : `${r}+`}
@@ -187,6 +214,7 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
             onChangeText={(minPriceFc) => update({ minPriceFc: minPriceFc.replace(/\D/g, '') })}
             placeholder="Ex. 10000"
             placeholderTextColor={SUNGA_SURFACES.placeholder}
+            selectionColor={SUNGA_COLORS.orangePrimary}
             keyboardType="numeric"
             style={styles.smallInput}
           />
@@ -198,6 +226,7 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
             onChangeText={(maxPriceFc) => update({ maxPriceFc: maxPriceFc.replace(/\D/g, '') })}
             placeholder="Ex. 35000"
             placeholderTextColor={SUNGA_SURFACES.placeholder}
+            selectionColor={SUNGA_COLORS.orangePrimary}
             keyboardType="numeric"
             style={styles.smallInput}
           />
@@ -210,8 +239,8 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
         <Switch
           value={filters.verifiedOnly}
           onValueChange={(verifiedOnly) => update({ verifiedOnly })}
-          trackColor={{ false: SUNGA_COLORS.slateBlue, true: SUNGA_COLORS.electricBlue }}
-          thumbColor={SUNGA_COLORS.luminousWhite}
+          trackColor={{ false: SUNGA_COLORS.border, true: SUNGA_COLORS.orangePrimary }}
+          thumbColor={SUNGA_COLORS.white}
         />
       </View>
 
@@ -220,8 +249,8 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
         <Switch
           value={filters.availableOnly}
           onValueChange={(availableOnly) => update({ availableOnly })}
-          trackColor={{ false: SUNGA_COLORS.slateBlue, true: SUNGA_COLORS.electricBlue }}
-          thumbColor={SUNGA_COLORS.luminousWhite}
+          trackColor={{ false: SUNGA_COLORS.border, true: SUNGA_COLORS.orangePrimary }}
+          thumbColor={SUNGA_COLORS.white}
         />
       </View>
     </View>
@@ -230,79 +259,86 @@ export const SearchFilters: React.FC<SearchFiltersProps> = ({
 
 const styles = StyleSheet.create({
   panel: {
-    backgroundColor: 'rgba(5, 9, 31, 0.88)',
+    backgroundColor: SUNGA_COLORS.lightGray,
     borderRadius: 18,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
-    padding: 14,
-    marginBottom: 14,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    padding: 16,
+    marginBottom: 16,
   },
   panelHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   panelTitle: {
-    fontSize: 15,
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 18,
+    color: SUNGA_COLORS.black,
   },
   resetBtn: {
-    minHeight: 36,
+    minHeight: 44,
     justifyContent: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
   groupLabel: {
     fontFamily: SUNGA_FONTS.medium,
-    fontSize: 12,
-    color: SUNGA_SURFACES.textSecondary,
-    marginTop: 8,
-    marginBottom: 6,
+    fontSize: 15,
+    color: SUNGA_COLORS.black,
+    marginTop: 10,
+    marginBottom: 8,
   },
   chipsRow: {
     gap: 8,
     paddingBottom: 4,
   },
   chip: {
-    minHeight: 36,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.white,
     justifyContent: 'center',
   },
   chipActive: {
-    borderColor: SUNGA_COLORS.electricBlue,
-    backgroundColor: 'rgba(8, 127, 245, 0.2)',
+    borderColor: SUNGA_COLORS.orangePrimary,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
   },
   chipText: {
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 12.5,
-    color: SUNGA_SURFACES.textSecondary,
+    fontFamily: SUNGA_FONTS.medium,
+    fontSize: 15,
+    color: SUNGA_COLORS.black,
   },
   chipTextActive: {
-    fontFamily: SUNGA_FONTS.medium,
-    color: SUNGA_COLORS.luminousWhite,
+    fontFamily: SUNGA_FONTS.bold,
+    color: SUNGA_COLORS.white,
   },
   twoColRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
-    marginTop: 4,
+    marginTop: 6,
   },
   col: {
     flex: 1,
+    minWidth: 135,
   },
   smallInput: {
-    minHeight: 42,
+    minHeight: 48,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
-    backgroundColor: 'rgba(0, 0, 0, 0.28)',
-    paddingHorizontal: 10,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.white,
+    paddingHorizontal: 12,
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13.5,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 16,
+    color: SUNGA_COLORS.black,
   },
   ratingRow: {
     flexDirection: 'row',
@@ -310,23 +346,27 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   ratingPill: {
-    minHeight: 36,
-    paddingHorizontal: 9,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
+    minHeight: 44,
+    paddingHorizontal: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.white,
     justifyContent: 'center',
   },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 44,
-    marginTop: 6,
+    gap: 12,
+    minHeight: 48,
+    marginTop: 10,
   },
   switchLabel: {
+    flex: 1,
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13.5,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 15,
+    lineHeight: 21,
+    color: SUNGA_COLORS.black,
   },
 });

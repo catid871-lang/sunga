@@ -17,19 +17,13 @@ interface BrandHeaderProps {
   showTagline?: boolean;
 }
 
-/**
- * En-tête de marque SUNGA :
- * - Composition typographique épurée (Roboto Bold blanc)
- * - Petit élément graphique bleu électrique évoquant le lien et l'entraide
- * - Phrase d'accroche officielle centrée (optionnelle selon l'écran)
- */
 export const BrandHeader: React.FC<BrandHeaderProps> = ({
   compact = false,
   showTagline = true,
 }) => {
   const reduceMotion = useReducedMotion();
   const opacity = useSharedValue(reduceMotion ? 1 : 0);
-  const translateY = useSharedValue(reduceMotion ? 0 : 12);
+  const translateY = useSharedValue(reduceMotion ? 0 : 10);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -39,12 +33,12 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
     }
 
     opacity.value = withDelay(
-      180,
-      withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) }),
+      100,
+      withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) }),
     );
     translateY.value = withDelay(
-      180,
-      withTiming(0, { duration: 480, easing: Easing.out(Easing.cubic) }),
+      100,
+      withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) }),
     );
   }, [opacity, reduceMotion, translateY]);
 
@@ -61,33 +55,31 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
       accessibilityLabel="SUNGA. Trouvez la bonne personne pour vous aider."
     >
       <View style={styles.brandRow}>
-        {/* Petit élément graphique bleu électrique sobre en attendant le logo définitif */}
         <View style={styles.emblemContainer} importantForAccessibility="no">
-          <Svg width={28} height={28} viewBox="0 0 28 28">
+          <Svg width={32} height={32} viewBox="0 0 28 28">
             <Circle
               cx={14}
               cy={14}
               r={11.5}
               fill="none"
-              stroke={SUNGA_COLORS.electricBlue}
-              strokeWidth={1.6}
-              strokeOpacity={0.45}
+              stroke={SUNGA_COLORS.border}
+              strokeWidth={1.8}
             />
             <Path
               d="M8.5 17.5C10.1 19.6 12.1 20.5 14 20.5C16.8 20.5 19.2 18.7 19.8 16.1"
               fill="none"
-              stroke={SUNGA_COLORS.electricBlue}
-              strokeWidth={2.2}
+              stroke={SUNGA_COLORS.orangePrimary}
+              strokeWidth={2.4}
               strokeLinecap="round"
             />
             <Path
               d="M19.5 10.5C17.9 8.4 15.9 7.5 14 7.5C11.2 7.5 8.8 9.3 8.2 11.9"
               fill="none"
-              stroke={SUNGA_COLORS.luminousWhite}
-              strokeWidth={2}
+              stroke={SUNGA_COLORS.black}
+              strokeWidth={2.2}
               strokeLinecap="round"
             />
-            <Circle cx={14} cy={14} r={2.4} fill={SUNGA_COLORS.electricBlue} />
+            <Circle cx={14} cy={14} r={2.6} fill={SUNGA_COLORS.orangePrimary} />
           </Svg>
         </View>
 
@@ -122,17 +114,17 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   emblemContainer: {
-    width: 30,
-    height: 30,
+    width: 32,
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandNameCompact: {
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 28,
+    lineHeight: 34,
   },
   tagline: {
     marginTop: 8,
-    maxWidth: 300,
+    maxWidth: 320,
   },
 });

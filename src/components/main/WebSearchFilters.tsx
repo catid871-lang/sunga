@@ -1,5 +1,5 @@
 import React from 'react';
-import { RotateCcw } from 'lucide-react';
+import { Check, RotateCcw } from 'lucide-react';
 import { KINSHASA_COMMUNES } from '../../data/kinshasaCommunes';
 import { SERVICE_CATEGORIES } from '../../data/sungaMockData';
 import {
@@ -33,23 +33,23 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
   return (
     <section
       aria-label="Filtres de recherche avancés"
-      className="mb-4 rounded-2xl border border-[#343B5C] bg-[#05091F]/90 p-4 backdrop-blur-xl"
+      className="mb-4 rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#F2F2F2] p-4 sm:p-5"
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-[14.5px] font-bold text-[#F5F7FF]">Filtres & Tri</h3>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-[1.125rem] font-bold text-[#000000]">Filtres & Tri</h3>
         <button
           type="button"
           onClick={() => onChangeFilters(INITIAL_SEARCH_FILTERS)}
-          className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-[#087FF5] hover:bg-[#087FF5]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087FF5]"
+          className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-[0.9375rem] font-bold text-[#FF7900] hover:bg-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
         >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          <RotateCcw className="h-4 w-4" aria-hidden="true" />
           <span>Réinitialiser</span>
         </button>
       </div>
 
       {/* Tri */}
-      <div className="mb-3.5">
-        <p className="mb-1.5 text-[12px] font-medium text-[#F5F7FF]/70">Trier par</p>
+      <div className="mb-4">
+        <p className="mb-2 text-[0.9375rem] font-medium text-[#000000]">Trier par</p>
         <div className="flex flex-wrap gap-2">
           {SORT_OPTIONS.map((opt) => {
             const active = filters.sortBy === opt.id;
@@ -57,14 +57,16 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onChangeFilters({ ...filters, sortBy: opt.id })}
-                className={`min-h-[38px] cursor-pointer rounded-xl border px-3 py-1.5 text-[12.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087FF5] ${
+                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border-[1.5px] px-3.5 py-2 text-[0.9375rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900] ${
                   active
-                    ? 'border-[#087FF5] bg-[#087FF5] text-[#F5F7FF]'
-                    : 'border-[#343B5C] bg-black/35 text-[#F5F7FF]/80 hover:border-[#087FF5]/60'
+                    ? 'border-[#FF7900] bg-[#FF7900] font-bold text-[#FFFFFF]'
+                    : 'border-[#D9D9D9] bg-[#FFFFFF] font-medium text-[#000000] hover:border-[#FF7900]'
                 }`}
               >
-                {opt.label}
+                {active ? <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}
+                <span>{opt.label}</span>
               </button>
             );
           })}
@@ -72,10 +74,10 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
       </div>
 
       {/* Catégorie */}
-      <div className="mb-3.5">
+      <div className="mb-4">
         <label
           htmlFor="filter-category"
-          className="mb-1.5 block text-[12px] font-medium text-[#F5F7FF]/70"
+          className="mb-2 block text-[0.9375rem] font-medium text-[#000000]"
         >
           Catégorie de service
         </label>
@@ -88,13 +90,13 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
               categoryId: e.target.value as ProviderSearchFilters['categoryId'],
             })
           }
-          className="min-h-[44px] w-full rounded-xl border border-[#343B5C] bg-black/45 px-3 text-[13.5px] text-[#F5F7FF] focus:border-[#087FF5] focus:outline-none"
+          className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3.5 text-[1rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
         >
-          <option value="all" className="bg-[#05091F] text-[#F5F7FF]">
+          <option value="all" className="bg-[#FFFFFF] text-[#000000]">
             Toutes les catégories
           </option>
           {SERVICE_CATEGORIES.map((cat) => (
-            <option key={cat.id} value={cat.id} className="bg-[#05091F] text-[#F5F7FF]">
+            <option key={cat.id} value={cat.id} className="bg-[#FFFFFF] text-[#000000]">
               {cat.label}
             </option>
           ))}
@@ -102,11 +104,11 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
       </div>
 
       {/* Commune & Quartier */}
-      <div className="mb-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label
             htmlFor="filter-commune"
-            className="mb-1.5 block text-[12px] font-medium text-[#F5F7FF]/70"
+            className="mb-2 block text-[0.9375rem] font-medium text-[#000000]"
           >
             Commune (Kinshasa)
           </label>
@@ -114,13 +116,13 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
             id="filter-commune"
             value={filters.commune}
             onChange={(e) => onChangeFilters({ ...filters, commune: e.target.value })}
-            className="min-h-[44px] w-full rounded-xl border border-[#343B5C] bg-black/45 px-3 text-[13.5px] text-[#F5F7FF] focus:border-[#087FF5] focus:outline-none"
+            className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3.5 text-[1rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
           >
-            <option value="" className="bg-[#05091F] text-[#F5F7FF]">
+            <option value="" className="bg-[#FFFFFF] text-[#000000]">
               Toutes les communes
             </option>
             {KINSHASA_COMMUNES.map((c) => (
-              <option key={c.id} value={c.name} className="bg-[#05091F] text-[#F5F7FF]">
+              <option key={c.id} value={c.name} className="bg-[#FFFFFF] text-[#000000]">
                 {c.name}
               </option>
             ))}
@@ -130,7 +132,7 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
         <div>
           <label
             htmlFor="filter-quartier"
-            className="mb-1.5 block text-[12px] font-medium text-[#F5F7FF]/70"
+            className="mb-2 block text-[0.9375rem] font-medium text-[#000000]"
           >
             Quartier
           </label>
@@ -140,17 +142,17 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
             value={filters.quartier}
             onChange={(e) => onChangeFilters({ ...filters, quartier: e.target.value })}
             placeholder="Ex. Socimat, Salongo..."
-            className="min-h-[44px] w-full rounded-xl border border-[#343B5C] bg-black/45 px-3 text-[13.5px] text-[#F5F7FF] placeholder:text-[#F5F7FF]/40 focus:border-[#087FF5] focus:outline-none"
+            className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3.5 text-[1rem] text-[#000000] placeholder:text-[#737373] focus:border-[#FF7900] focus:outline-none"
           />
         </div>
       </div>
 
       {/* Budget min / max */}
-      <div className="mb-3.5 grid grid-cols-2 gap-3">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label
             htmlFor="filter-min-price"
-            className="mb-1.5 block text-[12px] font-medium text-[#F5F7FF]/70"
+            className="mb-2 block text-[0.9375rem] font-medium text-[#000000]"
           >
             Budget min (FC)
           </label>
@@ -166,13 +168,13 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
               })
             }
             placeholder="Ex. 10000"
-            className="min-h-[44px] w-full rounded-xl border border-[#343B5C] bg-black/45 px-3 text-[13.5px] text-[#F5F7FF] placeholder:text-[#F5F7FF]/40 focus:border-[#087FF5] focus:outline-none"
+            className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3.5 text-[1rem] text-[#000000] placeholder:text-[#737373] focus:border-[#FF7900] focus:outline-none"
           />
         </div>
         <div>
           <label
             htmlFor="filter-max-price"
-            className="mb-1.5 block text-[12px] font-medium text-[#F5F7FF]/70"
+            className="mb-2 block text-[0.9375rem] font-medium text-[#000000]"
           >
             Budget max (FC)
           </label>
@@ -188,15 +190,15 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
               })
             }
             placeholder="Ex. 30000"
-            className="min-h-[44px] w-full rounded-xl border border-[#343B5C] bg-black/45 px-3 text-[13.5px] text-[#F5F7FF] placeholder:text-[#F5F7FF]/40 focus:border-[#087FF5] focus:outline-none"
+            className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3.5 text-[1rem] text-[#000000] placeholder:text-[#737373] focus:border-[#FF7900] focus:outline-none"
           />
         </div>
       </div>
 
       {/* Note minimale + toggles */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="mb-1.5 text-[12px] font-medium text-[#F5F7FF]/70">
+          <p className="mb-2 text-[0.9375rem] font-medium text-[#000000]">
             Note minimale (démo)
           </p>
           <div className="flex flex-wrap gap-2">
@@ -206,14 +208,16 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
                 <button
                   key={opt.label}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => onChangeFilters({ ...filters, minRating: opt.value })}
-                  className={`min-h-[38px] cursor-pointer rounded-xl border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+                  className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border-[1.5px] px-3.5 py-2 text-[0.9375rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900] ${
                     active
-                      ? 'border-[#087FF5] bg-[#087FF5] text-[#F5F7FF]'
-                      : 'border-[#343B5C] bg-black/35 text-[#F5F7FF]/80 hover:border-[#087FF5]/60'
+                      ? 'border-[#FF7900] bg-[#FF7900] font-bold text-[#FFFFFF]'
+                      : 'border-[#D9D9D9] bg-[#FFFFFF] font-medium text-[#000000] hover:border-[#FF7900]'
                   }`}
                 >
-                  {opt.label}
+                  {active ? <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}
+                  <span>{opt.label}</span>
                 </button>
               );
             })}
@@ -221,26 +225,26 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-[#343B5C] bg-black/35 px-3 py-1.5 text-[12.5px] text-[#F5F7FF]">
+          <label className="inline-flex min-h-[46px] cursor-pointer items-center gap-2.5 rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3.5 py-2 text-[0.9375rem] font-medium text-[#000000]">
             <input
               type="checkbox"
               checked={filters.verifiedOnly}
               onChange={(e) =>
                 onChangeFilters({ ...filters, verifiedOnly: e.target.checked })
               }
-              className="h-4 w-4 accent-[#087FF5]"
+              className="h-5 w-5 accent-[#FF7900]"
             />
             <span>Vérifiés (démo)</span>
           </label>
 
-          <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-[#343B5C] bg-black/35 px-3 py-1.5 text-[12.5px] text-[#F5F7FF]">
+          <label className="inline-flex min-h-[46px] cursor-pointer items-center gap-2.5 rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3.5 py-2 text-[0.9375rem] font-medium text-[#000000]">
             <input
               type="checkbox"
               checked={filters.availableOnly}
               onChange={(e) =>
                 onChangeFilters({ ...filters, availableOnly: e.target.checked })
               }
-              className="h-4 w-4 accent-[#087FF5]"
+              className="h-5 w-5 accent-[#FF7900]"
             />
             <span>Disponibles</span>
           </label>

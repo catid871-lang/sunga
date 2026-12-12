@@ -46,18 +46,16 @@ interface AuthInputProps extends Omit<TextInputProps, 'style'> {
 }
 
 /**
- * Champ d'authentification réutilisable SUNGA :
- * - Bordure animée bleu-gris -> bleu électrique à la sélection
- * - Support natif de l'indicatif international extensible (+243 par défaut)
- * - Support optionnel de liste sélectionnable (ex. communes de Kinshasa)
- * - Toggle discret d'affichage du mot de passe
- * - Zone tactile >= 50px et accessibilité complète
+ * Champ de formulaire SUNGA :
+ * - Fond blanc #FFFFFF lisible, bordure #D9D9D9 (focus #FF7900)
+ * - Texte noir #000000 (>= 16sp), placeholder #737373
+ * - Zones tactiles >= 48dp
  */
 export const AuthInput: React.FC<AuthInputProps> = ({
   label,
   leftIconName,
   error,
-  entranceDelayMs = 360,
+  entranceDelayMs = 160,
   isPassword = false,
   isPhone = false,
   selectedCountry,
@@ -81,9 +79,8 @@ export const AuthInput: React.FC<AuthInputProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
 
   const entranceOpacity = useSharedValue(reduceMotion ? 1 : 0);
-  const entranceTranslateY = useSharedValue(reduceMotion ? 0 : 12);
+  const entranceTranslateY = useSharedValue(reduceMotion ? 0 : 10);
   const focusProgress = useSharedValue(0);
-  const toggleOpacity = useSharedValue(1);
 
   const isSelectMode = Boolean(selectOptions && selectOptions.length > 0);
   const activeHighlight = isFocused || isOptionModalVisible;
@@ -97,17 +94,17 @@ export const AuthInput: React.FC<AuthInputProps> = ({
 
     entranceOpacity.value = withDelay(
       entranceDelayMs,
-      withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }),
     );
     entranceTranslateY.value = withDelay(
       entranceDelayMs,
-      withTiming(0, { duration: 420, easing: Easing.out(Easing.cubic) }),
+      withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) }),
     );
   }, [entranceDelayMs, entranceOpacity, entranceTranslateY, reduceMotion]);
 
   useEffect(() => {
     focusProgress.value = withTiming(activeHighlight ? 1 : 0, {
-      duration: reduceMotion ? 0 : 180,
+      duration: reduceMotion ? 0 : 160,
       easing: Easing.out(Easing.cubic),
     });
   }, [activeHighlight, focusProgress, reduceMotion]);
@@ -140,19 +137,6 @@ export const AuthInput: React.FC<AuthInputProps> = ({
     };
   });
 
-  const toggleButtonStyle = useAnimatedStyle(() => ({
-    opacity: toggleOpacity.value,
-  }));
-
-  const handleTogglePassword = () => {
-    if (!reduceMotion) {
-      toggleOpacity.value = withTiming(0.45, { duration: 80 }, () => {
-        toggleOpacity.value = withTiming(1, { duration: 140 });
-      });
-    }
-    setIsPasswordVisible((prev) => !prev);
-  };
-
   const filteredOptions = selectOptions
     ? selectOptions.filter((opt) =>
         opt.label.toLowerCase().includes(searchQuery.trim().toLowerCase()),
@@ -167,8 +151,8 @@ export const AuthInput: React.FC<AuthInputProps> = ({
         <View style={styles.leftIconWrap} importantForAccessibility="no">
           <Ionicons
             name={leftIconName}
-            size={18}
-            color={activeHighlight ? SUNGA_COLORS.electricBlue : SUNGA_SURFACES.textMuted}
+            size={20}
+            color={activeHighlight ? SUNGA_COLORS.orangePrimary : SUNGA_SURFACES.textSecondary}
           />
         </View>
 
@@ -182,7 +166,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
             hitSlop={6}
           >
             <Text style={SUNGA_TYPOGRAPHY.countryDial}>{selectedCountry.dialCode}</Text>
-            <Ionicons name="chevron-down" size={14} color={SUNGA_SURFACES.textSecondary} />
+            <Ionicons name="chevron-down" size={16} color={SUNGA_COLORS.black} />
             <View style={styles.countryDivider} />
           </Pressable>
         ) : null}
@@ -207,7 +191,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
             >
               {value || placeholder}
             </Text>
-            <Ionicons name="chevron-down" size={18} color={SUNGA_SURFACES.textSecondary} />
+            <Ionicons name="chevron-down" size={20} color={SUNGA_COLORS.black} />
           </Pressable>
         ) : (
           <TextInput
@@ -216,7 +200,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
             value={value}
             placeholder={placeholder}
             placeholderTextColor={SUNGA_SURFACES.placeholder}
-            selectionColor={SUNGA_COLORS.electricBlue}
+            selectionColor={SUNGA_COLORS.orangePrimary}
             secureTextEntry={isPassword ? !isPasswordVisible : false}
             onFocus={() => {
               setIsFocused(true);
@@ -233,7 +217,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
 
         {isPassword ? (
           <Pressable
-            onPress={handleTogglePassword}
+            onPress={() => setIsPasswordVisible((prev) => !prev)}
             style={styles.eyeButton}
             hitSlop={8}
             accessibilityRole="button"
@@ -243,22 +227,20 @@ export const AuthInput: React.FC<AuthInputProps> = ({
                 : 'Afficher le mot de passe'
             }
           >
-            <Animated.View style={toggleButtonStyle}>
-              <Ionicons
-                name={isPasswordVisible ? 'eye-off-outline' : 'eye-outline'}
-                size={20}
-                color={
-                  isPasswordVisible ? SUNGA_COLORS.electricBlue : SUNGA_SURFACES.textSecondary
-                }
-              />
-            </Animated.View>
+            <Ionicons
+              name={isPasswordVisible ? 'eye-off-outline' : 'eye-outline'}
+              size={22}
+              color={
+                isPasswordVisible ? SUNGA_COLORS.orangePrimary : SUNGA_SURFACES.textSecondary
+              }
+            />
           </Pressable>
         ) : null}
       </Animated.View>
 
       {error ? (
         <View style={styles.errorRow} accessibilityLiveRegion="polite" accessibilityRole="alert">
-          <Ionicons name="alert-circle-outline" size={14} color={SUNGA_SURFACES.errorText} />
+          <Ionicons name="alert-circle-outline" size={16} color={SUNGA_SURFACES.errorText} />
           <Text style={[SUNGA_TYPOGRAPHY.errorText, styles.errorText]}>{error}</Text>
         </View>
       ) : null}
@@ -277,7 +259,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
           >
             <View style={styles.modalCard}>
               <View style={styles.modalHeader}>
-                <Text style={[SUNGA_TYPOGRAPHY.label, styles.modalTitle]}>
+                <Text style={[SUNGA_TYPOGRAPHY.cardTitle, styles.modalTitle]}>
                   Choisir un indicatif
                 </Text>
                 <Pressable
@@ -286,7 +268,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel="Fermer le sélecteur d'indicatif"
                 >
-                  <Ionicons name="close" size={20} color={SUNGA_COLORS.luminousWhite} />
+                  <Ionicons name="close" size={24} color={SUNGA_COLORS.black} />
                 </Pressable>
               </View>
 
@@ -310,7 +292,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
                       <Text
                         style={[
                           SUNGA_TYPOGRAPHY.countryDial,
-                          isSelected && { color: SUNGA_COLORS.electricBlue },
+                          isSelected && { color: SUNGA_COLORS.orangePrimary },
                         ]}
                       >
                         {item.dialCode}
@@ -338,7 +320,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
           >
             <View style={[styles.modalCard, styles.selectModalCard]}>
               <View style={styles.modalHeader}>
-                <Text style={[SUNGA_TYPOGRAPHY.label, styles.modalTitle]}>
+                <Text style={[SUNGA_TYPOGRAPHY.cardTitle, styles.modalTitle]}>
                   {selectModalTitle}
                 </Text>
                 <Pressable
@@ -347,20 +329,20 @@ export const AuthInput: React.FC<AuthInputProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel={`Fermer ${selectModalTitle}`}
                 >
-                  <Ionicons name="close" size={20} color={SUNGA_COLORS.luminousWhite} />
+                  <Ionicons name="close" size={24} color={SUNGA_COLORS.black} />
                 </Pressable>
               </View>
 
               {searchable ? (
                 <View style={styles.searchBar}>
-                  <Ionicons name="search-outline" size={16} color={SUNGA_SURFACES.textMuted} />
+                  <Ionicons name="search-outline" size={18} color={SUNGA_SURFACES.textSecondary} />
                   <TextInput
                     style={[SUNGA_TYPOGRAPHY.input, styles.searchInput]}
                     value={searchQuery}
                     onChangeText={setSearchQuery}
                     placeholder="Rechercher une commune..."
                     placeholderTextColor={SUNGA_SURFACES.placeholder}
-                    selectionColor={SUNGA_COLORS.electricBlue}
+                    selectionColor={SUNGA_COLORS.orangePrimary}
                     autoCorrect={false}
                   />
                 </View>
@@ -386,7 +368,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
                         <Text
                           style={[
                             SUNGA_TYPOGRAPHY.input,
-                            isSelected && { color: SUNGA_COLORS.electricBlue },
+                            isSelected && { color: SUNGA_COLORS.orangePrimary, fontWeight: '700' },
                           ]}
                         >
                           {item.label}
@@ -398,8 +380,8 @@ export const AuthInput: React.FC<AuthInputProps> = ({
                       {isSelected ? (
                         <Ionicons
                           name="checkmark-circle"
-                          size={18}
-                          color={SUNGA_COLORS.electricBlue}
+                          size={20}
+                          color={SUNGA_COLORS.orangePrimary}
                         />
                       ) : null}
                     </Pressable>
@@ -416,7 +398,7 @@ export const AuthInput: React.FC<AuthInputProps> = ({
 
 const styles = StyleSheet.create({
   fieldBlock: {
-    marginBottom: 16,
+    marginBottom: 18,
   },
   label: {
     marginBottom: 8,
@@ -425,9 +407,9 @@ const styles = StyleSheet.create({
   inputShell: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 52,
+    minHeight: 54,
     borderRadius: 16,
-    borderWidth: 1.2,
+    borderWidth: 1.5,
     paddingHorizontal: 14,
   },
   leftIconWrap: {
@@ -438,33 +420,33 @@ const styles = StyleSheet.create({
   countryTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 44,
+    minHeight: 46,
     gap: 5,
     paddingRight: 10,
     marginRight: 10,
   },
   countryDivider: {
-    width: 1,
-    height: 20,
-    backgroundColor: SUNGA_COLORS.slateBlue,
+    width: 1.5,
+    height: 22,
+    backgroundColor: SUNGA_COLORS.divider,
     marginLeft: 6,
   },
   textInput: {
     flex: 1,
-    minHeight: 46,
+    minHeight: 48,
     paddingVertical: 10,
   },
   selectTrigger: {
     flex: 1,
-    minHeight: 46,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
   eyeButton: {
-    minWidth: 44,
-    minHeight: 44,
+    minWidth: 46,
+    minHeight: 46,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: -8,
@@ -473,7 +455,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginTop: 6,
+    marginTop: 7,
     marginLeft: 2,
   },
   errorText: {
@@ -481,22 +463,22 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    backgroundColor: SUNGA_SURFACES.modalBackdrop,
     justifyContent: 'center',
     padding: 20,
   },
   modalCard: {
-    backgroundColor: SUNGA_COLORS.midnightBlue,
+    backgroundColor: SUNGA_COLORS.cardBg,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
-    padding: 16,
-    maxWidth: 400,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    padding: 18,
+    maxWidth: 420,
     width: '100%',
     alignSelf: 'center',
   },
   selectModalCard: {
-    maxHeight: '72%',
+    maxHeight: '76%',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -505,11 +487,11 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   modalTitle: {
-    fontSize: 16,
+    fontSize: 18,
   },
   modalCloseBtn: {
-    minWidth: 44,
-    minHeight: 44,
+    minWidth: 46,
+    minHeight: 46,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -517,36 +499,36 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.lightGray,
     borderRadius: 12,
     paddingHorizontal: 12,
-    minHeight: 44,
+    minHeight: 48,
     marginBottom: 12,
   },
   searchInput: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 44,
     paddingVertical: 6,
   },
   modalSeparator: {
     height: 1,
-    backgroundColor: 'rgba(52, 59, 92, 0.5)',
+    backgroundColor: SUNGA_COLORS.divider,
   },
   countryRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 48,
-    paddingHorizontal: 10,
-    borderRadius: 10,
+    minHeight: 50,
+    paddingHorizontal: 12,
+    borderRadius: 12,
   },
   countryRowSelected: {
-    backgroundColor: 'rgba(8, 127, 245, 0.14)',
+    backgroundColor: SUNGA_SURFACES.cardSelectedBackground,
   },
   optionSubtitle: {
-    fontSize: 12,
+    fontSize: 14,
     color: SUNGA_SURFACES.textMuted,
     marginTop: 2,
   },

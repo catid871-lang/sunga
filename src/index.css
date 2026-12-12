@@ -5,12 +5,12 @@
   body,
   #root {
     min-height: 100%;
-    background-color: #000000;
-    color: #F5F7FF;
+    background-color: #FFFFFF;
+    color: #000000;
     font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
 
-  /* Optical compensation for light text on dark midnight surfaces */
+  /* Optical compensation and clean contrast on light white/gray surfaces */
   body {
     letter-spacing: 0.01em;
     -webkit-font-smoothing: antialiased;
@@ -30,7 +30,7 @@
 @keyframes sungaFadeUp {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
@@ -38,52 +38,19 @@
   }
 }
 
-@keyframes sungaHaloBreath {
-  0%,
-  100% {
-    opacity: 0.9;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    opacity: 0.72;
-    transform: translate3d(0, -8px, 0) scale(1.015);
-  }
-}
-
-@keyframes sungaOrbDrift {
-  0%,
-  100% {
-    opacity: 0.88;
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    opacity: 0.74;
-    transform: translate3d(10px, 6px, 0);
-  }
-}
-
 .sunga-fade-in {
   opacity: 0;
-  animation: sungaFadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sungaFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .sunga-fade-up {
   opacity: 0;
-  animation: sungaFadeUp 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sungaFadeUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.sunga-orb-top {
-  opacity: 0;
-  animation:
-    sungaFadeIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.12s forwards,
-    sungaHaloBreath 9s ease-in-out 0.82s infinite;
-}
-
+.sunga-orb-top,
 .sunga-orb-bottom {
-  opacity: 0;
-  animation:
-    sungaFadeIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.2s forwards,
-    sungaOrbDrift 11s ease-in-out 0.9s infinite;
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

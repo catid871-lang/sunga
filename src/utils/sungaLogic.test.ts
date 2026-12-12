@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_DEMO_PROFILE,
   DEMO_CONVERSATIONS,
+  DEMO_PROMOTIONS,
   DEMO_PROVIDERS,
   SERVICE_CATEGORIES,
 } from '../data/sungaMockData';
@@ -10,9 +11,16 @@ import {
   appendDemoMessage,
   filterAndSortProviders,
   filterConversations,
+  filterPromotedShowcase,
+  getActivePromotedShowcase,
+  getDiscoverProviders,
+  getNearbyProviders,
+  getTopRatedProviders,
   INITIAL_SEARCH_FILTERS,
+  isPromotionActive,
   maskPhoneNumber,
   openOrCreateProviderConversation,
+  paginateShowcaseItems,
   validateProfileEdit,
 } from './sungaLogic';
 
@@ -105,3 +113,121 @@ test('validateProfileEdit enforces mandatory fields and provider profession when
   assert.equal(invalidProvider.isValid, false);
   assert.ok(invalidProvider.errors.mainProfession);
 });
+
+test('getActivePromotedShowcase enforces strict commercial rule, automatic expiration, and no paid auto-verification', () => {
+  const activeOnDec12 = getActivePromotedShowcase(
+    DEMO_PROVIDERS,
+    DEMO_PROMOTIONS,
+    new Date(2026, 11, 12),
+  );
+  // Only the 6 active promotions appear; prov-6 (expired) and prov-4/7/8/9 (free) never appear
+  assert.equal(activeOnDec12.length, 6);
+  const activeIds = activeOnDec12.map((item) => item.provider.id);
+  assert.ok(!activeIds.includes('prov-6'), 'Expired promotion must not appear');
+  assert.ok(!activeIds.includes('prov-4'), 'Free provider must not appear');
+  assert.ok(!activeIds.includes('prov-7'), 'Free provider must not appear');
+  assert.ok(!activeIds.includes('prov-8'), 'Free provider must not appear');
+  assert.ok(!activeIds.includes('prov-9'), 'Free provider must not appear');
+
+  // Paying for promotion never automatically grants professional verification
+  const paidUnverified = activeOnDec12.find((item) => item.provider.id === 'prov-10');
+  assert.ok(paidUnverified);
+  assert.equal(paidUnverified.provider.isVerified, false);
+
+  // At Dec 26, prov-3 (ends Dec 25) and prov-5 (ends Dec 24) automatically expire
+  const activeOnDec26 = getActivePromotedShowcase(
+    DEMO_PROVIDERS,
+    DEMO_PROMOTIONS,
+    new Date(2026, 11, 26),
+  );
+  assert.equal(activeOnDec26.length, 4);
+  assert.deepEqual(
+    activeOnDec26.map((item) => item.provider.id),
+    ['prov-1', 'prov-2', 'prov-10', 'prov-11'],
+  );
+
+  // Past all promotionEndDates -> 0 active promotions
+  const afterAllExpired = getActivePromotedShowcase(
+    DEMO_PROVIDERS,
+    DEMO_PROMOTIONS,
+    new Date(2027, 0, 5),
+  );
+  assert.equal(afterAllExpired.length, 0);
+
+  assert.equal(
+    isPromotionActive(
+      {
+        providerId: 'prov-1',
+        isPromoted: false,
+        promotionStatus: 'active',
+        promotionStartDate: '2026-12-01',
+        promotionEndDate: '2026-12-31',
+        mediaType: 'photo',
+        mediaUrl: '/assets/sunga/prov-1-photo.svg',
+        mediaTitle: 'Test',
+        mediaCaption: 'Test',
+      },
+      new Date(2026, 11, 12),
+    ),
+    false,
+  );
+});
+
+test('filterPromotedShowcase filters by Tous, Photos, Vidéos, and search query', () => {
+  const active = getActivePromotedShowcase(
+    DEMO_PROVIDERS,
+    DEMO_PROMOTIONS,
+    new Date(2026, 11, 12),
+  );
+  assert.equal(filterPromotedShowcase(active, 'all', '').length, 6);
+  const videosOnly = filterPromotedShowcase(active, 'videos', '');
+  assert.equal(videosOnly.length, 3);
+  assert.ok(videosOnly.every((i) => i.promotion.mediaType === 'video'));
+
+  const photosOnly = filterPromotedShowcase(active, 'photos', '');
+  assert.equal(photosOnly.length, 3);
+  assert.ok(photosOnly.every((i) => i.promotion.mediaType !== 'video'));
+
+  const byProfession = filterPromotedShowcase(active, 'all', 'Plombier');
+  assert.equal(byProfession.length, 1);
+  assert.equal(byProfession[0].provider.id, 'prov-1');
+
+  const empty = filterPromotedShowcase(active, 'videos', 'Menuiserie');
+  assert.equal(empty.length, 0);
+});
+
+test('paginateShowcaseItems returns progressive batches accurately', () => {
+  const items = [1, 2, 3, 4, 5, 6];
+  const page1 = paginateShowcaseItems(items, 4);
+  assert.deepEqual(page1.visibleItems, [1, 2, 3, 4]);
+  assert.equal(page1.hasMore, true);
+  assert.equal(page1.remainingCount, 2);
+
+  const page2 = paginateShowcaseItems(items, 8);
+  assert.deepEqual(page2.visibleItems, [1, 2, 3, 4, 5, 6]);
+  assert.equal(page2.hasMore, false);
+  assert.equal(page2.remainingCount, 0);
+});
+
+test('getNearbyProviders prioritizes matching commune and quartier equally for free and promoted providers', () => {
+  const nearbyGombe = getNearbyProviders(DEMO_PROVIDERS, 'Gombe', 'Socimat', null, 4);
+  assert.equal(nearbyGombe[0].id, 'prov-1'); // Gombe + Socimat
+  assert.equal(nearbyGombe[1].id, 'prov-9'); // Gombe + Kalina (free provider included fairly)
+});
+
+test('getTopRatedProviders ranks strictly by rating and review count regardless of promotion status', () => {
+  const topRated = getTopRatedProviders(DEMO_PROVIDERS, null, 6);
+  // Miriam (4.9, 51) > Patrick (4.9, 42) > Clarisse (4.9, 38) > Jonathan (4.8, 64) > David (4.8, 33, expired/free) > Chantal (4.8, 19, free)
+  assert.equal(topRated[0].id, 'prov-5');
+  assert.equal(topRated[1].id, 'prov-1');
+  assert.equal(topRated[2].id, 'prov-2');
+  assert.equal(topRated[3].id, 'prov-3');
+  assert.equal(topRated[4].id, 'prov-6');
+  assert.equal(topRated[5].id, 'prov-9');
+});
+
+test('getDiscoverProviders exposes diverse trades including free and promoted providers', () => {
+  const discover = getDiscoverProviders(DEMO_PROVIDERS, null, 6);
+  assert.equal(discover.length, 6);
+});
+

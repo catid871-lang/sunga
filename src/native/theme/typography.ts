@@ -3,8 +3,7 @@ import { SUNGA_COLORS, SUNGA_SURFACES } from './colors';
 
 /**
  * Familles de police Roboto (@expo-google-fonts/roboto).
- * Sur Android, Roboto est également disponible en police système native
- * en repli immédiat pendant le chargement des polices Expo.
+ * Sur Android, Roboto est disponible nativement en repli immédiat.
  */
 export const SUNGA_FONTS = {
   regular: Platform.select({
@@ -24,84 +23,97 @@ export const SUNGA_FONTS = {
   }),
 } as const;
 
+/**
+ * Échelle typographique haute lisibilité SUNGA (Noir sur Blanc / Gris clair) :
+ * - Titres principaux : 28 à 32 sp
+ * - Titres de cartes : 18 à 20 sp
+ * - Texte courant : >= 16 sp
+ * - Descriptions & libellés : >= 15 sp
+ */
 export const SUNGA_TYPOGRAPHY: Record<string, TextStyle> = {
   brandName: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 30,
-    lineHeight: 36,
-    letterSpacing: 4,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 32,
+    lineHeight: 38,
+    letterSpacing: 3.5,
+    color: SUNGA_COLORS.black,
   },
   brandTagline: {
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 23,
     color: SUNGA_SURFACES.textSecondary,
     textAlign: 'center',
   },
   title: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 25,
-    lineHeight: 31,
+    fontSize: 28,
+    lineHeight: 34,
     letterSpacing: 0.2,
-    color: SUNGA_COLORS.luminousWhite,
+    color: SUNGA_COLORS.black,
     textAlign: 'center',
   },
   subtitle: {
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 22,
     color: SUNGA_SURFACES.textSecondary,
     textAlign: 'center',
   },
+  cardTitle: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 18,
+    lineHeight: 24,
+    color: SUNGA_COLORS.black,
+  },
   label: {
     fontFamily: SUNGA_FONTS.medium,
-    fontSize: 13,
-    lineHeight: 18,
-    letterSpacing: 0.2,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 15,
+    lineHeight: 20,
+    letterSpacing: 0.15,
+    color: SUNGA_COLORS.black,
   },
   input: {
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 15,
-    lineHeight: 20,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 16,
+    lineHeight: 22,
+    color: SUNGA_COLORS.black,
   },
   countryDial: {
     fontFamily: SUNGA_FONTS.medium,
-    fontSize: 15,
-    lineHeight: 20,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 16,
+    lineHeight: 22,
+    color: SUNGA_COLORS.black,
   },
   button: {
     fontFamily: SUNGA_FONTS.bold,
     fontSize: 16,
     lineHeight: 22,
-    letterSpacing: 0.3,
-    color: SUNGA_COLORS.luminousWhite,
+    letterSpacing: 0.25,
+    color: SUNGA_COLORS.white,
   },
   link: {
-    fontFamily: SUNGA_FONTS.medium,
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: SUNGA_COLORS.electricBlue,
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 15,
+    lineHeight: 21,
+    color: SUNGA_COLORS.orangePrimary,
   },
   footerText: {
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13.5,
-    lineHeight: 19,
+    fontSize: 15,
+    lineHeight: 21,
     color: SUNGA_SURFACES.textSecondary,
   },
   errorText: {
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 12.5,
-    lineHeight: 17,
+    fontFamily: SUNGA_FONTS.medium,
+    fontSize: 14,
+    lineHeight: 19,
     color: SUNGA_SURFACES.errorText,
   },
   noticeText: {
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 15,
+    lineHeight: 21,
+    color: SUNGA_COLORS.black,
   },
 };

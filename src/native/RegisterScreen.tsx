@@ -193,8 +193,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   return (
     <View style={styles.root}>
       <StatusBar
-        barStyle="light-content"
-        backgroundColor={SUNGA_COLORS.deepBlack}
+        barStyle="dark-content"
+        backgroundColor={SUNGA_COLORS.primaryBg}
         translucent={false}
       />
 
@@ -224,7 +224,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Retour à la connexion"
               >
-                <Ionicons name="arrow-back" size={18} color={SUNGA_COLORS.luminousWhite} />
+                <Ionicons name="arrow-back" size={20} color={SUNGA_COLORS.black} />
                 <Text style={styles.backButtonLabel}>Retour</Text>
               </Pressable>
             </View>
@@ -415,8 +415,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 >
                   <Ionicons
                     name="checkmark-circle-outline"
-                    size={18}
-                    color={SUNGA_COLORS.electricBlue}
+                    size={20}
+                    color={SUNGA_COLORS.orangePrimary}
                   />
                   <Text style={[SUNGA_TYPOGRAPHY.noticeText, styles.noticeText]}>
                     {feedbackMessage}
@@ -457,7 +457,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: SUNGA_COLORS.deepBlack,
+    backgroundColor: SUNGA_COLORS.primaryBg,
   },
   safeArea: {
     flex: 1,
@@ -482,23 +482,24 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   backButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
-    backgroundColor: 'rgba(5, 9, 31, 0.72)',
+    gap: 8,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.cardBg,
   },
   backButtonLabel: {
     ...SUNGA_TYPOGRAPHY.label,
-    fontSize: 13.5,
+    fontSize: 15,
+    color: SUNGA_COLORS.black,
   },
   cardHeader: {
     marginBottom: 22,
@@ -509,18 +510,18 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     marginTop: 8,
-    maxWidth: 320,
+    maxWidth: 330,
   },
   noticeBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 8,
+    gap: 10,
     backgroundColor: SUNGA_SURFACES.infoSurface,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: SUNGA_SURFACES.infoBorder,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     marginBottom: 16,
   },
   noticeText: {

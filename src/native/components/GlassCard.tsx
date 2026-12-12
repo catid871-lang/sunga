@@ -17,15 +17,15 @@ interface GlassCardProps {
 }
 
 /**
- * Carte Glassmorphism optimisée pour Android d'entrée/milieu de gamme :
- * - Fond translucide bleu nuit sans flou temps réel coûteux
- * - Bordure fine bleu-gris avec reflet lumineux supérieur discret
- * - Ombre bleue maîtrisée
+ * Carte SUNGA optimisée pour la lisibilité et Android d'entrée de gamme :
+ * - Fond blanc #FFFFFF (se détache nettement sur le motif SUNGA)
+ * - Bordure visible #D9D9D9 + reflet supérieur #FF7900 discret
+ * - Sans flou coûteux ni ombre lourde
  */
 export const GlassCard: React.FC<GlassCardProps> = ({ children, compact = false, style }) => {
   const reduceMotion = useReducedMotion();
   const opacity = useSharedValue(reduceMotion ? 1 : 0);
-  const translateY = useSharedValue(reduceMotion ? 0 : 18);
+  const translateY = useSharedValue(reduceMotion ? 0 : 12);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -35,12 +35,12 @@ export const GlassCard: React.FC<GlassCardProps> = ({ children, compact = false,
     }
 
     opacity.value = withDelay(
-      280,
-      withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) }),
+      140,
+      withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }),
     );
     translateY.value = withDelay(
-      280,
-      withTiming(0, { duration: 520, easing: Easing.out(Easing.cubic) }),
+      140,
+      withTiming(0, { duration: 320, easing: Easing.out(Easing.cubic) }),
     );
   }, [opacity, reduceMotion, translateY]);
 
@@ -58,7 +58,6 @@ export const GlassCard: React.FC<GlassCardProps> = ({ children, compact = false,
         style,
       ]}
     >
-      {/* Reflet supérieur discret pour accentuer l'effet verre sans surcharge GPU */}
       <View style={styles.topLuminanceEdge} pointerEvents="none" />
       {children}
     </Animated.View>
@@ -70,18 +69,18 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     alignSelf: 'center',
-    backgroundColor: SUNGA_SURFACES.glassBackground,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: SUNGA_SURFACES.glassHighlightBorder,
+    backgroundColor: SUNGA_COLORS.cardBg,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
     paddingHorizontal: 22,
     paddingVertical: 26,
     overflow: 'hidden',
-    shadowColor: SUNGA_COLORS.electricBlue,
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.16,
-    shadowRadius: 28,
-    elevation: 10,
+    shadowColor: SUNGA_COLORS.black,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 4,
   },
   cardCompact: {
     paddingHorizontal: 18,
@@ -93,7 +92,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 24,
     right: 24,
-    height: 1,
-    backgroundColor: SUNGA_SURFACES.glassBlueEdge,
+    height: 2,
+    backgroundColor: SUNGA_SURFACES.cardEdgeHighlight,
   },
 });

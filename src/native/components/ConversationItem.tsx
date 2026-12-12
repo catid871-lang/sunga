@@ -13,11 +13,13 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   conversation,
   onPress,
 }) => {
+  const hasUnread = conversation.unreadCount > 0;
+
   return (
     <Pressable
       onPress={() => onPress(conversation)}
-      style={styles.row}
-      android_ripple={{ color: 'rgba(8, 127, 245, 0.14)' }}
+      style={[styles.row, hasUnread && styles.rowUnread]}
+      android_ripple={{ color: 'rgba(255, 121, 0, 0.16)' }}
       accessibilityRole="button"
       accessibilityLabel={`Conversation avec ${conversation.participantName}`}
     >
@@ -30,27 +32,23 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
 
       <View style={styles.body}>
         <View style={styles.topLine}>
-          <Text numberOfLines={1} style={styles.name}>
-            {conversation.participantName}
-          </Text>
+          <Text style={styles.name}>{conversation.participantName}</Text>
           <Text style={styles.time}>{conversation.lastTime}</Text>
         </View>
 
-        <Text numberOfLines={1} style={styles.role}>
-          {conversation.participantRole}
-        </Text>
+        <Text style={styles.role}>{conversation.participantRole}</Text>
 
         <View style={styles.bottomLine}>
           <Text
-            numberOfLines={1}
+            numberOfLines={2}
             style={[
               styles.preview,
-              conversation.unreadCount > 0 && styles.previewUnread,
+              hasUnread && styles.previewUnread,
             ]}
           >
             {conversation.lastMessage}
           </Text>
-          {conversation.unreadCount > 0 ? (
+          {hasUnread ? (
             <View style={styles.unreadBadge}>
               <Text style={styles.unreadText}>{conversation.unreadCount}</Text>
             </View>
@@ -65,43 +63,47 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(52, 59, 92, 0.72)',
-    backgroundColor: SUNGA_SURFACES.glassBackground,
-    marginBottom: 10,
+    gap: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    minHeight: 72,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.cardBg,
+    marginBottom: 12,
+  },
+  rowUnread: {
+    borderColor: SUNGA_COLORS.orangePrimary,
   },
   avatarWrap: {
     position: 'relative',
   },
   avatar: {
-    width: 48,
-    height: 48,
+    width: 52,
+    height: 52,
     borderRadius: 16,
-    backgroundColor: SUNGA_COLORS.deepNeonBlue,
+    backgroundColor: SUNGA_COLORS.black,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(8, 127, 245, 0.4)',
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
   },
   avatarText: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 16,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 18,
+    color: SUNGA_COLORS.white,
   },
   onlineDot: {
     position: 'absolute',
-    bottom: -1,
-    right: -1,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: SUNGA_COLORS.electricBlue,
+    bottom: -2,
+    right: -2,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
     borderWidth: 2,
-    borderColor: SUNGA_COLORS.midnightBlue,
+    borderColor: SUNGA_COLORS.white,
   },
   body: {
     flex: 1,
@@ -115,49 +117,53 @@ const styles = StyleSheet.create({
   name: {
     flex: 1,
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 15,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 18,
+    lineHeight: 24,
+    color: SUNGA_COLORS.black,
   },
   time: {
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 11.5,
+    fontFamily: SUNGA_FONTS.medium,
+    fontSize: 14,
     color: SUNGA_SURFACES.textMuted,
   },
   role: {
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 12,
-    color: SUNGA_COLORS.electricBlue,
-    marginTop: 1,
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 15,
+    color: SUNGA_COLORS.orangePrimary,
+    marginTop: 2,
   },
   bottomLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
-    marginTop: 4,
+    gap: 10,
+    marginTop: 6,
   },
   preview: {
     flex: 1,
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13,
+    fontSize: 15,
+    lineHeight: 21,
     color: SUNGA_SURFACES.textSecondary,
   },
   previewUnread: {
     fontFamily: SUNGA_FONTS.medium,
-    color: SUNGA_COLORS.luminousWhite,
+    color: SUNGA_COLORS.black,
   },
   unreadBadge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: SUNGA_COLORS.electricBlue,
+    minWidth: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
   },
   unreadText: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 11,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 13,
+    color: SUNGA_COLORS.white,
   },
 });

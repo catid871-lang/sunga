@@ -63,6 +63,10 @@ declare module 'react-native' {
     columnGap?: number;
     backgroundColor?: string;
     borderColor?: string;
+    borderTopColor?: string;
+    borderBottomColor?: string;
+    borderLeftColor?: string;
+    borderRightColor?: string;
     borderWidth?: number;
     borderTopWidth?: number;
     borderBottomWidth?: number;
@@ -96,7 +100,7 @@ declare module 'react-native' {
     accessible?: boolean;
     accessibilityLabel?: string;
     accessibilityHint?: string;
-    accessibilityRole?: 'none' | 'button' | 'link' | 'header' | 'text' | 'alert' | 'image' | 'tab';
+    accessibilityRole?: 'none' | 'button' | 'link' | 'header' | 'text' | 'alert' | 'image' | 'tab' | 'radio' | 'radiogroup';
     accessibilityLiveRegion?: 'none' | 'polite' | 'assertive';
     accessibilityState?: {
       disabled?: boolean;
@@ -156,6 +160,17 @@ declare module 'react-native' {
     android_ripple?: { color?: string; borderless?: boolean };
   }
 
+  export interface NativeScrollEvent {
+    contentInset?: { top: number; left: number; bottom: number; right: number };
+    contentOffset: { x: number; y: number };
+    contentSize: { width: number; height: number };
+    layoutMeasurement: { width: number; height: number };
+  }
+
+  export interface NativeSyntheticEvent<T> {
+    nativeEvent: T;
+  }
+
   export interface ScrollViewProps extends ViewProps {
     contentContainerStyle?: StyleProp<ViewStyle>;
     keyboardShouldPersistTaps?: 'always' | 'never' | 'handled';
@@ -163,6 +178,10 @@ declare module 'react-native' {
     showsHorizontalScrollIndicator?: boolean;
     horizontal?: boolean;
     bounces?: boolean;
+    onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+    scrollEventThrottle?: number;
+    ref?: React.Ref<any>;
+    onContentSizeChange?: (w: number, h: number) => void;
   }
 
   export interface SwitchProps extends AccessibilityProps {
@@ -217,6 +236,11 @@ declare module 'react-native' {
     keyExtractor: (item: T, index: number) => string;
     renderItem: (info: { item: T; index: number }) => React.ReactElement | null;
     style?: StyleProp<ViewStyle>;
+    contentContainerStyle?: StyleProp<ViewStyle>;
+    horizontal?: boolean;
+    showsHorizontalScrollIndicator?: boolean;
+    snapToInterval?: number;
+    decelerationRate?: 'fast' | 'normal' | number;
     ItemSeparatorComponent?: React.ComponentType;
   }): React.ReactElement;
 

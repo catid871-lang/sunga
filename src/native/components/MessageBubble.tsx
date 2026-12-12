@@ -16,9 +16,9 @@ interface MessageBubbleProps {
 }
 
 /**
- * Bulle de message :
- * - Envoyée en bleu électrique (#087FF5)
- * - Reçue en bleu-gris (#343B5C)
+ * Bulle de message haute lisibilité SUNGA :
+ * - Envoyée en orange principal (#FF7900) avec texte blanc (#FFFFFF)
+ * - Reçue en gris clair (#F2F2F2) avec texte noir (#000000) et bordure #D9D9D9
  */
 export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
   const reduceMotion = useReducedMotion();
@@ -51,7 +51,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
           isMine ? styles.bubbleMine : styles.bubbleTheirs,
         ]}
       >
-        <Text style={styles.text}>{message.text}</Text>
+        <Text style={[styles.text, isMine && styles.textMine]}>{message.text}</Text>
         <Text style={[styles.time, isMine && styles.timeMine]}>
           {message.timestamp}
         </Text>
@@ -62,7 +62,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
 
 const styles = StyleSheet.create({
   wrapper: {
-    marginBottom: 10,
+    marginBottom: 12,
     flexDirection: 'row',
   },
   wrapperMine: {
@@ -72,34 +72,38 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   bubble: {
-    maxWidth: '82%',
+    maxWidth: '84%',
     borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
   },
   bubbleMine: {
-    backgroundColor: SUNGA_COLORS.electricBlue,
-    borderBottomWidth: 0,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.orangePrimary,
   },
   bubbleTheirs: {
-    backgroundColor: SUNGA_COLORS.slateBlue,
-    borderWidth: 1,
-    borderColor: 'rgba(245, 247, 255, 0.12)',
+    backgroundColor: SUNGA_SURFACES.receivedBubbleBg,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
   },
   text: {
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 16,
+    lineHeight: 23,
+    color: SUNGA_COLORS.black,
+  },
+  textMine: {
+    color: SUNGA_COLORS.white,
   },
   time: {
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 10.5,
+    fontFamily: SUNGA_FONTS.medium,
+    fontSize: 13,
     color: SUNGA_SURFACES.textSecondary,
-    marginTop: 4,
+    marginTop: 5,
     textAlign: 'right',
   },
   timeMine: {
-    color: 'rgba(245, 247, 255, 0.82)',
+    color: SUNGA_COLORS.white,
   },
 });

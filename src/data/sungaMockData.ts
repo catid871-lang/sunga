@@ -18,6 +18,40 @@ export interface ServiceCategory {
   description: string;
 }
 
+export type PromotionStatus = 'active' | 'expired' | 'paused' | 'none';
+export type ShowcaseMediaType = 'video' | 'photo' | 'realisation' | 'portfolio';
+
+export interface ProviderPromotion {
+  providerId: string;
+  isPromoted: boolean;
+  promotionStatus: PromotionStatus;
+  promotionStartDate: string;
+  promotionEndDate: string;
+  mediaType: ShowcaseMediaType;
+  mediaUrl: string;
+  posterUrl?: string;
+  mediaTitle: string;
+  mediaCaption: string;
+  durationLabel?: string;
+  cardAspect?: '3/4' | '4/5' | '9/14';
+}
+
+export interface RealisationMediaItem {
+  id: string;
+  title: string;
+  caption: string;
+  mediaUrl: string;
+}
+
+export interface ProviderDemoReview {
+  id: string;
+  author: string;
+  commune: string;
+  rating: number;
+  comment: string;
+  dateLabel: string;
+}
+
 export interface DemoProvider {
   id: string;
   fullName: string;
@@ -37,8 +71,15 @@ export interface DemoProvider {
   yearsExperience: number;
   skills: readonly string[];
   bio: string;
+  shortDescription: string;
   portfolioPlaceholders: readonly string[];
   videoDemoTitle: string;
+  avatarMediaUrl: string;
+  videoMediaUrl?: string;
+  realisationGallery: readonly RealisationMediaItem[];
+  interventionZone: string;
+  availabilitySchedule: string;
+  demoReviews: readonly ProviderDemoReview[];
 }
 
 export interface ChatMessage {
@@ -72,6 +113,11 @@ export interface ProviderProfileDetails {
   videoDemoLabel: string;
   portfolioLabels: readonly string[];
   isVerifiedDemo: boolean;
+  promotionStatus?: PromotionStatus;
+  promotionStartDate?: string;
+  promotionEndDate?: string;
+  promotionMediaType?: ShowcaseMediaType;
+  promotionMediaUrl?: string;
 }
 
 export interface UserProfileState {
@@ -155,7 +201,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-1',
     fullName: 'Patrick Nzuzi',
     initials: 'PN',
-    accentShade: '#087FF5',
+    accentShade: '#FF7900',
     profession: 'Plombier sanitaire',
     categoryId: 'plomberie',
     commune: 'Gombe',
@@ -169,15 +215,52 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     isRecommended: true,
     yearsExperience: 7,
     skills: ['Détection de fuite', 'Chauffe-eau', 'Tuyauterie PVC & PPR'],
-    bio: 'Profil de démonstration : interventions rapides pour dépannage sanitaire et installations neuves à Gombe et Lingwala.',
+    shortDescription: 'Dépannage fuites, chauffe-eau et installations sanitaires à Gombe.',
+    bio: 'Profil de démonstration : interventions rapides pour dépannage sanitaire, pose de robinetterie et installations neuves à Gombe et Lingwala.',
     portfolioPlaceholders: ['Installation salle de bain — Gombe', 'Rénovation colonne d’eau — Lingwala'],
-    videoDemoTitle: 'Présentation atelier plomberie (démo 0:45)',
+    videoDemoTitle: 'Présentation atelier plomberie (démo 0:04)',
+    avatarMediaUrl: '/assets/sunga/prov-1-photo.svg',
+    videoMediaUrl: '/assets/sunga/prov-1-demo.mp4',
+    realisationGallery: [
+      {
+        id: 'r1-1',
+        title: 'Installation salle de bain — Gombe',
+        caption: 'Tuyauterie PPR et robinetterie encastrée',
+        mediaUrl: '/assets/sunga/prov-1-real1.svg',
+      },
+      {
+        id: 'r1-2',
+        title: 'Rénovation colonne d’eau — Lingwala',
+        caption: 'Remplacement chauffe-eau et vannes d’arrêt',
+        mediaUrl: '/assets/sunga/prov-1-real2.svg',
+      },
+    ],
+    interventionZone: 'Gombe, Lingwala, Barumbu, Kintambo',
+    availabilitySchedule: 'Lun – Sam · 07h30 – 19h00 (urgence démo)',
+    demoReviews: [
+      {
+        id: 'rev-1',
+        author: 'Nadine K. (avis démo)',
+        commune: 'Gombe',
+        rating: 5,
+        comment: 'Fuite réparée proprement en moins d’une heure à Socimat.',
+        dateLabel: 'Démo · il y a 2 jours',
+      },
+      {
+        id: 'rev-2',
+        author: 'Jean-Paul M. (avis démo)',
+        commune: 'Lingwala',
+        rating: 4.8,
+        comment: 'Travail soigné sur le chauffe-eau et tarif annoncé d’avance.',
+        dateLabel: 'Démo · la semaine dernière',
+      },
+    ],
   },
   {
     id: 'prov-2',
     fullName: 'Clarisse Mbuyi',
     initials: 'CM',
-    accentShade: '#1426A8',
+    accentShade: '#000000',
     profession: 'Électricienne bâtiment & solaire',
     categoryId: 'electricite',
     commune: 'Limete',
@@ -191,15 +274,44 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     isRecommended: true,
     yearsExperience: 6,
     skills: ['Onduleurs & solaire', 'Tableau électrique', 'Mise à la terre'],
-    bio: 'Profil de démonstration : sécurisation de circuits résidentiels, pose d’inverseurs et maintenance solaire.',
+    shortDescription: 'Sécurisation de circuits, pose d’inverseurs et kits solaires hybrides.',
+    bio: 'Profil de démonstration : sécurisation de circuits résidentiels, pose d’inverseurs et maintenance solaire sur toute la ville.',
     portfolioPlaceholders: ['Tableau triphasé — Limete', 'Kit hybride 5kVA — Ngaliema'],
-    videoDemoTitle: 'Présentation sécurité électrique (démo 0:50)',
+    videoDemoTitle: 'Présentation sécurité électrique (démo 0:04)',
+    avatarMediaUrl: '/assets/sunga/prov-2-photo.svg',
+    videoMediaUrl: '/assets/sunga/prov-2-demo.mp4',
+    realisationGallery: [
+      {
+        id: 'r2-1',
+        title: 'Tableau triphasé — Limete',
+        caption: 'Mise aux normes différentielle et parafoudre',
+        mediaUrl: '/assets/sunga/prov-2-real1.svg',
+      },
+      {
+        id: 'r2-2',
+        title: 'Kit hybride 5 kVA — Ngaliema',
+        caption: 'Onduleur solaire + parc batteries lithium',
+        mediaUrl: '/assets/sunga/prov-2-real2.svg',
+      },
+    ],
+    interventionZone: 'Limete, Matete, Gombe, Ngaliema',
+    availabilitySchedule: 'Lun – Sam · 08h00 – 18h00',
+    demoReviews: [
+      {
+        id: 'rev-3',
+        author: 'Pascal B. (avis démo)',
+        commune: 'Limete',
+        rating: 5,
+        comment: 'Installation de l’inverseur solaire claire et très sécurisée.',
+        dateLabel: 'Démo · il y a 4 jours',
+      },
+    ],
   },
   {
     id: 'prov-3',
     fullName: 'Jonathan Ilunga',
     initials: 'JI',
-    accentShade: '#087FF5',
+    accentShade: '#FF7900',
     profession: 'Technicien smartphones',
     categoryId: 'reparation-telephone',
     commune: 'Kalamu',
@@ -213,15 +325,44 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     isRecommended: true,
     yearsExperience: 5,
     skills: ['Remplacement écran', 'Batterie & charge', 'Déblocage logiciel'],
+    shortDescription: 'Réparation express Android et iPhone, écrans OLED et connecteurs.',
     bio: 'Profil de démonstration : réparation express Android et iPhone avec diagnostic transparent avant intervention.',
     portfolioPlaceholders: ['Remplacement OLED — Matonge', 'Micro-soudure port USB-C'],
-    videoDemoTitle: 'Visite du poste de réparation (démo 0:35)',
+    videoDemoTitle: 'Visite du poste de réparation (démo 0:04)',
+    avatarMediaUrl: '/assets/sunga/prov-3-photo.svg',
+    videoMediaUrl: '/assets/sunga/prov-3-demo.mp4',
+    realisationGallery: [
+      {
+        id: 'r3-1',
+        title: 'Remplacement OLED — Matonge',
+        caption: 'Écran testé et calibré devant le client',
+        mediaUrl: '/assets/sunga/prov-3-real1.svg',
+      },
+      {
+        id: 'r3-2',
+        title: 'Micro-soudure port USB-C',
+        caption: 'Réparation carte de charge sous microscope',
+        mediaUrl: '/assets/sunga/prov-3-real2.svg',
+      },
+    ],
+    interventionZone: 'Kalamu, Kasa-Vubu, Lingwala, Gombe',
+    availabilitySchedule: 'Lun – Dim · 09h00 – 19h30',
+    demoReviews: [
+      {
+        id: 'rev-4',
+        author: 'Sarah L. (avis démo)',
+        commune: 'Kalamu',
+        rating: 4.8,
+        comment: 'Écran remplacé en 45 minutes avec garantie démo affichée.',
+        dateLabel: 'Démo · il y a 3 jours',
+      },
+    ],
   },
   {
     id: 'prov-4',
     fullName: 'Serge Tshibangu',
     initials: 'ST',
-    accentShade: '#1426A8',
+    accentShade: '#000000',
     profession: 'Mécanicien auto & diagnostic',
     categoryId: 'mecanique',
     commune: 'Ngaliema',
@@ -235,15 +376,37 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     isRecommended: false,
     yearsExperience: 9,
     skills: ['Valise OBD2', 'Freinage & suspension', 'Entretien périodique'],
+    shortDescription: 'Diagnostic électronique à domicile et entretien courant automobile.',
     bio: 'Profil de démonstration : diagnostic électronique à domicile et entretien courant sur véhicules japonais et européens.',
     portfolioPlaceholders: ['Diagnostic moteur — Ngaliema', 'Réfection système de freinage'],
-    videoDemoTitle: 'Outillage de diagnostic mobile (démo 0:40)',
+    videoDemoTitle: 'Outillage de diagnostic mobile (démo)',
+    avatarMediaUrl: '/assets/sunga/prov-4-photo.svg',
+    realisationGallery: [
+      {
+        id: 'r4-1',
+        title: 'Diagnostic moteur OBD2 — Ngaliema',
+        caption: 'Lecture calculateur et remise à zéro capteurs',
+        mediaUrl: '/assets/sunga/prov-4-photo.svg',
+      },
+    ],
+    interventionZone: 'Ngaliema, Kintambo, Gombe, Mont-Ngafula',
+    availabilitySchedule: 'Mar – Dim · Sur rendez-vous',
+    demoReviews: [
+      {
+        id: 'rev-5',
+        author: 'Hervé T. (avis démo)',
+        commune: 'Ngaliema',
+        rating: 4.7,
+        comment: 'Diagnostic précis sur place sans devoir déplacer la voiture.',
+        dateLabel: 'Démo · il y a 6 jours',
+      },
+    ],
   },
   {
     id: 'prov-5',
     fullName: 'Miriam Kankonde',
     initials: 'MK',
-    accentShade: '#087FF5',
+    accentShade: '#FF7900',
     profession: 'Aide ménagère & entretien',
     categoryId: 'menage',
     commune: 'Bandalungwa',
@@ -257,15 +420,44 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     isRecommended: true,
     yearsExperience: 4,
     skills: ['Nettoyage complet', 'Repassage soigné', 'Entretien bureaux'],
+    shortDescription: 'Entretien régulier ou ponctuel pour appartements, villas et bureaux.',
     bio: 'Profil de démonstration : entretien régulier ou ponctuel pour appartements, villas et espaces professionnels.',
     portfolioPlaceholders: ['Remise en état appartement — Bandal', 'Entretien hebdomadaire bureaux'],
-    videoDemoTitle: 'Présentation méthode d’entretien (démo 0:30)',
+    videoDemoTitle: 'Présentation méthode d’entretien (démo 0:04)',
+    avatarMediaUrl: '/assets/sunga/prov-5-photo.svg',
+    videoMediaUrl: '/assets/sunga/prov-5-demo.mp4',
+    realisationGallery: [
+      {
+        id: 'r5-1',
+        title: 'Remise en état appartement — Bandal',
+        caption: 'Nettoyage complet sols, vitres et cuisine',
+        mediaUrl: '/assets/sunga/prov-5-real1.svg',
+      },
+      {
+        id: 'r5-2',
+        title: 'Entretien hebdomadaire bureaux',
+        caption: 'Protocole hygiène et repassage soigné',
+        mediaUrl: '/assets/sunga/prov-5-real2.svg',
+      },
+    ],
+    interventionZone: 'Bandalungwa, Kintambo, Gombe, Lingwala',
+    availabilitySchedule: 'Lun – Sam · 07h00 – 17h00',
+    demoReviews: [
+      {
+        id: 'rev-6',
+        author: 'Chantal V. (avis démo)',
+        commune: 'Bandalungwa',
+        rating: 5,
+        comment: 'Ponctuelle et minutieuse, appartement impeccable.',
+        dateLabel: 'Démo · hier',
+      },
+    ],
   },
   {
     id: 'prov-6',
     fullName: 'David Mukendi',
     initials: 'DM',
-    accentShade: '#1426A8',
+    accentShade: '#000000',
     profession: 'Technicien informatique & réseau',
     categoryId: 'informatique',
     commune: 'Lemba',
@@ -279,15 +471,37 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     isRecommended: false,
     yearsExperience: 5,
     skills: ['Réparation laptop', 'Configuration Wi-Fi', 'Sauvegarde données'],
+    shortDescription: 'Dépannage PC, Wi-Fi PME et récupération de données à Lemba.',
     bio: 'Profil de démonstration : dépannage matériel et logiciel pour particuliers, étudiants et PME.',
     portfolioPlaceholders: ['Installation réseau PME — Lemba', 'Remplacement SSD & RAM'],
-    videoDemoTitle: 'Dépannage poste de travail (démo 0:42)',
+    videoDemoTitle: 'Dépannage poste de travail (démo)',
+    avatarMediaUrl: '/assets/sunga/prov-6-photo.svg',
+    realisationGallery: [
+      {
+        id: 'r6-1',
+        title: 'Installation réseau PME — Lemba',
+        caption: 'Routeurs mesh et câblage structuré',
+        mediaUrl: '/assets/sunga/prov-6-photo.svg',
+      },
+    ],
+    interventionZone: 'Lemba, Matete, Limete, Kisenso',
+    availabilitySchedule: 'Lun – Sam · 08h30 – 18h30',
+    demoReviews: [
+      {
+        id: 'rev-7',
+        author: 'Étienne N. (avis démo)',
+        commune: 'Lemba',
+        rating: 4.8,
+        comment: 'PC portable optimisé avec SSD et sauvegarde complète.',
+        dateLabel: 'Démo · il y a 5 jours',
+      },
+    ],
   },
   {
     id: 'prov-7',
     fullName: 'Tresor Luyeye',
     initials: 'TL',
-    accentShade: '#087FF5',
+    accentShade: '#FF7900',
     profession: 'Coursier & livraison moto',
     categoryId: 'livraison',
     commune: 'Matete',
@@ -301,15 +515,37 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     isRecommended: false,
     yearsExperience: 3,
     skills: ['Courses express', 'Colis sécurisés', 'Suivi horaire'],
+    shortDescription: 'Courses express et colis sécurisés entre Matete, Limete et Gombe.',
     bio: 'Profil de démonstration : acheminement de plis et commandes entre Matete, Limete, Gombe et Kintambo.',
     portfolioPlaceholders: ['Tournée express centre-ville', 'Livraison e-commerce Kinshasa'],
-    videoDemoTitle: 'Présentation équipement livraison (démo 0:28)',
+    videoDemoTitle: 'Présentation équipement livraison (démo)',
+    avatarMediaUrl: '/assets/sunga/prov-7-photo.svg',
+    realisationGallery: [
+      {
+        id: 'r7-1',
+        title: 'Tournée express centre-ville',
+        caption: 'Boîte étanche et remise sécurisée',
+        mediaUrl: '/assets/sunga/prov-7-photo.svg',
+      },
+    ],
+    interventionZone: 'Matete, Limete, Gombe, Kalamu, Kintambo',
+    availabilitySchedule: 'Lun – Dim · 07h30 – 20h00',
+    demoReviews: [
+      {
+        id: 'rev-8',
+        author: 'Boutique Kin (avis démo)',
+        commune: 'Limete',
+        rating: 4.6,
+        comment: 'Livraison rapide et confirmation de remise à l’heure.',
+        dateLabel: 'Démo · il y a 3 jours',
+      },
+    ],
   },
   {
     id: 'prov-8',
     fullName: 'Benoît Kalombo',
     initials: 'BK',
-    accentShade: '#1426A8',
+    accentShade: '#000000',
     profession: 'Technicien climatisation & froid',
     categoryId: 'autres',
     commune: 'Kintambo',
@@ -323,9 +559,279 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     isRecommended: false,
     yearsExperience: 8,
     skills: ['Entretien split', 'Recharge gaz', 'Installation climatiseur'],
+    shortDescription: 'Entretien complet, recharge gaz et installation de climatiseurs split.',
     bio: 'Profil de démonstration : nettoyage complet, dépannage et pose de climatiseurs résidentiels.',
     portfolioPlaceholders: ['Pose split 12 000 BTU — Kintambo', 'Entretien annuel groupe froid'],
-    videoDemoTitle: 'Maintenance climatisation (démo 0:48)',
+    videoDemoTitle: 'Maintenance climatisation (démo)',
+    avatarMediaUrl: '/assets/sunga/prov-8-photo.svg',
+    realisationGallery: [
+      {
+        id: 'r8-1',
+        title: 'Pose split 12 000 BTU — Kintambo',
+        caption: 'Tirage au vide et contrôle étanchéité',
+        mediaUrl: '/assets/sunga/prov-8-photo.svg',
+      },
+    ],
+    interventionZone: 'Kintambo, Ngaliema, Bandalungwa, Gombe',
+    availabilitySchedule: 'Lun – Sam · Sur rendez-vous',
+    demoReviews: [
+      {
+        id: 'rev-9',
+        author: 'Olivier S. (avis démo)',
+        commune: 'Kintambo',
+        rating: 4.7,
+        comment: 'Climatiseur bien nettoyé et refroidissement retrouvé.',
+        dateLabel: 'Démo · il y a 1 semaine',
+      },
+    ],
+  },
+  {
+    id: 'prov-9',
+    fullName: 'Chantal Mwadi',
+    initials: 'CM',
+    accentShade: '#000000',
+    profession: 'Peinture & décoration intérieure',
+    categoryId: 'autres',
+    commune: 'Gombe',
+    quartier: 'Kalina',
+    rating: 4.8,
+    reviewCount: 19,
+    basePriceFc: 22000,
+    priceLabel: 'À partir de 22 000 FC',
+    isVerified: false,
+    isAvailableNow: true,
+    isRecommended: false,
+    yearsExperience: 6,
+    skills: ['Peinture acrylique', 'Enduit décoratif', 'Finitions soignées'],
+    shortDescription: 'Peinture intérieure, enduit décoratif et rafraîchissement à Gombe.',
+    bio: 'Profil de démonstration : rafraîchissement de murs, finitions intérieures et conseils couleurs pour maisons et bureaux.',
+    portfolioPlaceholders: ['Salon moderne — Gombe Kalina', 'Bureau direction — Boulevard du 30 Juin'],
+    videoDemoTitle: 'Finitions peinture intérieure (démo)',
+    avatarMediaUrl: '/assets/sunga/prov-9-photo.svg',
+    realisationGallery: [
+      {
+        id: 'r9-1',
+        title: 'Salon moderne — Gombe Kalina',
+        caption: 'Peinture mate lessivable et protection complète',
+        mediaUrl: '/assets/sunga/prov-9-photo.svg',
+      },
+    ],
+    interventionZone: 'Gombe, Lingwala, Kintambo',
+    availabilitySchedule: 'Lun – Sam · 08h00 – 17h30',
+    demoReviews: [
+      {
+        id: 'rev-10',
+        author: 'Marc D. (avis démo)',
+        commune: 'Gombe',
+        rating: 4.8,
+        comment: 'Chantier propre et rendu uniforme sur les deux pièces.',
+        dateLabel: 'Démo · il y a 5 jours',
+      },
+    ],
+  },
+  {
+    id: 'prov-10',
+    fullName: 'Fiston Kabeya',
+    initials: 'FK',
+    accentShade: '#FF7900',
+    profession: 'Mécanicien & diagnostic auto',
+    categoryId: 'mecanique',
+    commune: 'Ngiri-Ngiri',
+    quartier: 'Elengesa',
+    rating: 4.5,
+    reviewCount: 14,
+    basePriceFc: 30000,
+    priceLabel: 'À partir de 30 000 FC',
+    isVerified: false,
+    isAvailableNow: true,
+    isRecommended: false,
+    yearsExperience: 6,
+    skills: ['Valise OBD2', 'Vidange complète', 'Freins & embrayage'],
+    shortDescription: 'Diagnostic électronique et entretien rapide à Ngiri-Ngiri et Kasa-Vubu.',
+    bio: 'Profil de démonstration : entretien moteur, diagnostic électronique mobile et freinage pour véhicules particuliers.',
+    portfolioPlaceholders: ['Diagnostic moteur — Ngiri-Ngiri', 'Entretien freinage complet'],
+    videoDemoTitle: 'Démonstration diagnostic OBD2 (démo 0:04)',
+    avatarMediaUrl: '/assets/sunga/prov-10-photo.svg',
+    videoMediaUrl: '/assets/sunga/prov-10-demo.mp4',
+    realisationGallery: [
+      {
+        id: 'r10-1',
+        title: 'Diagnostic moteur — Ngiri-Ngiri',
+        caption: 'Contrôle complet capteurs et injection',
+        mediaUrl: '/assets/sunga/prov-10-photo.svg',
+      },
+    ],
+    interventionZone: 'Ngiri-Ngiri, Kasa-Vubu, Bandalungwa, Kalamu',
+    availabilitySchedule: 'Lun – Sam · 08h00 – 18h30',
+    demoReviews: [
+      {
+        id: 'rev-11',
+        author: 'Didier L. (avis démo)',
+        commune: 'Ngiri-Ngiri',
+        rating: 4.5,
+        comment: 'Panne détectée rapidement et devis clair avant réparation.',
+        dateLabel: 'Démo · il y a 4 jours',
+      },
+    ],
+  },
+  {
+    id: 'prov-11',
+    fullName: 'Aline Tshiala',
+    initials: 'AT',
+    accentShade: '#000000',
+    profession: 'Menuiserie & agencement intérieur',
+    categoryId: 'autres',
+    commune: 'Kasa-Vubu',
+    quartier: 'Assossa',
+    rating: 4.6,
+    reviewCount: 21,
+    basePriceFc: 45000,
+    priceLabel: 'À partir de 45 000 FC',
+    isVerified: false,
+    isAvailableNow: true,
+    isRecommended: false,
+    yearsExperience: 7,
+    skills: ['Placards sur mesure', 'Portes & fenêtres bois', 'Pose cuisine'],
+    shortDescription: 'Fabrication de meubles sur mesure et agencement bois à Kasa-Vubu.',
+    bio: 'Profil de démonstration : conception et pose de placards, portes intérieures et meubles de rangement adaptés aux appartements de Kinshasa.',
+    portfolioPlaceholders: ['Dressing sur mesure — Kasa-Vubu', 'Cuisine intégrée — Bandalungwa'],
+    videoDemoTitle: 'Visite atelier menuiserie (démo)',
+    avatarMediaUrl: '/assets/sunga/prov-11-photo.svg',
+    realisationGallery: [
+      {
+        id: 'r11-1',
+        title: 'Dressing sur mesure — Kasa-Vubu',
+        caption: 'Bois traité et finition vernis mat',
+        mediaUrl: '/assets/sunga/prov-11-photo.svg',
+      },
+    ],
+    interventionZone: 'Kasa-Vubu, Kalamu, Bandalungwa, Lingwala',
+    availabilitySchedule: 'Lun – Sam · 08h30 – 17h30',
+    demoReviews: [
+      {
+        id: 'rev-12',
+        author: 'Béatrice K. (avis démo)',
+        commune: 'Kasa-Vubu',
+        rating: 4.6,
+        comment: 'Finitions propres et mesures respectées.',
+        dateLabel: 'Démo · il y a 1 semaine',
+      },
+    ],
+  },
+] as const;
+
+/**
+ * Structure locale de démonstration pour les mises en avant payantes (« À LA UNE »).
+ * Règle commerciale : seuls les prestataires avec isPromoted = true,
+ * promotionStatus = 'active' et une période valide apparaissent dans la vitrine.
+ * Payer une mise en avant n'attribue jamais automatiquement la vérification professionnelle.
+ */
+export const DEMO_PROMOTIONS: readonly ProviderPromotion[] = [
+  {
+    providerId: 'prov-1',
+    isPromoted: true,
+    promotionStatus: 'active',
+    promotionStartDate: '2026-12-01',
+    promotionEndDate: '2026-12-31',
+    mediaType: 'video',
+    mediaUrl: '/assets/sunga/prov-1-demo.mp4',
+    posterUrl: '/assets/sunga/prov-1-photo.svg',
+    mediaTitle: 'Dépannage & installation plomberie',
+    mediaCaption: 'Vidéo de présentation atelier & chantier (démo)',
+    durationLabel: '0:04',
+    cardAspect: '9/14',
+  },
+  {
+    providerId: 'prov-2',
+    isPromoted: true,
+    promotionStatus: 'active',
+    promotionStartDate: '2026-12-05',
+    promotionEndDate: '2026-12-28',
+    mediaType: 'realisation',
+    mediaUrl: '/assets/sunga/prov-2-real1.svg',
+    posterUrl: '/assets/sunga/prov-2-real1.svg',
+    mediaTitle: 'Tableau triphasé & solaire — Limete',
+    mediaCaption: 'Photo de réalisation sécurisée & solaire',
+    cardAspect: '4/5',
+  },
+  {
+    providerId: 'prov-3',
+    isPromoted: true,
+    promotionStatus: 'active',
+    promotionStartDate: '2026-12-03',
+    promotionEndDate: '2026-12-25',
+    mediaType: 'video',
+    mediaUrl: '/assets/sunga/prov-3-demo.mp4',
+    posterUrl: '/assets/sunga/prov-3-photo.svg',
+    mediaTitle: 'Atelier réparation smartphones Matonge',
+    mediaCaption: 'Vidéo de présentation poste micro-soudure (démo)',
+    durationLabel: '0:04',
+    cardAspect: '3/4',
+  },
+  {
+    providerId: 'prov-5',
+    isPromoted: true,
+    promotionStatus: 'active',
+    promotionStartDate: '2026-12-02',
+    promotionEndDate: '2026-12-24',
+    mediaType: 'portfolio',
+    mediaUrl: '/assets/sunga/prov-5-real1.svg',
+    posterUrl: '/assets/sunga/prov-5-photo.svg',
+    mediaTitle: 'Entretien appartements & bureaux',
+    mediaCaption: 'Avant / après remise en état complète',
+    cardAspect: '9/14',
+  },
+  {
+    providerId: 'prov-10',
+    isPromoted: true,
+    promotionStatus: 'active',
+    promotionStartDate: '2026-12-04',
+    promotionEndDate: '2026-12-29',
+    mediaType: 'video',
+    mediaUrl: '/assets/sunga/prov-10-demo.mp4',
+    posterUrl: '/assets/sunga/prov-10-photo.svg',
+    mediaTitle: 'Diagnostic auto OBD2 à domicile',
+    mediaCaption: 'Vidéo atelier mécanique (démo)',
+    durationLabel: '0:04',
+    cardAspect: '4/5',
+  },
+  {
+    providerId: 'prov-11',
+    isPromoted: true,
+    promotionStatus: 'active',
+    promotionStartDate: '2026-12-06',
+    promotionEndDate: '2026-12-30',
+    mediaType: 'photo',
+    mediaUrl: '/assets/sunga/prov-11-photo.svg',
+    posterUrl: '/assets/sunga/prov-11-photo.svg',
+    mediaTitle: 'Menuiserie & placards sur mesure',
+    mediaCaption: 'Photo de réalisation bois à Kasa-Vubu',
+    cardAspect: '3/4',
+  },
+  {
+    // Promotion volontairement expirée pour vérifier l'exclusion automatique de la grille
+    providerId: 'prov-6',
+    isPromoted: true,
+    promotionStatus: 'expired',
+    promotionStartDate: '2026-11-01',
+    promotionEndDate: '2026-11-30',
+    mediaType: 'photo',
+    mediaUrl: '/assets/sunga/prov-6-photo.svg',
+    posterUrl: '/assets/sunga/prov-6-photo.svg',
+    mediaTitle: 'Maintenance informatique Lemba',
+    mediaCaption: 'Promotion expirée (ne doit pas apparaître)',
+    cardAspect: '3/4',
+  },
+  {
+    providerId: 'prov-4',
+    isPromoted: false,
+    promotionStatus: 'none',
+    promotionStartDate: '',
+    promotionEndDate: '',
+    mediaType: 'photo',
+    mediaUrl: '/assets/sunga/prov-4-photo.svg',
+    mediaTitle: 'Offre gratuite standard',
+    mediaCaption: 'Aucune mise en avant active',
   },
 ] as const;
 
@@ -510,5 +1016,10 @@ export const DEFAULT_DEMO_PROFILE: UserProfileState = {
       'Pose système solaire hybride (démo)',
     ],
     isVerifiedDemo: true,
+    promotionStatus: 'none',
+    promotionStartDate: '—',
+    promotionEndDate: '—',
+    promotionMediaType: 'video',
+    promotionMediaUrl: '/assets/sunga/demo-preview-photo.svg',
   },
 };

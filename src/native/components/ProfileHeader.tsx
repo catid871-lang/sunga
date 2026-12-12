@@ -25,15 +25,13 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile }) => {
         </View>
 
         <View style={styles.infoCol}>
-          <Text numberOfLines={2} style={styles.fullName}>
-            {fullName}
-          </Text>
+          <Text style={styles.fullName}>{fullName}</Text>
 
           <View style={styles.roleRow}>
             <Ionicons
               name={isProvider ? 'construct-outline' : 'person-outline'}
-              size={14}
-              color={SUNGA_COLORS.electricBlue}
+              size={16}
+              color={SUNGA_COLORS.orangePrimary}
             />
             <Text style={styles.roleText}>
               Compte {isProvider ? 'Prestataire' : 'Client'}
@@ -44,21 +42,21 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile }) => {
 
       <View style={styles.metaGrid}>
         <View style={styles.metaItem}>
-          <Ionicons name="call-outline" size={14} color={SUNGA_SURFACES.textMuted} />
+          <Ionicons name="call-outline" size={16} color={SUNGA_COLORS.orangePrimary} />
           <Text style={styles.metaText}>
             {maskPhoneNumber(profile.dialCode, profile.phoneDigits)}
           </Text>
         </View>
 
         <View style={styles.metaItem}>
-          <Ionicons name="location-outline" size={14} color={SUNGA_SURFACES.textMuted} />
+          <Ionicons name="location-outline" size={16} color={SUNGA_COLORS.orangePrimary} />
           <Text style={styles.metaText}>
             {profile.commune} · {profile.quartier}
           </Text>
         </View>
 
         <View style={styles.metaItem}>
-          <Ionicons name="calendar-outline" size={14} color={SUNGA_SURFACES.textMuted} />
+          <Ionicons name="calendar-outline" size={16} color={SUNGA_COLORS.orangePrimary} />
           <Text style={styles.metaText}>
             Inscrit : {profile.joinedDemoDate}
           </Text>
@@ -70,17 +68,17 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile }) => {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: SUNGA_SURFACES.glassBackground,
+    backgroundColor: SUNGA_COLORS.cardBg,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: SUNGA_SURFACES.glassHighlightBorder,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
     padding: 18,
     marginBottom: 16,
-    shadowColor: SUNGA_COLORS.electricBlue,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.14,
-    shadowRadius: 20,
-    elevation: 6,
+    shadowColor: SUNGA_COLORS.black,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
   },
   topRow: {
     flexDirection: 'row',
@@ -88,28 +86,28 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   avatar: {
-    width: 62,
-    height: 62,
+    width: 64,
+    height: 64,
     borderRadius: 20,
-    backgroundColor: SUNGA_COLORS.deepNeonBlue,
+    backgroundColor: SUNGA_COLORS.black,
     borderWidth: 1.5,
-    borderColor: SUNGA_COLORS.electricBlue,
+    borderColor: SUNGA_COLORS.orangePrimary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     fontFamily: SUNGA_FONTS.bold,
     fontSize: 22,
-    color: SUNGA_COLORS.luminousWhite,
+    color: SUNGA_COLORS.white,
   },
   infoCol: {
     flex: 1,
   },
   fullName: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 20,
-    lineHeight: 25,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 22,
+    lineHeight: 28,
+    color: SUNGA_COLORS.black,
   },
   roleRow: {
     flexDirection: 'row',
@@ -118,16 +116,16 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   roleText: {
-    fontFamily: SUNGA_FONTS.medium,
-    fontSize: 13.5,
-    color: SUNGA_COLORS.electricBlue,
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 15,
+    color: SUNGA_COLORS.orangePrimary,
   },
   metaGrid: {
     marginTop: 14,
-    paddingTop: 12,
+    paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(52, 59, 92, 0.55)',
-    gap: 6,
+    borderTopColor: SUNGA_COLORS.divider,
+    gap: 8,
   },
   metaItem: {
     flexDirection: 'row',
@@ -135,8 +133,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   metaText: {
+    flex: 1,
     fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13,
+    fontSize: 15,
+    lineHeight: 21,
     color: SUNGA_SURFACES.textSecondary,
   },
 });

@@ -99,10 +99,6 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
     clearFieldError('phone');
   };
 
-  /**
-   * Fonction isolée prête pour connecter ultérieurement le véritable
-   * service d'inscription SUNGA. Aucun mot de passe n'est stocké localement.
-   */
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setNoticeMessage(null);
@@ -146,15 +142,15 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
   };
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-[480px] flex-col items-center">
+    <main className="relative z-10 mx-auto flex w-full max-w-[500px] flex-col items-center">
       {/* Bouton de retour vers la connexion */}
       <div className="mb-3 flex w-full items-center justify-start">
         <button
           type="button"
           onClick={onNavigateToLogin}
-          className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[#343B5C] bg-[#05091F]/75 px-3.5 py-2 text-[13.5px] font-medium text-[#F5F7FF] transition-colors hover:border-[#087FF5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087FF5]"
+          className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-4 py-2 text-[0.9375rem] font-medium text-[#000000] transition-colors hover:border-[#FF7900] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
           <span>Retour</span>
         </button>
       </div>
@@ -162,14 +158,14 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
       {/* En-tête SUNGA réutilisé */}
       <WebBrandHeader showTagline={false} />
 
-      <WebGlassCard maxWidthClass="max-w-[480px]">
+      <WebGlassCard maxWidthClass="max-w-[500px]">
         <form onSubmit={handleRegister} noValidate>
           {/* Titre et sous-titre */}
-          <div className="mb-5 text-center">
-            <h2 className="text-[25px] font-bold tracking-[0.01em] text-[#F5F7FF] leading-tight">
+          <div className="mb-6 text-center">
+            <h2 className="text-[1.75rem] font-bold leading-tight tracking-[0.01em] text-[#000000]">
               Rejoignez SUNGA
             </h2>
-            <p className="mx-auto mt-1.5 max-w-[360px] text-[14px] font-normal leading-5 text-[#F5F7FF]/75">
+            <p className="mx-auto mt-2 max-w-[380px] text-[1rem] font-normal leading-6 text-[#4D4D4D]">
               Créez votre compte et trouvez les bonnes personnes pour vous aider, ou
               proposez vos services.
             </p>
@@ -188,7 +184,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
           {/* 1. Nom */}
           <WebAuthInput
             label="Nom"
-            leftIcon={<User className="h-[18px] w-[18px]" />}
+            leftIcon={<User className="h-5 w-5" />}
             value={lastName}
             onChange={(val) => {
               setLastName(val);
@@ -197,14 +193,14 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             placeholder="Ex. Kabila"
             autoComplete="family-name"
             error={errors.lastName}
-            entranceDelay={0.34}
+            entranceDelay={0.22}
           />
 
           {/* 2. Postnom & 3. Prénom */}
           <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
             <WebAuthInput
               label="Postnom"
-              leftIcon={<User className="h-[18px] w-[18px]" />}
+              leftIcon={<User className="h-5 w-5" />}
               value={middleName}
               onChange={(val) => {
                 setMiddleName(val);
@@ -213,12 +209,12 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
               placeholder="Optionnel"
               autoComplete="additional-name"
               error={errors.middleName}
-              entranceDelay={0.37}
+              entranceDelay={0.24}
             />
 
             <WebAuthInput
               label="Prénom"
-              leftIcon={<User className="h-[18px] w-[18px]" />}
+              leftIcon={<User className="h-5 w-5" />}
               value={firstName}
               onChange={(val) => {
                 setFirstName(val);
@@ -227,7 +223,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
               placeholder="Ex. Grâce"
               autoComplete="given-name"
               error={errors.firstName}
-              entranceDelay={0.4}
+              entranceDelay={0.26}
             />
           </div>
 
@@ -242,7 +238,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             placeholder={selectedCountry.placeholder}
             autoComplete="tel-national"
             error={errors.phone}
-            entranceDelay={0.43}
+            entranceDelay={0.28}
           />
 
           {/* 5. Mot de passe */}
@@ -260,14 +256,14 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             placeholder="Minimum 6 caractères"
             autoComplete="new-password"
             error={errors.password}
-            entranceDelay={0.46}
+            entranceDelay={0.3}
           />
 
           {/* 6. Confirmer le mot de passe */}
           <WebAuthInput
             label="Confirmer le mot de passe"
             isPassword
-            leftIcon={<ShieldCheck className="h-[18px] w-[18px]" />}
+            leftIcon={<ShieldCheck className="h-5 w-5" />}
             value={confirmPassword}
             onChange={(val) => {
               setConfirmPassword(val);
@@ -276,14 +272,14 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             placeholder="Retapez votre mot de passe"
             autoComplete="new-password"
             error={errors.confirmPassword}
-            entranceDelay={0.49}
+            entranceDelay={0.32}
           />
 
           {/* 7. Commune & 8. Quartier */}
           <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
             <WebAuthInput
               label="Commune"
-              leftIcon={<MapPin className="h-[18px] w-[18px]" />}
+              leftIcon={<MapPin className="h-5 w-5" />}
               value={commune}
               onChange={(val) => {
                 setCommune(val);
@@ -292,12 +288,12 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
               placeholder="Choisir une commune"
               selectOptions={communeOptions}
               error={errors.commune}
-              entranceDelay={0.52}
+              entranceDelay={0.34}
             />
 
             <WebAuthInput
               label="Quartier"
-              leftIcon={<Navigation className="h-[18px] w-[18px]" />}
+              leftIcon={<Navigation className="h-5 w-5" />}
               value={quartier}
               onChange={(val) => {
                 setQuartier(val);
@@ -305,7 +301,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
               }}
               placeholder="Ex. Socimat"
               error={errors.quartier}
-              entranceDelay={0.55}
+              entranceDelay={0.36}
             />
           </div>
 
@@ -314,10 +310,10 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             <div
               role="status"
               aria-live="polite"
-              className="mb-4 flex items-start gap-2.5 rounded-xl border border-[#087FF5]/35 bg-[#087FF5]/[0.12] px-3 py-2.5 text-[13px] leading-[18px] text-[#F5F7FF]"
+              className="mb-4 flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] px-3.5 py-3 text-[0.9375rem] leading-5 text-[#000000]"
             >
               <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#087FF5]"
+                className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7900]"
                 aria-hidden="true"
               />
               <span>{noticeMessage}</span>
@@ -329,16 +325,16 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             label="Créer mon compte"
             disabled={!isSubmitEnabled}
             loading={isLoading}
-            entranceDelay={0.58}
+            entranceDelay={0.38}
           />
 
           {/* Lien vers la connexion */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[13.5px] leading-5">
-            <span className="text-[#F5F7FF]/75">Vous avez déjà un compte ?</span>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[0.9375rem] leading-6">
+            <span className="text-[#4D4D4D]">Vous avez déjà un compte ?</span>
             <button
               type="button"
               onClick={onNavigateToLogin}
-              className="inline-flex min-h-[44px] cursor-pointer items-center px-1 font-medium text-[#087FF5] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087FF5]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center px-1.5 font-bold text-[#FF7900] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
             >
               Se connecter
             </button>

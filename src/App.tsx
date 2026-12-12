@@ -200,13 +200,15 @@ export default function App() {
 
   if (activeRoute === 'main') {
     return (
-      <div className="relative min-h-dvh w-full overflow-x-hidden bg-black pb-24">
+      <div className="relative min-h-dvh w-full overflow-x-hidden bg-[#FFFFFF] pb-28">
         <WebBackgroundEffects />
 
-        <main className="relative z-10 mx-auto w-full max-w-5xl px-4 pt-5 sm:px-6 sm:pt-7">
+        <main className="relative mx-auto w-full max-w-5xl px-4 pt-5 sm:px-6 sm:pt-7">
           {activeTab === 'home' ? (
             <WebHomeScreen
               firstName={profile.firstName}
+              userCommune={profile.commune}
+              userQuartier={profile.quartier}
               onSearchSubmit={handleHomeSearch}
               onSelectProvider={setSelectedProvider}
             />
@@ -248,16 +250,18 @@ export default function App() {
           ) : null}
         </main>
 
-        <WebBottomNavigation
-          activeTab={activeTab}
-          onSelectTab={(tab) => {
-            setActiveTab(tab);
-            if (typeof window !== 'undefined') {
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          }}
-          unreadChatCount={unreadChatCount}
-        />
+        {!(activeTab === 'chat' && activeConversationId) ? (
+          <WebBottomNavigation
+            activeTab={activeTab}
+            onSelectTab={(tab) => {
+              setActiveTab(tab);
+              if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            unreadChatCount={unreadChatCount}
+          />
+        ) : null}
 
         <WebProviderDetailModal
           provider={selectedProvider}
@@ -269,7 +273,7 @@ export default function App() {
   }
 
   return (
-    <div className="relative flex min-h-dvh w-full flex-col justify-center overflow-x-hidden bg-black px-4 py-6 sm:px-6 sm:py-10">
+    <div className="relative flex min-h-dvh w-full flex-col justify-center overflow-x-hidden bg-[#FFFFFF] px-4 py-6 sm:px-6 sm:py-10">
       <WebBackgroundEffects />
 
       {activeRoute === 'register' ? (
@@ -292,19 +296,19 @@ export default function App() {
           }}
         />
       ) : (
-        <main className="relative z-10 mx-auto flex w-full max-w-[420px] flex-col items-center">
+        <main className="relative z-10 mx-auto flex w-full max-w-[440px] flex-col items-center">
           {/* A. En-tête de marque */}
           <WebBrandHeader />
 
-          {/* Carte Glassmorphism */}
+          {/* Carte blanche haute lisibilité */}
           <WebGlassCard>
             <form onSubmit={handleLogin} noValidate>
               {/* B. Titre principal */}
               <div className="mb-6 text-center">
-                <h2 className="text-[25px] font-bold tracking-[0.01em] text-[#F5F7FF] leading-tight">
+                <h2 className="text-[1.75rem] font-bold leading-tight tracking-[0.01em] text-[#000000]">
                   Bon retour !
                 </h2>
-                <p className="mt-1.5 text-[14px] font-normal leading-5 text-[#F5F7FF]/75">
+                <p className="mt-2 text-[1rem] font-normal leading-6 text-[#4D4D4D]">
                   Connectez-vous pour continuer avec SUNGA.
                 </p>
               </div>
@@ -320,7 +324,7 @@ export default function App() {
                 placeholder={selectedCountry.placeholder}
                 autoComplete="tel-national"
                 error={errors.phone}
-                entranceDelay={0.36}
+                entranceDelay={0.2}
               />
 
               {/* D. Champ mot de passe */}
@@ -332,7 +336,7 @@ export default function App() {
                 placeholder="Votre mot de passe"
                 autoComplete="current-password"
                 error={errors.password}
-                entranceDelay={0.42}
+                entranceDelay={0.24}
               />
 
               {/* E. Mot de passe oublié */}
@@ -340,7 +344,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleForgotPassword}
-                  className="min-h-[40px] cursor-pointer px-1 text-[13.5px] font-medium text-[#087FF5] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087FF5]"
+                  className="min-h-[44px] cursor-pointer px-1.5 text-[0.9375rem] font-bold text-[#FF7900] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
                 >
                   Mot de passe oublié ?
                 </button>
@@ -351,9 +355,9 @@ export default function App() {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="mb-4 flex items-start gap-2.5 rounded-xl border border-[#087FF5]/35 bg-[#087FF5]/[0.12] px-3 py-2.5 text-[13px] leading-[18px] text-[#F5F7FF]"
+                  className="mb-4 flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] px-3.5 py-3 text-[0.9375rem] leading-5 text-[#000000]"
                 >
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#087FF5]" aria-hidden="true" />
+                  <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7900]" aria-hidden="true" />
                   <span>{noticeMessage}</span>
                 </div>
               ) : null}
@@ -363,16 +367,16 @@ export default function App() {
                 label="Se connecter"
                 disabled={!isSubmitEnabled}
                 loading={isLoading}
-                entranceDelay={0.48}
+                entranceDelay={0.28}
               />
 
               {/* G. Création de compte */}
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[13.5px] leading-5">
-                <span className="text-[#F5F7FF]/75">Vous n&apos;avez pas encore de compte ?</span>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[0.9375rem] leading-6">
+                <span className="text-[#4D4D4D]">Vous n&apos;avez pas encore de compte ?</span>
                 <button
                   type="button"
                   onClick={() => navigateTo('register')}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center px-1 font-medium text-[#087FF5] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087FF5]"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center px-1.5 font-bold text-[#FF7900] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
                 >
                   Créer un compte
                 </button>

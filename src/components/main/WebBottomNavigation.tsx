@@ -28,9 +28,9 @@ export const WebBottomNavigation: React.FC<WebBottomNavigationProps> = ({
   return (
     <nav
       aria-label="Navigation principale SUNGA"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#343B5C]/90 bg-[#05091F]/92 backdrop-blur-xl shadow-[0_-8px_28px_rgba(8,127,245,0.16)]"
+      className="fixed inset-x-0 bottom-0 z-40 border-t-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] shadow-[0_-6px_20px_rgba(0,0,0,0.06)]"
     >
-      <div className="mx-auto flex w-full max-w-3xl items-stretch justify-around px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto flex w-full max-w-3xl items-stretch justify-around gap-1 px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {NAV_TABS.map(({ id, label, Icon }) => {
           const isActive = activeTab === id;
           return (
@@ -40,32 +40,37 @@ export const WebBottomNavigation: React.FC<WebBottomNavigationProps> = ({
               onClick={() => onSelectTab(id)}
               aria-current={isActive ? 'page' : undefined}
               aria-label={label}
-              className={`relative flex min-h-[50px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1 pt-2 pb-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087FF5] ${
+              className={`relative flex min-h-[54px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-1 pt-2 pb-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900] ${
                 isActive
-                  ? 'bg-[#087FF5]/[0.14] text-[#087FF5]'
-                  : 'text-[#F5F7FF]/65 hover:text-[#F5F7FF]'
+                  ? 'border-[#FF7900] bg-[#FF7900]/[0.10] text-[#FF7900]'
+                  : 'border-transparent text-[#000000] hover:bg-[#F2F2F2]'
               }`}
             >
               <span
                 aria-hidden="true"
-                className={`absolute top-0 left-1/2 h-[2.5px] -translate-x-1/2 rounded-b-full transition-all duration-200 ${
-                  isActive ? 'w-7 bg-[#087FF5]' : 'w-0 bg-transparent'
+                className={`absolute top-0 left-1/2 h-[3px] -translate-x-1/2 rounded-b-full transition-all duration-200 ${
+                  isActive ? 'w-8 bg-[#FF7900]' : 'w-0 bg-transparent'
                 }`}
               />
               <span className="relative inline-flex items-center justify-center">
-                <Icon className="h-[20px] w-[20px]" aria-hidden={true} />
+                <Icon
+                  className={`h-[22px] w-[22px] ${
+                    isActive ? 'text-[#FF7900]' : 'text-[#000000]'
+                  }`}
+                  aria-hidden={true}
+                />
                 {id === 'chat' && unreadChatCount > 0 ? (
                   <span
                     aria-label={`${unreadChatCount} messages non lus`}
-                    className="absolute -top-1.5 -right-2.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full border border-[#05091F] bg-[#087FF5] px-1 text-[10px] font-bold leading-none text-[#F5F7FF]"
+                    className="absolute -top-1.5 -right-3 flex h-[19px] min-w-[19px] items-center justify-center rounded-full border-2 border-[#FFFFFF] bg-[#FF7900] px-1 text-[0.75rem] font-bold leading-none text-[#FFFFFF]"
                   >
                     {unreadChatCount > 9 ? '9+' : unreadChatCount}
                   </span>
                 ) : null}
               </span>
               <span
-                className={`max-w-full truncate text-[11px] leading-tight ${
-                  isActive ? 'font-bold text-[#087FF5]' : 'font-medium'
+                className={`max-w-full truncate text-[0.8125rem] leading-tight ${
+                  isActive ? 'font-bold text-[#FF7900]' : 'font-medium text-[#000000]'
                 }`}
               >
                 {label}

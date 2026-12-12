@@ -3,25 +3,28 @@ import React from 'react';
 interface WebGlassCardProps {
   children: React.ReactNode;
   maxWidthClass?: string;
+  animate?: boolean;
 }
 
 export const WebGlassCard: React.FC<WebGlassCardProps> = ({
   children,
-  maxWidthClass = 'max-w-[420px]',
+  maxWidthClass = 'max-w-[440px]',
+  animate = true,
 }) => {
   return (
     <section
-      className={`sunga-fade-up relative w-full ${maxWidthClass} overflow-hidden rounded-[24px] border border-[#343B5C]/90 bg-[#05091F]/80 px-5 py-6 backdrop-blur-md sm:px-7 sm:py-7`}
+      className={`${
+        animate ? 'sunga-fade-up ' : ''
+      }relative w-full ${maxWidthClass} overflow-hidden rounded-[22px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-5 py-6 sm:px-7 sm:py-7`}
       style={{
-        animationDelay: '0.28s',
-        boxShadow:
-          '0 18px 48px rgba(0, 0, 0, 0.65), 0 0 36px rgba(8, 127, 245, 0.14), inset 0 1px 0 rgba(245, 247, 255, 0.12)',
+        animationDelay: animate ? '0.12s' : undefined,
+        boxShadow: '0 12px 32px rgba(0, 0, 0, 0.08)',
       }}
     >
-      {/* Reflet supérieur discret bleu électrique */}
+      {/* Ligne supérieure orange discrète */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 right-6 left-6 h-px bg-gradient-to-r from-transparent via-[#087FF5]/45 to-transparent"
+        className="pointer-events-none absolute top-0 right-6 left-6 h-[2px] bg-gradient-to-r from-transparent via-[#FF7900] to-transparent"
       />
       {children}
     </section>

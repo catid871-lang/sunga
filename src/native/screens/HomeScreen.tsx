@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,300 +12,392 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  DEMO_PROMOTIONS,
   DEMO_PROVIDERS,
   DemoProvider,
-  SERVICE_CATEGORIES,
   ServiceCategoryId,
 } from '../../data/sungaMockData';
-import { ProviderCard } from '../components/ProviderCard';
-import { ServiceCategoryCard } from '../components/ServiceCategoryCard';
+import {
+  filterPromotedShowcase,
+  getActivePromotedShowcase,
+  paginateShowcaseItems,
+  ShowcaseMediaFilter,
+} from '../../utils/sungaLogic';
+import {
+  FullscreenVideoModal,
+  NativeFullscreenVideoTarget,
+} from '../components/media/FullscreenVideoModal';
+import { ShowcaseCard } from '../components/ShowcaseCard';
 import { SUNGA_COLORS, SUNGA_SURFACES } from '../theme/colors';
 import { SUNGA_FONTS } from '../theme/typography';
 
 interface HomeScreenProps {
-  firstName: string;
-  onSearchSubmit: (query: string, categoryId?: ServiceCategoryId) => void;
+  firstName?: string;
+  userCommune?: string;
+  userQuartier?: string;
+  onSearchSubmit?: (query: string, categoryId?: ServiceCategoryId) => void;
   onSelectProvider: (provider: DemoProvider) => void;
 }
 
-export const HomeScreen: React.FC<HomeScreenProps> = ({
-  firstName,
-  onSearchSubmit,
-  onSelectProvider,
-}) => {
+const FILTER_TABS: readonly { id: ShowcaseMediaFilter; label: string }[] = [
+  { id: 'all', label: 'Tous' },
+  { id: 'photos', label: 'Photos' },
+  { id: 'videos', label: 'Vidéos' },
+];
+
+const INITIAL_BATCH_SIZE = 4;
+const BATCH_INCREMENT = 2;
+
+export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectProvider }) => {
   const { width } = useWindowDimensions();
-  const compact = width < 360;
-
-  const [searchDraft, setSearchDraft] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<ServiceCategoryId | null>(null);
-  const [showNotificationBanner, setShowNotificationBanner] = useState(false);
-
-  const recommendedProviders = useMemo(
-    () =>
-      DEMO_PROVIDERS.filter(
-        (p) =>
-          p.isRecommended &&
-          (selectedCategory === null || p.categoryId === selectedCategory),
-      ),
-    [selectedCategory],
+  const horizontalPadding = width < 360 ? 10 : 12;
+  const columnGap = 10;
+  const columnWidth = Math.floor(
+    (width - horizontalPadding * 2 - columnGap) / 2,
   );
 
-  const topRatedProviders = useMemo(
-    () =>
-      [...DEMO_PROVIDERS]
-        .filter((p) => selectedCategory === null || p.categoryId === selectedCategory)
-        .sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount)
-        .slice(0, 4),
-    [selectedCategory],
+  const [searchQuery, setSearchQuery] = useState('');
+  const [mediaFilter, setMediaFilter] = useState<ShowcaseMediaFilter>('all');
+  const [visibleCount, setVisibleCount] = useState(INITIAL_BATCH_SIZE);
+  const [fullscreenVideo, setFullscreenVideo] = useState<NativeFullscreenVideoTarget | null>(
+    null,
+  );
+
+  // Règle commerciale absolue : uniquement les prestataires payants actifs et non expirés
+  const activePromotedItems = useMemo(
+    () => getActivePromotedShowcase(DEMO_PROVIDERS, DEMO_PROMOTIONS, new Date()),
+    [],
+  );
+
+  const filteredItems = useMemo(
+    () => filterPromotedShowcase(activePromotedItems, mediaFilter, searchQuery),
+    [activePromotedItems, mediaFilter, searchQuery],
+  );
+
+  useEffect(() => {
+    setVisibleCount(INITIAL_BATCH_SIZE);
+  }, [mediaFilter, searchQuery]);
+
+  const { visibleItems, hasMore, remainingCount } = useMemo(
+    () => paginateShowcaseItems(filteredItems, visibleCount),
+    [filteredItems, visibleCount],
+  );
+
+  const { leftColumnItems, rightColumnItems } = useMemo(() => {
+    const left: typeof visibleItems = [];
+    const right: typeof visibleItems = [];
+    visibleItems.forEach((item, idx) => {
+      if (idx % 2 === 0) {
+        left.push(item);
+      } else {
+        right.push(item);
+      }
+    });
+    return { leftColumnItems: left, rightColumnItems: right };
+  }, [visibleItems]);
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!hasMore) return;
+    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+    const nearBottom =
+      layoutMeasurement.height + contentOffset.y >= contentSize.height - 120;
+    if (nearBottom) {
+      setVisibleCount((prev) => prev + BATCH_INCREMENT);
+    }
+  };
+
+  const renderCard = (item: (typeof visibleItems)[number]) => (
+    <ShowcaseCard
+      key={item.provider.id}
+      provider={item.provider}
+      promotion={item.promotion}
+      columnWidth={columnWidth}
+      onOpenVideoFullscreen={() =>
+        setFullscreenVideo({
+          provider: item.provider,
+          videoUrl: item.promotion.mediaUrl,
+          title: item.promotion.mediaTitle,
+          isPromoted: true,
+        })
+      }
+      onViewProfile={onSelectProvider}
+    />
   );
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.scrollContent}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
-      {/* En-tête Accueil */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.brandMark}>SUNGA</Text>
-          <Text style={styles.greeting}>
-            Bonjour{firstName ? ` ${firstName}` : ''} !
-          </Text>
-          <Text style={styles.subtitle}>De quoi avez-vous besoin aujourd'hui ?</Text>
+    <View style={styles.wrapper}>
+      {/* En-tête : logo compact SUNGA + recherche + 3 filtres */}
+      <View style={[styles.headerContainer, { paddingHorizontal: horizontalPadding }]}>
+        <View style={styles.searchRow}>
+          <View style={styles.logoPill}>
+            <View style={styles.logoRing} />
+            <Text style={styles.logoText}>SUNGA</Text>
+          </View>
+
+          <View style={styles.searchBar}>
+            <Ionicons name="search-outline" size={18} color={SUNGA_SURFACES.textMuted} />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Rechercher un prestataire ou un métier"
+              placeholderTextColor={SUNGA_SURFACES.placeholder}
+              selectionColor={SUNGA_COLORS.orangePrimary}
+              returnKeyType="search"
+              style={styles.searchInput}
+            />
+            {searchQuery.length > 0 ? (
+              <Pressable
+                onPress={() => setSearchQuery('')}
+                style={styles.clearBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Effacer la recherche"
+              >
+                <Ionicons name="close" size={16} color={SUNGA_COLORS.black} />
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
-        <Pressable
-          onPress={() => setShowNotificationBanner((prev) => !prev)}
-          style={styles.notifBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Notifications"
-        >
-          <Ionicons
-            name="notifications-outline"
-            size={21}
-            color={SUNGA_COLORS.luminousWhite}
-          />
-        </Pressable>
-      </View>
-
-      {showNotificationBanner ? (
-        <View style={styles.notifBanner}>
-          <Ionicons name="information-circle-outline" size={18} color={SUNGA_COLORS.electricBlue} />
-          <Text style={styles.notifText}>
-            Aucune alerte serveur pour le moment. Les notifications en temps réel seront
-            connectées ultérieurement.
-          </Text>
+        <View style={styles.filterTabsRow}>
+          {FILTER_TABS.map((tab) => {
+            const active = mediaFilter === tab.id;
+            return (
+              <Pressable
+                key={tab.id}
+                onPress={() => setMediaFilter(tab.id)}
+                style={styles.filterTab}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.filterTabText, active && styles.filterTabTextActive]}>
+                  {tab.label}
+                </Text>
+                {active ? <View style={styles.filterIndicator} /> : null}
+              </Pressable>
+            );
+          })}
         </View>
-      ) : null}
-
-      {/* Barre de recherche rapide */}
-      <View style={styles.searchBar}>
-        <Ionicons name="search-outline" size={18} color={SUNGA_SURFACES.textMuted} />
-        <TextInput
-          value={searchDraft}
-          onChangeText={setSearchDraft}
-          placeholder="Quel service recherchez-vous ?"
-          placeholderTextColor={SUNGA_SURFACES.placeholder}
-          selectionColor={SUNGA_COLORS.electricBlue}
-          returnKeyType="search"
-          onSubmitEditing={() => onSearchSubmit(searchDraft, selectedCategory ?? undefined)}
-          style={styles.searchInput}
-        />
-        <Pressable
-          onPress={() => onSearchSubmit(searchDraft, selectedCategory ?? undefined)}
-          style={styles.searchGoBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Rechercher ce service"
-        >
-          <Ionicons name="arrow-forward" size={18} color={SUNGA_COLORS.luminousWhite} />
-        </Pressable>
       </View>
 
-      {/* Catégories */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Catégories</Text>
-        {selectedCategory ? (
-          <Pressable
-            onPress={() => setSelectedCategory(null)}
-            style={styles.clearLink}
-          >
-            <Text style={styles.clearText}>Tout afficher</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      {/* Grille 2 colonnes à défilement vertical continu */}
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: horizontalPadding },
+        ]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        onScroll={handleScroll}
+        scrollEventThrottle={120}
+      >
+        {visibleItems.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyTitle}>
+              Aucun prestataire mis en avant trouvé
+            </Text>
+            <Text style={styles.emptyBody}>
+              Ajustez votre recherche ou sélectionnez un autre filtre.
+            </Text>
+            {searchQuery || mediaFilter !== 'all' ? (
+              <Pressable
+                onPress={() => {
+                  setSearchQuery('');
+                  setMediaFilter('all');
+                }}
+                style={styles.resetBtn}
+                accessibilityRole="button"
+              >
+                <Text style={styles.resetBtnText}>Réinitialiser</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          <>
+            <View style={[styles.masonryGrid, { gap: columnGap }]}>
+              <View style={styles.column}>{leftColumnItems.map(renderCard)}</View>
+              <View style={styles.column}>{rightColumnItems.map(renderCard)}</View>
+            </View>
 
-      <View style={styles.categoriesGrid}>
-        {SERVICE_CATEGORIES.map((category) => (
-          <ServiceCategoryCard
-            key={category.id}
-            category={category}
-            compact={compact}
-            selected={selectedCategory === category.id}
-            onPress={() =>
-              setSelectedCategory((prev) =>
-                prev === category.id ? null : category.id,
-              )
-            }
-          />
-        ))}
-      </View>
+            {hasMore ? (
+              <Pressable
+                onPress={() => setVisibleCount((prev) => prev + BATCH_INCREMENT)}
+                style={styles.loadMoreBtn}
+                accessibilityRole="button"
+              >
+                <Text style={styles.loadMoreText}>
+                  Charger plus ({remainingCount})
+                </Text>
+              </Pressable>
+            ) : null}
+          </>
+        )}
+      </ScrollView>
 
-      {/* Prestataires recommandés */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Prestataires recommandés</Text>
-        <Text style={styles.demoTag}>Démo Kinshasa</Text>
-      </View>
-
-      {recommendedProviders.map((provider, index) => (
-        <ProviderCard
-          key={provider.id}
-          provider={provider}
-          onViewProfile={onSelectProvider}
-          entranceDelayMs={60 + index * 50}
-        />
-      ))}
-
-      {/* Les mieux notés */}
-      <View style={[styles.sectionHeader, { marginTop: 12 }]}>
-        <Text style={styles.sectionTitle}>Les mieux notés</Text>
-        <Text style={styles.demoTag}>Notes fictives</Text>
-      </View>
-
-      {topRatedProviders.map((provider, index) => (
-        <ProviderCard
-          key={`top-${provider.id}`}
-          provider={provider}
-          onViewProfile={onSelectProvider}
-          entranceDelayMs={120 + index * 50}
-        />
-      ))}
-    </ScrollView>
+      <FullscreenVideoModal
+        target={fullscreenVideo}
+        onClose={() => setFullscreenVideo(null)}
+        onViewProfile={onSelectProvider}
+      />
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  scrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 24,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: 16,
-  },
-  headerLeft: {
+  wrapper: {
     flex: 1,
   },
-  brandMark: {
-    fontFamily: SUNGA_FONTS.bold,
-    fontSize: 13,
-    letterSpacing: 3,
-    color: SUNGA_COLORS.electricBlue,
-    marginBottom: 4,
+  headerContainer: {
+    paddingTop: 10,
+    backgroundColor: SUNGA_COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: SUNGA_COLORS.border,
   },
-  greeting: {
-    fontFamily: SUNGA_FONTS.bold,
-    fontSize: 24,
-    lineHeight: 30,
-    color: SUNGA_COLORS.luminousWhite,
-  },
-  subtitle: {
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: SUNGA_SURFACES.textSecondary,
-    marginTop: 2,
-  },
-  notifBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: SUNGA_COLORS.slateBlue,
-    backgroundColor: SUNGA_SURFACES.glassBackground,
+  searchRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  notifBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
     gap: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: SUNGA_SURFACES.infoBorder,
-    backgroundColor: SUNGA_SURFACES.infoSurface,
-    padding: 12,
-    marginBottom: 14,
+    marginBottom: 6,
   },
-  notifText: {
-    flex: 1,
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: SUNGA_COLORS.luminousWhite,
+  logoPill: {
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: SUNGA_COLORS.black,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  logoRing: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: SUNGA_COLORS.orangePrimary,
+  },
+  logoText: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 11,
+    letterSpacing: 1.5,
+    color: SUNGA_COLORS.white,
   },
   searchBar: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.lightGray,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    minHeight: 52,
-    borderRadius: 16,
-    borderWidth: 1.2,
-    borderColor: SUNGA_COLORS.slateBlue,
-    backgroundColor: SUNGA_SURFACES.glassBackground,
-    paddingLeft: 14,
+    gap: 8,
+    paddingLeft: 12,
     paddingRight: 6,
-    marginBottom: 22,
   },
   searchInput: {
     flex: 1,
+    minHeight: 40,
+    fontFamily: SUNGA_FONTS.regular,
+    fontSize: 14,
+    color: SUNGA_COLORS.black,
+  },
+  clearBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: SUNGA_COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterTabsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  filterTab: {
+    flex: 1,
     minHeight: 44,
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 14.5,
-    color: SUNGA_COLORS.luminousWhite,
-  },
-  searchGoBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: SUNGA_COLORS.electricBlue,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontFamily: SUNGA_FONTS.bold,
-    fontSize: 17,
-    color: SUNGA_COLORS.luminousWhite,
-  },
-  demoTag: {
-    fontFamily: SUNGA_FONTS.regular,
-    fontSize: 12,
-    color: SUNGA_SURFACES.textMuted,
-  },
-  clearLink: {
-    minHeight: 32,
-    justifyContent: 'center',
-  },
-  clearText: {
+  filterTabText: {
     fontFamily: SUNGA_FONTS.medium,
-    fontSize: 13,
-    color: SUNGA_COLORS.electricBlue,
+    fontSize: 15,
+    color: SUNGA_COLORS.mediumGray,
   },
-  categoriesGrid: {
+  filterTabTextActive: {
+    fontFamily: SUNGA_FONTS.bold,
+    color: SUNGA_COLORS.black,
+  },
+  filterIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    width: 44,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+  },
+  scrollContent: {
+    paddingTop: 10,
+    paddingBottom: 24,
+  },
+  masonryGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 10,
-    marginBottom: 24,
+    alignItems: 'flex-start',
+  },
+  column: {
+    flex: 1,
+  },
+  emptyBox: {
+    marginTop: 18,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.lightGray,
+    padding: 20,
+    alignItems: 'center',
+  },
+  emptyTitle: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 16,
+    color: SUNGA_COLORS.black,
+    textAlign: 'center',
+  },
+  emptyBody: {
+    marginTop: 6,
+    fontFamily: SUNGA_FONTS.regular,
+    fontSize: 14,
+    color: SUNGA_COLORS.mediumGray,
+    textAlign: 'center',
+  },
+  resetBtn: {
+    marginTop: 14,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resetBtnText: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 14,
+    color: SUNGA_COLORS.white,
+  },
+  loadMoreBtn: {
+    alignSelf: 'center',
+    marginTop: 8,
+    minHeight: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.white,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadMoreText: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 14,
+    color: SUNGA_COLORS.black,
   },
 });

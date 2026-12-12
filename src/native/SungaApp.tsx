@@ -125,6 +125,8 @@ export const SungaApp: React.FC<{ initialFlow?: RootFlow }> = ({
           {activeTab === 'home' ? (
             <HomeScreen
               firstName={profile.firstName}
+              userCommune={profile.commune}
+              userQuartier={profile.quartier}
               onSearchSubmit={handleHomeSearch}
               onSelectProvider={setSelectedProvider}
             />
@@ -167,13 +169,15 @@ export const SungaApp: React.FC<{ initialFlow?: RootFlow }> = ({
         </View>
       </SafeAreaView>
 
-      <BottomNavigation
-        activeTab={activeTab}
-        onSelectTab={(tab) => {
-          setActiveTab(tab);
-        }}
-        unreadChatCount={unreadChatCount}
-      />
+      {activeTab === 'chat' && activeConversationId ? null : (
+        <BottomNavigation
+          activeTab={activeTab}
+          onSelectTab={(tab) => {
+            setActiveTab(tab);
+          }}
+          unreadChatCount={unreadChatCount}
+        />
+      )}
 
       <ProviderDetailModal
         provider={selectedProvider}
@@ -187,7 +191,7 @@ export const SungaApp: React.FC<{ initialFlow?: RootFlow }> = ({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: SUNGA_COLORS.deepBlack,
+    backgroundColor: SUNGA_COLORS.primaryBg,
   },
   safeArea: {
     flex: 1,

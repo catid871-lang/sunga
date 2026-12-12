@@ -157,8 +157,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   return (
     <View style={styles.root}>
       <StatusBar
-        barStyle="light-content"
-        backgroundColor={SUNGA_COLORS.deepBlack}
+        barStyle="dark-content"
+        backgroundColor={SUNGA_COLORS.primaryBg}
         translucent={false}
       />
 
@@ -254,8 +254,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 >
                   <Ionicons
                     name="information-circle-outline"
-                    size={18}
-                    color={SUNGA_COLORS.electricBlue}
+                    size={20}
+                    color={SUNGA_COLORS.orangePrimary}
                   />
                   <Text style={[SUNGA_TYPOGRAPHY.noticeText, styles.noticeText]}>
                     {feedbackMessage}
@@ -298,7 +298,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: SUNGA_COLORS.deepBlack,
+    backgroundColor: SUNGA_COLORS.primaryBg,
   },
   safeArea: {
     flex: 1,
@@ -325,28 +325,28 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     marginTop: 6,
-    maxWidth: 280,
+    maxWidth: 300,
   },
   forgotRow: {
     alignItems: 'flex-end',
-    marginTop: -6,
+    marginTop: -4,
     marginBottom: 18,
   },
   forgotButton: {
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
   },
   noticeBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 8,
+    gap: 10,
     backgroundColor: SUNGA_SURFACES.infoSurface,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: SUNGA_SURFACES.infoBorder,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     marginBottom: 16,
   },
   noticeText: {
@@ -360,9 +360,9 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   registerTrigger: {
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
-    paddingHorizontal: 2,
+    paddingHorizontal: 4,
   },
 });
 

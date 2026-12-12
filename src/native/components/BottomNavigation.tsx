@@ -1,13 +1,5 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { MainTabId } from '../../utils/sungaLogic';
@@ -50,58 +42,31 @@ const TabButton: React.FC<TabButtonProps> = ({
   compact,
   onPress,
 }) => {
-  const reduceMotion = useReducedMotion();
-  const indicatorProgress = useSharedValue(isActive ? 1 : 0);
-  const pressScale = useSharedValue(1);
-
-  useEffect(() => {
-    indicatorProgress.value = withTiming(isActive ? 1 : 0, {
-      duration: reduceMotion ? 0 : 200,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [indicatorProgress, isActive, reduceMotion]);
-
-  const indicatorStyle = useAnimatedStyle(() => ({
-    opacity: indicatorProgress.value,
-    transform: [{ scaleX: 0.6 + indicatorProgress.value * 0.4 }],
-  }));
-
-  const iconScaleStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pressScale.value }],
-  }));
-
   return (
     <Pressable
       onPress={onPress}
-      onPressIn={() => {
-        if (!reduceMotion) {
-          pressScale.value = withSpring(0.92, { damping: 18, stiffness: 320 });
-        }
-      }}
-      onPressOut={() => {
-        if (!reduceMotion) {
-          pressScale.value = withSpring(1, { damping: 15, stiffness: 280 });
-        }
-      }}
-      style={styles.tabButton}
+      style={[styles.tabButton, isActive && styles.tabButtonActive]}
+      android_ripple={{ color: 'rgba(255, 121, 0, 0.16)' }}
       accessibilityRole="tab"
       accessibilityLabel={item.label}
       accessibilityState={{ selected: isActive }}
     >
-      <Animated.View style={[styles.activeTopIndicator, indicatorStyle]} />
+      {isActive ? <View style={styles.activeTopIndicator} /> : null}
 
-      <Animated.View style={[styles.iconWrap, iconScaleStyle]}>
+      <View style={styles.iconWrap}>
         <Ionicons
           name={isActive ? item.activeIcon : item.icon}
-          size={compact ? 20 : 22}
-          color={isActive ? SUNGA_COLORS.electricBlue : SUNGA_SURFACES.textSecondary}
+          size={compact ? 22 : 24}
+          color={isActive ? SUNGA_COLORS.orangePrimary : SUNGA_COLORS.black}
         />
         {badgeCount > 0 ? (
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>{badgeCount > 9 ? '9+' : badgeCount}</Text>
+            <Text style={styles.badgeText}>
+              {badgeCount > 9 ? '9+' : badgeCount}
+            </Text>
           </View>
         ) : null}
-      </Animated.View>
+      </View>
 
       <Text
         numberOfLines={1}
@@ -118,7 +83,10 @@ const TabButton: React.FC<TabButtonProps> = ({
 };
 
 /**
- * Barre de navigation inférieure persistante à 5 onglets (SUNGA Lot 03).
+ * Barre de navigation inférieure persistante SUNGA (Orange + Noir + Blanc) à 5 onglets :
+ * - Fond blanc #FFFFFF avec bordure #D9D9D9
+ * - Onglets inactifs : icônes et libellés noirs #000000
+ * - Onglet actif : indicateur, bordure et icône orange #FF7900
  */
 export const BottomNavigation: React.FC<BottomNavigationProps> = ({
   activeTab,
@@ -133,7 +101,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
     <View
       style={[
         styles.container,
-        { paddingBottom: Math.max(insets.bottom, 8) },
+        { paddingBottom: Math.max(insets.bottom, 10) },
       ]}
     >
       <View style={styles.row}>
@@ -154,71 +122,79 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: 'rgba(5, 9, 31, 0.94)',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(52, 59, 92, 0.85)',
-    paddingTop: 6,
-    paddingHorizontal: 4,
-    shadowColor: SUNGA_COLORS.electricBlue,
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    elevation: 12,
+    backgroundColor: SUNGA_COLORS.white,
+    borderTopWidth: 1.5,
+    borderTopColor: SUNGA_COLORS.border,
+    paddingTop: 8,
+    paddingHorizontal: 6,
+    elevation: 8,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
+    justifyContent: 'space-between',
+    gap: 4,
   },
   tabButton: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 56,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
     position: 'relative',
+  },
+  tabButtonActive: {
+    backgroundColor: SUNGA_SURFACES.cardSelectedBackground,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.orangePrimary,
   },
   activeTopIndicator: {
     position: 'absolute',
-    top: -6,
-    width: 28,
+    top: 2,
+    width: 26,
     height: 3,
     borderRadius: 2,
-    backgroundColor: SUNGA_COLORS.electricBlue,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
   },
   iconWrap: {
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 2,
     marginBottom: 3,
   },
   badge: {
     position: 'absolute',
     top: -5,
-    right: -10,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: SUNGA_COLORS.electricBlue,
+    right: -12,
+    minWidth: 19,
+    height: 19,
+    borderRadius: 10,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 3,
+    paddingHorizontal: 4,
   },
   badgeText: {
     fontFamily: SUNGA_FONTS.bold,
-    fontSize: 9.5,
-    color: SUNGA_COLORS.luminousWhite,
+    fontSize: 11,
+    color: SUNGA_COLORS.white,
   },
   label: {
     fontFamily: SUNGA_FONTS.medium,
-    fontSize: 11,
-    lineHeight: 14,
-    color: SUNGA_SURFACES.textSecondary,
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: SUNGA_COLORS.black,
   },
   labelCompact: {
-    fontSize: 10,
+    fontSize: 11.5,
   },
   labelActive: {
-    color: SUNGA_COLORS.electricBlue,
+    fontFamily: SUNGA_FONTS.bold,
+    color: SUNGA_COLORS.orangePrimary,
   },
 });

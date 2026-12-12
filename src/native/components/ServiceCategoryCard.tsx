@@ -1,14 +1,5 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  Easing,
-  interpolateColor,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { ServiceCategory } from '../../data/sungaMockData';
 import { SUNGA_COLORS, SUNGA_SURFACES } from '../theme/colors';
@@ -21,105 +12,93 @@ interface ServiceCategoryCardProps {
   compact?: boolean;
 }
 
+/**
+ * Carte catégorie SUNGA (fond blanc, bordure #D9D9D9, sélection orange #FF7900).
+ */
 export const ServiceCategoryCard: React.FC<ServiceCategoryCardProps> = ({
   category,
   selected = false,
   onPress,
   compact = false,
 }) => {
-  const reduceMotion = useReducedMotion();
-  const activeProgress = useSharedValue(selected ? 1 : 0);
-  const pressScale = useSharedValue(1);
-
-  useEffect(() => {
-    activeProgress.value = withTiming(selected ? 1 : 0, {
-      duration: reduceMotion ? 0 : 180,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [activeProgress, reduceMotion, selected]);
-
-  const cardStyle = useAnimatedStyle(() => ({
-    borderColor: interpolateColor(
-      activeProgress.value,
-      [0, 1],
-      [SUNGA_COLORS.slateBlue, SUNGA_COLORS.electricBlue],
-    ),
-    backgroundColor: interpolateColor(
-      activeProgress.value,
-      [0, 1],
-      ['rgba(5, 9, 31, 0.74)', 'rgba(8, 127, 245, 0.16)'],
-    ),
-    transform: [{ scale: pressScale.value }],
-  }));
-
   return (
-    <Animated.View style={[styles.wrapper, compact && styles.wrapperCompact, cardStyle]}>
-      <Pressable
-        onPress={onPress}
-        onPressIn={() => {
-          if (!reduceMotion) {
-            pressScale.value = withSpring(0.96, { damping: 18, stiffness: 320 });
-          }
-        }}
-        onPressOut={() => {
-          if (!reduceMotion) {
-            pressScale.value = withSpring(1, { damping: 16, stiffness: 280 });
-          }
-        }}
-        style={styles.pressable}
-        accessibilityRole="button"
-        accessibilityLabel={category.label}
-        accessibilityState={{ selected }}
-      >
+    <Pressable
+      onPress={onPress}
+      android_ripple={{ color: 'rgba(255, 121, 0, 0.2)' }}
+      style={[
+        styles.wrapper,
+        compact && styles.wrapperCompact,
+        selected && styles.wrapperSelected,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={category.label}
+      accessibilityState={{ selected }}
+    >
+      <View style={styles.topRow}>
         <View style={[styles.iconBox, selected && styles.iconBoxSelected]}>
           <Ionicons
             name={category.iconName}
-            size={20}
-            color={selected ? SUNGA_COLORS.electricBlue : SUNGA_COLORS.luminousWhite}
+            size={24}
+            color={selected ? SUNGA_COLORS.white : SUNGA_COLORS.black}
           />
         </View>
-        <Text numberOfLines={2} style={styles.label}>
-          {category.shortLabel}
-        </Text>
-      </Pressable>
-    </Animated.View>
+        {selected ? (
+          <Ionicons name="checkmark-circle" size={20} color={SUNGA_COLORS.orangePrimary} />
+        ) : null}
+      </View>
+
+      <Text numberOfLines={2} style={styles.label}>
+        {category.shortLabel}
+      </Text>
+    </Pressable>
   );
 };
 
 const styles = StyleSheet.create({
   wrapper: {
-    width: '48%',
-    borderRadius: 16,
-    borderWidth: 1.2,
-    overflow: 'hidden',
+    width: '48.2%',
+    minHeight: 102,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.cardBg,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    justifyContent: 'space-between',
   },
   wrapperCompact: {
-    width: '48%',
-  },
-  pressable: {
-    minHeight: 74,
+    width: '48.2%',
     paddingHorizontal: 12,
     paddingVertical: 12,
+  },
+  wrapperSelected: {
+    borderColor: SUNGA_COLORS.orangePrimary,
+    backgroundColor: SUNGA_SURFACES.cardSelectedBackground,
+  },
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
   iconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: 'rgba(52, 59, 92, 0.42)',
+    width: 44,
+    height: 44,
+    borderRadius: 13,
+    backgroundColor: SUNGA_COLORS.lightGray,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconBoxSelected: {
-    backgroundColor: 'rgba(8, 127, 245, 0.22)',
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    borderColor: SUNGA_COLORS.orangePrimary,
   },
   label: {
-    flex: 1,
-    fontFamily: SUNGA_FONTS.medium,
-    fontSize: 13,
-    lineHeight: 17,
-    color: SUNGA_COLORS.luminousWhite,
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: SUNGA_COLORS.black,
   },
 });

@@ -20,34 +20,36 @@ export const WebProfileHeader: React.FC<WebProfileHeaderProps> = ({ profile }) =
     profile.accountType === 'provider' ? 'Compte Prestataire' : 'Compte Client';
 
   return (
-    <section className="mb-4 rounded-[22px] border border-[#343B5C] bg-[#05091F]/85 p-5 backdrop-blur-xl shadow-[0_10px_28px_rgba(8,127,245,0.16)]">
+    <section className="mb-4 rounded-[22px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.06)]">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[#087FF5]/60 bg-[#1426A8] text-[22px] font-bold text-[#F5F7FF] shadow-[0_0_20px_rgba(8,127,245,0.3)]">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-[#FF7900] bg-[#000000] text-[1.375rem] font-bold text-[#FFFFFF]">
             {initials || 'SG'}
           </div>
           <div>
-            <p className="text-[12px] font-bold uppercase tracking-wider text-[#087FF5]">
+            <p className="text-[0.9375rem] font-bold uppercase tracking-wider text-[#FF7900]">
               {accountLabel}
             </p>
-            <h1 className="text-[22px] font-bold leading-tight text-[#F5F7FF]">
+            <h1 className="text-[1.5rem] font-bold leading-tight text-[#000000]">
               {fullName || 'Utilisateur SUNGA'}
             </h1>
-            <p className="mt-0.5 text-[12.5px] text-[#F5F7FF]/60">
+            <p className="mt-1 text-[0.9375rem] text-[#737373]">
               Membre : {profile.joinedDemoDate}
             </p>
           </div>
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-[#343B5C]/65 pt-3.5 text-[13px] text-[#F5F7FF]/80">
-        <span className="inline-flex items-center gap-1.5">
-          <Phone className="h-4 w-4 text-[#087FF5]" aria-hidden="true" />
-          {maskPhoneNumber(profile.dialCode, profile.phoneDigits)}
+      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-[#D9D9D9] pt-4 text-[0.9375rem] text-[#4D4D4D]">
+        <span className="inline-flex items-center gap-2">
+          <Phone className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
+          <span>{maskPhoneNumber(profile.dialCode, profile.phoneDigits)}</span>
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <MapPin className="h-4 w-4 text-[#087FF5]" aria-hidden="true" />
-          {profile.commune}, {profile.quartier} (Kinshasa)
+        <span className="inline-flex items-center gap-2">
+          <MapPin className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
+          <span>
+            {profile.commune}, {profile.quartier} (Kinshasa)
+          </span>
         </span>
       </div>
     </section>
