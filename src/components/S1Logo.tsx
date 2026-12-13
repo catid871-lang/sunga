@@ -37,7 +37,7 @@ export const S1Logo: React.FC<S1LogoProps> = ({
       </div>
       {variant === 'full' ? (
         <div className="flex flex-col justify-center leading-none">
-          <span className="font-black tracking-wider text-[#000000] uppercase text-[0.85em]">
+          <span className="font-black tracking-wider text-[#000000] dark:text-[#FFFFFF] uppercase text-[0.85em]">
             SUNGA
           </span>
           <span className="font-bold tracking-widest text-[#FF7900] uppercase text-[0.65em]">

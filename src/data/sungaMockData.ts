@@ -103,16 +103,25 @@ export interface DemoConversation {
 }
 
 export interface ProviderProfileDetails {
+  displayName?: string;
   mainProfession: string;
+  categoryName?: string;
+  deferredCategoryName?: string | null;
   skills: string;
   yearsExperience: string;
   description: string;
   indicativeRates: string;
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  currency?: string;
   interventionZone: string;
   availability: string;
   videoDemoLabel: string;
   portfolioLabels: readonly string[];
   isVerifiedDemo: boolean;
+  isVisible?: boolean;
+  accountStatus?: string;
+  verificationBadgeStatus?: string;
   promotionStatus?: PromotionStatus;
   promotionStartDate?: string;
   promotionEndDate?: string;
@@ -121,6 +130,11 @@ export interface ProviderProfileDetails {
 }
 
 export interface UserProfileState {
+  authUserId?: string | null;
+  email?: string;
+  preferredLanguage?: import('../utils/authValidation').RegistrationLanguageCode;
+  avatarPath?: string | null;
+  avatarPublicUrl?: string | null;
   accountType: AccountType;
   lastName: string;
   middleName: string;
@@ -992,6 +1006,8 @@ export const DEMO_CONVERSATIONS: readonly DemoConversation[] = [
 ] as const;
 
 export const DEFAULT_DEMO_PROFILE: UserProfileState = {
+  authUserId: null,
+  email: '',
   accountType: 'client',
   lastName: 'Mwamba',
   middleName: 'Katanga',

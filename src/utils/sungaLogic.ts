@@ -42,6 +42,9 @@ export const INITIAL_SEARCH_FILTERS: ProviderSearchFilters = {
  */
 export function maskPhoneNumber(dialCode: string, rawDigits: string): string {
   const digits = sanitizePhoneDigits(rawDigits);
+  if (digits.length === 0) {
+    return 'Non renseigné';
+  }
   if (digits.length <= 4) {
     return `${dialCode} ••••`;
   }
@@ -249,7 +252,7 @@ export function validateProfileEdit(profile: UserProfileState): {
   if (profile.firstName.trim().length < 2) {
     errors.firstName = 'Le prénom doit contenir au moins 2 caractères.';
   }
-  if (digits.length < 9) {
+  if (digits.length > 0 && digits.length < 9) {
     errors.phoneDigits = 'Le numéro doit contenir au moins 9 chiffres.';
   }
   if (!profile.commune.trim()) {

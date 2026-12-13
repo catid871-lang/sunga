@@ -1,0 +1,620 @@
+import {
+  formatS1DualPrice,
+  getOfferByCode,
+  S1_FIXED_USD_TO_FC_RATE,
+  S1_ORDER_STATUS_LABELS,
+  S1_REFERENCE_CATALOG,
+  S1_VERIFICATION_STATUS_LABELS,
+  S1AbsenceSettingsRecord,
+  S1CatalogOffer,
+  S1EntitlementRecord,
+  S1NotificationEventType,
+  S1NotificationItem,
+  S1OfferCode,
+  S1OrderRecord,
+  S1OrderStatus,
+  S1VerificationRequestRecord,
+  S1VerificationStatus,
+} from '../utils/sungaOneRules';
+import { getActiveSupabaseSession, getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+
+export interface S1BackendSnapshot {
+  isConnected: boolean;
+  isAuthenticated: boolean;
+  userId: string | null;
+  userEmail: string | null;
+  configError?: string;
+  catalog: readonly S1CatalogOffer[];
+  orders: readonly S1OrderRecord[];
+  entitlements: readonly S1EntitlementRecord[];
+  absenceSettings: S1AbsenceSettingsRecord;
+  verificationRequest: S1VerificationRequestRecord;
+  notifications: readonly S1NotificationItem[];
+}
+
+export interface CreateS1OrderInput {
+  offerCode: S1OfferCode;
+  currency: 'USD' | 'FC';
+  targetContentId?: string;
+  targetContentTitle?: string;
+  idempotencyKey: string;
+}
+
+export interface CreateS1OrderResult {
+  success: boolean;
+  order?: S1OrderRecord;
+  errorMessage?: string;
+  requiresConfiguration?: boolean;
+  requiresAuth?: boolean;
+}
+
+export interface SaveAbsenceResult {
+  success: boolean;
+  settings?: S1AbsenceSettingsRecord;
+  errorMessage?: string;
+}
+
+export interface SubmitVerificationInput {
+  professionalName: string;
+  mainActivity: string;
+  description: string;
+  identityFile?: File | null;
+  tradeProofFile?: File | null;
+  identityDocumentLabel?: string;
+  tradeProofLabel?: string;
+  additionalInfo?: string;
+}
+
+export interface SubmitVerificationResult {
+  success: boolean;
+  request?: S1VerificationRequestRecord;
+  errorMessage?: string;
+}
+
+const DEFAULT_ABSENCE_SETTINGS: S1AbsenceSettingsRecord = {
+  enabled: false,
+  message: '',
+  availableFrom: null,
+  availableUntil: null,
+  updatedAt: null,
+};
+
+const DEFAULT_VERIFICATION_REQUEST: S1VerificationRequestRecord = {
+  status: 'not_submitted',
+  professionalName: '',
+  mainActivity: '',
+  description: '',
+};
+
+function mapOrderStatus(raw: unknown): S1OrderStatus {
+  const s = String(raw || '').toLowerCase();
+  if (s in S1_ORDER_STATUS_LABELS) {
+    return s as S1OrderStatus;
+  }
+  if (s === 'paid' || s === 'confirmed') return 'payment_confirmed';
+  if (s === 'pending') return 'pending_payment';
+  if (s === 'canceled') return 'cancelled';
+  return 'pending_payment';
+}
+
+function mapVerificationStatus(raw: unknown): S1VerificationStatus {
+  const s = String(raw || '').toLowerCase();
+  if (s in S1_VERIFICATION_STATUS_LABELS) {
+    return s as S1VerificationStatus;
+  }
+  if (s === 'pending' || s === 'in_progress') return 'pending_review';
+  return 'not_submitted';
+}
+
+function mapOfferCode(raw: unknown): S1OfferCode {
+  const s = String(raw || '').toLowerCase();
+  if (s === 'one_product' || s === 'one_verified' || s === 'one_zralala') {
+    return s;
+  }
+  return 'one_product';
+}
+
+function mapPaymentEventToNotification(row: Record<string, unknown>): S1NotificationItem {
+  const rawType = String(row.event_type ?? row.type ?? 'order_created');
+  const eventMap: Record<string, S1NotificationEventType> = {
+    order_created: 'order_created',
+    payment_confirmed: 'payment_confirmed',
+    entitlement_activated: 'entitlement_activated',
+    promotion_started: 'promotion_started',
+    promotion_expired: 'promotion_expired',
+    verification_received: 'verification_received',
+    verification_approved: 'verification_approved',
+    verification_rejected: 'verification_rejected',
+    subscription_expiring: 'subscription_expiring',
+    absence_configured: 'absence_configured',
+  };
+  const eventType = eventMap[rawType] ?? 'order_created';
+  return {
+    id: String(row.id ?? `evt-${Date.now()}`),
+    eventType,
+    title: String(row.title ?? `Événement SUNGA ONE (${rawType})`),
+    body: String(
+      row.description ??
+        row.message ??
+        `Mise à jour enregistrée par le backend pour l'événement ${rawType}.`,
+    ),
+    createdAt: String(row.created_at ?? new Date().toISOString()),
+    isRead: Boolean(row.is_read ?? false),
+  };
+}
+
+/**
+ * Charge le catalogue public (`s1_public_catalog`) et, si l'utilisateur est connecté,
+ * ses commandes (`s1_orders`), avantages (`my_s1_entitlements`), paramètres d'absence (`s1_absence_settings`)
+ * et événements de paiement (`s1_payment_events`).
+ */
+export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
+  if (!isSupabaseConfigured()) {
+    return {
+      isConnected: false,
+      isAuthenticated: false,
+      userId: null,
+      userEmail: null,
+      configError:
+        "Configuration Supabase incomplète : la variable d'environnement publique VITE_SUPABASE_ANON_KEY n'est pas encore définie. Les prix affichés proviennent du catalogue de référence en lecture seule sans connexion active ni simulation de paiement.",
+      catalog: S1_REFERENCE_CATALOG,
+      orders: [],
+      entitlements: [],
+      absenceSettings: DEFAULT_ABSENCE_SETTINGS,
+      verificationRequest: DEFAULT_VERIFICATION_REQUEST,
+      notifications: [],
+    };
+  }
+
+  const client = getSupabaseClient();
+  if (!client) {
+    return {
+      isConnected: false,
+      isAuthenticated: false,
+      userId: null,
+      userEmail: null,
+      catalog: S1_REFERENCE_CATALOG,
+      orders: [],
+      entitlements: [],
+      absenceSettings: DEFAULT_ABSENCE_SETTINGS,
+      verificationRequest: DEFAULT_VERIFICATION_REQUEST,
+      notifications: [],
+    };
+  }
+
+  // 1. Catalogue public via la vue s1_public_catalog
+  let catalog: readonly S1CatalogOffer[] = S1_REFERENCE_CATALOG;
+  const catalogRes = await client.from('s1_public_catalog').select('*');
+  if (!catalogRes.error && Array.isArray(catalogRes.data) && catalogRes.data.length > 0) {
+    catalog = catalogRes.data.map((row: Record<string, unknown>) => {
+      const code = mapOfferCode(row.offer_code ?? row.code ?? row.slug);
+      const ref = getOfferByCode(code);
+      const priceUsd = Number(row.price_usd ?? ref.priceUsd);
+      const priceFc = Number(
+        row.price_fc ?? Math.round(priceUsd * S1_FIXED_USD_TO_FC_RATE),
+      );
+      return {
+        ...ref,
+        name: String(row.name ?? row.title ?? ref.name),
+        priceUsd,
+        priceFc,
+        exchangeRate: Number(row.exchange_rate ?? S1_FIXED_USD_TO_FC_RATE),
+        durationHours: Number(row.duration_hours ?? ref.durationHours),
+        durationLabel: String(row.duration_label ?? ref.durationLabel),
+        description: String(row.description ?? ref.description),
+        source: 'backend' as const,
+      };
+    });
+  }
+
+  // 2. Session authentifiée existante
+  const session = await getActiveSupabaseSession();
+  if (!session?.user) {
+    return {
+      isConnected: true,
+      isAuthenticated: false,
+      userId: null,
+      userEmail: null,
+      catalog,
+      orders: [],
+      entitlements: [],
+      absenceSettings: DEFAULT_ABSENCE_SETTINGS,
+      verificationRequest: DEFAULT_VERIFICATION_REQUEST,
+      notifications: [],
+    };
+  }
+
+  const userId = session.user.id;
+
+  // 3. Requêtes parallèles protégées par RLS sur les tables et vues SUNGA ONE
+  const [ordersRes, entitlementsRes, absenceRes, eventsRes] = await Promise.all([
+    client
+      .from('s1_orders')
+      .select('*')
+      .order('created_at', { ascending: false }),
+    client
+      .from('my_s1_entitlements')
+      .select('*'),
+    client
+      .from('s1_absence_settings')
+      .select('*')
+      .maybeSingle(),
+    client
+      .from('s1_payment_events')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(30),
+  ]);
+
+  const orders: S1OrderRecord[] = Array.isArray(ordersRes.data)
+    ? ordersRes.data.map((r: Record<string, unknown>) => {
+        const offerCode = mapOfferCode(r.offer_code ?? r.product_code);
+        const ref = getOfferByCode(offerCode, catalog);
+        return {
+          id: String(r.id),
+          orderReference: String(r.order_reference ?? r.reference ?? r.id),
+          offerCode,
+          offerName: String(r.offer_name ?? ref.name),
+          amountUsd: Number(r.amount_usd ?? ref.priceUsd),
+          amountFc: Number(r.amount_fc ?? ref.priceFc),
+          currency: (String(r.currency ?? 'USD').toUpperCase() === 'FC' ? 'FC' : 'USD'),
+          appliedExchangeRate: Number(r.exchange_rate ?? S1_FIXED_USD_TO_FC_RATE),
+          durationLabel: String(r.duration_label ?? ref.durationLabel),
+          status: mapOrderStatus(r.status),
+          createdAt: String(r.created_at ?? ''),
+          activatedAt: r.activated_at ? String(r.activated_at) : null,
+          expiresAt: r.expires_at ? String(r.expires_at) : null,
+          targetContentId: r.target_content_id ? String(r.target_content_id) : null,
+          targetContentTitle: r.target_content_title ? String(r.target_content_title) : null,
+        };
+      })
+    : [];
+
+  const entitlements: S1EntitlementRecord[] = Array.isArray(entitlementsRes.data)
+    ? entitlementsRes.data.map((r: Record<string, unknown>) => {
+        const offerCode = mapOfferCode(r.offer_code ?? r.product_code);
+        const ref = getOfferByCode(offerCode, catalog);
+        const rawType = String(r.entitlement_type ?? r.type ?? '');
+        let entitlementType: S1EntitlementRecord['entitlementType'] = 'promotion';
+        if (rawType === 'verification' || offerCode === 'one_verified') {
+          entitlementType = 'verification';
+        } else if (rawType === 'zralala' || offerCode === 'one_zralala') {
+          entitlementType = 'zralala';
+        } else if (rawType === 'absence_message') {
+          entitlementType = 'absence_message';
+        }
+        const rawStatus = String(r.status ?? 'expired').toLowerCase();
+        const status: S1EntitlementRecord['status'] =
+          rawStatus === 'active' ||
+          rawStatus === 'pending' ||
+          rawStatus === 'expired' ||
+          rawStatus === 'revoked'
+            ? rawStatus
+            : 'expired';
+        return {
+          id: String(r.id),
+          offerCode,
+          offerName: String(r.offer_name ?? ref.name),
+          entitlementType,
+          status,
+          startsAt: r.starts_at ? String(r.starts_at) : null,
+          expiresAt: r.expires_at ? String(r.expires_at) : null,
+          sourceOrderId: r.order_id ? String(r.order_id) : null,
+          targetContentId: r.target_content_id ? String(r.target_content_id) : null,
+          targetContentTitle: r.target_content_title ? String(r.target_content_title) : null,
+        };
+      })
+    : [];
+
+  const absenceSettings: S1AbsenceSettingsRecord = absenceRes.data
+    ? {
+        enabled: Boolean(absenceRes.data.enabled ?? absenceRes.data.is_enabled ?? false),
+        message: String(absenceRes.data.message ?? ''),
+        availableFrom: absenceRes.data.available_from
+          ? String(absenceRes.data.available_from)
+          : null,
+        availableUntil: absenceRes.data.available_until
+          ? String(absenceRes.data.available_until)
+          : null,
+        updatedAt: absenceRes.data.updated_at ? String(absenceRes.data.updated_at) : null,
+      }
+    : DEFAULT_ABSENCE_SETTINGS;
+
+  // Statut de vérification (s'il existe sur la table/vue dédiée)
+  let verificationRequest = DEFAULT_VERIFICATION_REQUEST;
+  const verifRes = await client
+    .from('s1_verification_requests')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!verifRes.error && verifRes.data) {
+    verificationRequest = {
+      id: String(verifRes.data.id),
+      status: mapVerificationStatus(verifRes.data.status),
+      professionalName: String(verifRes.data.professional_name ?? ''),
+      mainActivity: String(verifRes.data.main_activity ?? ''),
+      description: String(verifRes.data.description ?? ''),
+      identityDocumentPath: verifRes.data.identity_document_path
+        ? String(verifRes.data.identity_document_path)
+        : null,
+      tradeProofPath: verifRes.data.trade_proof_path
+        ? String(verifRes.data.trade_proof_path)
+        : null,
+      additionalInfo: verifRes.data.additional_info
+        ? String(verifRes.data.additional_info)
+        : null,
+      submittedAt: verifRes.data.created_at ? String(verifRes.data.created_at) : null,
+      reviewedAt: verifRes.data.reviewed_at ? String(verifRes.data.reviewed_at) : null,
+      adminComment: verifRes.data.admin_comment ? String(verifRes.data.admin_comment) : null,
+    };
+  }
+
+  const notifications: S1NotificationItem[] = Array.isArray(eventsRes.data)
+    ? eventsRes.data.map(mapPaymentEventToNotification)
+    : [];
+
+  return {
+    isConnected: true,
+    isAuthenticated: true,
+    userId,
+    userEmail: session.user.email ?? null,
+    catalog,
+    orders,
+    entitlements,
+    absenceSettings,
+    verificationRequest,
+    notifications,
+  };
+}
+
+/**
+ * Crée une commande exclusivement via la fonction RPC backend (jamais d'insert direct dans s1_orders).
+ * Le prix et le taux de change sont déterminés par le backend à partir du catalogue officiel.
+ */
+export async function createSungaOneOrder(
+  input: CreateS1OrderInput,
+): Promise<CreateS1OrderResult> {
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      requiresConfiguration: true,
+      errorMessage:
+        "Connexion Supabase non configurée (clé publique VITE_SUPABASE_ANON_KEY manquante). Impossible de créer une commande serveur sans connexion active.",
+    };
+  }
+
+  const client = getSupabaseClient();
+  if (!client) {
+    return {
+      success: false,
+      requiresConfiguration: true,
+      errorMessage: 'Client Supabase indisponible.',
+    };
+  }
+
+  const session = await getActiveSupabaseSession();
+  if (!session?.user) {
+    return {
+      success: false,
+      requiresAuth: true,
+      errorMessage:
+        'Session authentifiée requise. Connectez-vous avec votre compte SUNGA pour enregistrer une commande.',
+    };
+  }
+
+  try {
+    const rpcPayload = {
+      p_offer_code: input.offerCode,
+      p_currency: input.currency,
+      p_target_content_id: input.targetContentId ?? null,
+      p_target_content_title: input.targetContentTitle ?? null,
+      p_idempotency_key: input.idempotencyKey,
+    };
+
+    const { data, error } = await client.rpc('create_s1_order', rpcPayload);
+    if (error) {
+      return {
+        success: false,
+        errorMessage: `Erreur serveur lors de la création de la commande (${error.message}). Vérifiez la signature de la fonction RPC déployée sur Supabase.`,
+      };
+    }
+
+    const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+    if (!row) {
+      return {
+        success: false,
+        errorMessage: 'Réponse vide du serveur lors de la création de commande.',
+      };
+    }
+
+    const ref = getOfferByCode(input.offerCode);
+    return {
+      success: true,
+      order: {
+        id: String(row.id ?? row.order_id ?? ''),
+        orderReference: String(row.order_reference ?? row.reference ?? row.id ?? ''),
+        offerCode: input.offerCode,
+        offerName: ref.name,
+        amountUsd: Number(row.amount_usd ?? ref.priceUsd),
+        amountFc: Number(row.amount_fc ?? ref.priceFc),
+        currency: input.currency,
+        appliedExchangeRate: Number(row.exchange_rate ?? S1_FIXED_USD_TO_FC_RATE),
+        durationLabel: ref.durationLabel,
+        status: mapOrderStatus(row.status ?? 'pending_payment'),
+        createdAt: String(row.created_at ?? new Date().toISOString()),
+        targetContentId: input.targetContentId ?? null,
+        targetContentTitle: input.targetContentTitle ?? null,
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      errorMessage:
+        err instanceof Error
+          ? `Erreur réseau : ${err.message}`
+          : 'Erreur réseau lors de la création de commande.',
+    };
+  }
+}
+
+/**
+ * Enregistre les paramètres du message d'absence dans `s1_absence_settings` (protégé par RLS + droit ONE ZRALALA).
+ */
+export async function saveAbsenceSettings(
+  settings: S1AbsenceSettingsRecord,
+): Promise<SaveAbsenceResult> {
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      errorMessage:
+        "Configuration Supabase requise (VITE_SUPABASE_ANON_KEY) pour enregistrer vos paramètres d'absence sur le serveur.",
+    };
+  }
+
+  const client = getSupabaseClient();
+  const session = await getActiveSupabaseSession();
+  if (!client || !session?.user) {
+    return {
+      success: false,
+      errorMessage: 'Vous devez être connecté avec un compte Prestataire authentifié.',
+    };
+  }
+
+  const { data, error } = await client
+    .from('s1_absence_settings')
+    .upsert(
+      {
+        provider_id: session.user.id,
+        enabled: settings.enabled,
+        message: settings.message.trim(),
+        available_from: settings.availableFrom || null,
+        available_until: settings.availableUntil || null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'provider_id' },
+    )
+    .select()
+    .single();
+
+  if (error) {
+    return {
+      success: false,
+      errorMessage: `Enregistrement refusé par le serveur : ${error.message}`,
+    };
+  }
+
+  return {
+    success: true,
+    settings: {
+      enabled: Boolean(data.enabled),
+      message: String(data.message ?? ''),
+      availableFrom: data.available_from ? String(data.available_from) : null,
+      availableUntil: data.available_until ? String(data.available_until) : null,
+      updatedAt: data.updated_at ? String(data.updated_at) : new Date().toISOString(),
+    },
+  };
+}
+
+/**
+ * Soumet une demande de vérification ONE VERIFIED avec upload sécurisé des pièces
+ * dans le bucket privé prévu à cet effet (jamais rendu public).
+ */
+export async function submitVerificationDossier(
+  input: SubmitVerificationInput,
+): Promise<SubmitVerificationResult> {
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      errorMessage:
+        "Configuration Supabase requise (VITE_SUPABASE_ANON_KEY) pour téléverser vos justificatifs dans le stockage privé.",
+    };
+  }
+
+  const client = getSupabaseClient();
+  const session = await getActiveSupabaseSession();
+  if (!client || !session?.user) {
+    return {
+      success: false,
+      errorMessage: 'Session authentifiée requise pour soumettre vos documents privés.',
+    };
+  }
+
+  const uid = session.user.id;
+  let identityPath: string | null = null;
+  let tradeProofPath: string | null = null;
+
+  try {
+    if (input.identityFile) {
+      const safeName = input.identityFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `${uid}/identity_${Date.now()}_${safeName}`;
+      const uploadRes = await client.storage
+        .from('s1-verification-docs')
+        .upload(path, input.identityFile, { upsert: false });
+      if (uploadRes.error) {
+        return {
+          success: false,
+          errorMessage: `Échec de l'envoi de la pièce d'identité : ${uploadRes.error.message}`,
+        };
+      }
+      identityPath = uploadRes.data.path;
+    }
+
+    if (input.tradeProofFile) {
+      const safeName = input.tradeProofFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `${uid}/trade_${Date.now()}_${safeName}`;
+      const uploadRes = await client.storage
+        .from('s1-verification-docs')
+        .upload(path, input.tradeProofFile, { upsert: false });
+      if (uploadRes.error) {
+        return {
+          success: false,
+          errorMessage: `Échec de l'envoi du justificatif de métier : ${uploadRes.error.message}`,
+        };
+      }
+      tradeProofPath = uploadRes.data.path;
+    }
+
+    const { data, error } = await client.rpc('submit_s1_verification', {
+      p_professional_name: input.professionalName.trim(),
+      p_main_activity: input.mainActivity.trim(),
+      p_description: input.description.trim(),
+      p_identity_document_path: identityPath ?? input.identityDocumentLabel ?? null,
+      p_trade_proof_path: tradeProofPath ?? input.tradeProofLabel ?? null,
+      p_additional_info: input.additionalInfo?.trim() || null,
+    });
+
+    if (error) {
+      return {
+        success: false,
+        errorMessage: `Erreur lors de la soumission au backend : ${error.message}`,
+      };
+    }
+
+    const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+    return {
+      success: true,
+      request: {
+        id: row?.id ? String(row.id) : undefined,
+        status: 'pending_review',
+        professionalName: input.professionalName.trim(),
+        mainActivity: input.mainActivity.trim(),
+        description: input.description.trim(),
+        identityDocumentPath: identityPath,
+        tradeProofPath: tradeProofPath,
+        additionalInfo: input.additionalInfo?.trim() || null,
+        submittedAt: new Date().toISOString(),
+      },
+    };
+  } catch (err) {
+    return {
+      success: false,
+      errorMessage:
+        err instanceof Error ? err.message : 'Erreur réseau lors du dépôt du dossier.',
+    };
+  }
+}
+
+export function buildCatalogPriceSummary(offer: S1CatalogOffer): string {
+  return `${offer.name} — ${formatS1DualPrice(offer)} (${offer.durationLabel})`;
+}

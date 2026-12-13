@@ -94,8 +94,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <InfoRow label="Nom" value={profile.lastName} />
         <InfoRow label="Postnom" value={profile.middleName || 'Non renseigné'} />
         <InfoRow label="Prénom" value={profile.firstName} />
+        <InfoRow label="Email" value={profile.email || 'Non connecté'} />
         <InfoRow
-          label="Téléphone"
+          label="Téléphone (optionnel)"
           value={maskPhoneNumber(profile.dialCode, profile.phoneDigits)}
         />
         <InfoRow label="Commune" value={profile.commune} />

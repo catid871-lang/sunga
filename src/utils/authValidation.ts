@@ -1,22 +1,20 @@
-import { CountryDialCode, DEFAULT_COUNTRY_CODE } from '../data/countryCodes';
-
 export type AccountType = 'client' | 'provider';
 
-export interface LoginValidationErrors {
-  phone?: string;
-  password?: string;
-}
+export const OTP_CODE_LENGTH = 6;
+export const OTP_EXPIRY_SECONDS = 300; // 5 minutes
+export const OTP_RESEND_COOLDOWN_SECONDS = 60; // 60 secondes avant renvoi contrôlé
+export const OTP_MAX_VERIFY_ATTEMPTS = 5; // 5 tentatives max avant demande d'un nouveau code
 
-export interface LoginValidationResult {
+export interface EmailValidationResult {
   isValid: boolean;
-  errors: LoginValidationErrors;
-  sanitizedDigits: string;
+  normalizedEmail: string;
+  error?: string;
 }
 
-export interface LoginAttemptOutcome {
-  status: 'validation_error' | 'demo_only';
-  message: string;
-  errors?: LoginValidationErrors;
+export interface OtpValidationResult {
+  isValid: boolean;
+  sanitizedCode: string;
+  error?: string;
 }
 
 export interface RegisterFormInput {
@@ -24,9 +22,7 @@ export interface RegisterFormInput {
   lastName: string;
   middleName: string;
   firstName: string;
-  phone: string;
-  password: string;
-  confirmPassword: string;
+  email: string;
   commune: string;
   quartier: string;
 }
@@ -36,9 +32,7 @@ export interface RegisterValidationErrors {
   lastName?: string;
   middleName?: string;
   firstName?: string;
-  phone?: string;
-  password?: string;
-  confirmPassword?: string;
+  email?: string;
   commune?: string;
   quartier?: string;
 }
@@ -46,25 +40,26 @@ export interface RegisterValidationErrors {
 export interface RegisterValidationResult {
   isValid: boolean;
   errors: RegisterValidationErrors;
-  sanitizedDigits: string;
+  normalizedEmail: string;
 }
 
-export interface RegisterAttemptOutcome {
-  status: 'validation_error' | 'demo_only';
-  message: string;
-  errors?: RegisterValidationErrors;
+export interface OtpThrottleState {
+  sentAtMs: number;
+  expiresAtMs: number;
+  resendAvailableAtMs: number;
+  failedAttempts: number;
+  resendCount: number;
 }
 
 /**
- * Extrait uniquement les chiffres d'un numéro saisi.
+ * Extrait uniquement les chiffres d'un numéro saisi (utilitaire optionnel sur le profil).
  */
 export function sanitizePhoneDigits(raw: string): string {
   return raw.replace(/\D/g, '');
 }
 
 /**
- * Formate l'affichage local du numéro en groupes lisibles (ex. "812 345 678")
- * sans jamais exposer le numéro publiquement en dehors du champ de saisie.
+ * Formate l'affichage local optionnel du numéro (ex. "812 345 678").
  */
 export function formatPhoneDisplay(raw: string, maxDigits = 9): string {
   const digits = sanitizePhoneDigits(raw).slice(0, maxDigits);
@@ -75,113 +70,178 @@ export function formatPhoneDisplay(raw: string, maxDigits = 9): string {
   return parts.join(' ');
 }
 
-/**
- * Détermine si les champs obligatoires de connexion contiennent une saisie non vide
- * afin d'activer ou désactiver le bouton "Se connecter".
- */
-export function isLoginFormSubmittable(phoneInput: string, passwordInput: string): boolean {
-  const digits = sanitizePhoneDigits(phoneInput);
-  return digits.length > 0 && passwordInput.trim().length > 0;
+export function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
 }
 
-/**
- * Valide localement les identifiants de connexion avant tout appel réseau futur.
- * Les messages restent clairs et ne divulguent jamais le numéro complet.
- */
-export function validateLoginFields(
-  phoneInput: string,
-  passwordInput: string,
-  country: CountryDialCode = DEFAULT_COUNTRY_CODE,
-): LoginValidationResult {
-  const errors: LoginValidationErrors = {};
-  const digits = sanitizePhoneDigits(phoneInput);
-
-  if (digits.length === 0) {
-    errors.phone = 'Veuillez saisir votre numéro de téléphone.';
-  } else if (digits.length < country.minDigits) {
-    errors.phone = `Le numéro doit contenir au moins ${country.minDigits} chiffres pour l'indicatif ${country.dialCode}.`;
-  } else if (digits.length > country.maxDigits) {
-    errors.phone = `Le numéro ne doit pas dépasser ${country.maxDigits} chiffres pour l'indicatif ${country.dialCode}.`;
-  }
-
-  if (passwordInput.length === 0) {
-    errors.password = 'Veuillez saisir votre mot de passe.';
-  } else if (passwordInput.length < 6) {
-    errors.password = 'Le mot de passe doit contenir au moins 6 caractères.';
-  }
-
-  return {
-    isValid: Object.keys(errors).length === 0,
-    errors,
-    sanitizedDigits: digits,
-  };
+export function isValidEmail(raw: string): boolean {
+  const normalized = normalizeEmail(raw);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalized);
 }
 
-/**
- * Point d'intégration isolé pour le futur service d'authentification SUNGA.
- * Aucun backend n'est connecté à ce stade ; aucun mot de passe n'est stocké localement.
- */
-export async function executeIsolatedLogin(params: {
-  phoneInput: string;
-  passwordInput: string;
-  country: CountryDialCode;
-  delayMs?: number;
-}): Promise<LoginAttemptOutcome> {
-  const validation = validateLoginFields(
-    params.phoneInput,
-    params.passwordInput,
-    params.country,
-  );
+export function maskEmailAddress(raw: string): string {
+  const normalized = normalizeEmail(raw);
+  const [local, domain] = normalized.split('@');
+  if (!local || !domain) return normalized;
+  if (local.length <= 2) return `${local.charAt(0)}***@${domain}`;
+  return `${local.slice(0, 2)}***${local.slice(-1)}@${domain}`;
+}
 
-  if (!validation.isValid) {
+export function validateEmailInput(rawEmail: string): EmailValidationResult {
+  const normalizedEmail = normalizeEmail(rawEmail);
+  if (!normalizedEmail) {
     return {
-      status: 'validation_error',
-      message: 'Veuillez vérifier les informations saisies.',
-      errors: validation.errors,
+      isValid: false,
+      normalizedEmail,
+      error: 'Veuillez saisir votre adresse email.',
     };
   }
-
-  const waitMs = params.delayMs ?? 900;
-  if (waitMs > 0) {
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
+  if (!isValidEmail(normalizedEmail)) {
+    return {
+      isValid: false,
+      normalizedEmail,
+      error: 'Adresse email invalide (ex. nom@domaine.com).',
+    };
   }
-
-  // Remplacer ce retour de démonstration par l'appel réel à l'API SUNGA lors de la phase backend.
   return {
-    status: 'demo_only',
-    message:
-      "Validation locale réussie (mode démonstration). La connexion réelle sera activée lors de l'intégration du serveur SUNGA.",
+    isValid: true,
+    normalizedEmail,
   };
 }
 
+export function sanitizeOtpDigits(raw: string): string {
+  return raw.replace(/\D/g, '').slice(0, OTP_CODE_LENGTH);
+}
+
+export function isOtpCodeValid(rawCode: string): boolean {
+  return /^\d{6}$/.test(sanitizeOtpDigits(rawCode));
+}
+
+export function validateOtpInput(rawCode: string): OtpValidationResult {
+  const sanitizedCode = sanitizeOtpDigits(rawCode);
+  if (sanitizedCode.length === 0) {
+    return {
+      isValid: false,
+      sanitizedCode,
+      error: 'Veuillez saisir le code à 6 chiffres reçu par email.',
+    };
+  }
+  if (sanitizedCode.length !== OTP_CODE_LENGTH) {
+    return {
+      isValid: false,
+      sanitizedCode,
+      error: 'Le code de vérification doit contenir exactement 6 chiffres.',
+    };
+  }
+  return {
+    isValid: true,
+    sanitizedCode,
+  };
+}
+
+export function createInitialOtpThrottleState(
+  nowMs: number = Date.now(),
+  previousResendCount = 0,
+): OtpThrottleState {
+  return {
+    sentAtMs: nowMs,
+    expiresAtMs: nowMs + OTP_EXPIRY_SECONDS * 1000,
+    resendAvailableAtMs: nowMs + OTP_RESEND_COOLDOWN_SECONDS * 1000,
+    failedAttempts: 0,
+    resendCount: previousResendCount,
+  };
+}
+
+export function getOtpRemainingSeconds(
+  state: OtpThrottleState,
+  nowMs: number = Date.now(),
+): number {
+  return Math.max(0, Math.ceil((state.expiresAtMs - nowMs) / 1000));
+}
+
+export function getOtpResendCooldownSeconds(
+  state: OtpThrottleState,
+  nowMs: number = Date.now(),
+): number {
+  return Math.max(0, Math.ceil((state.resendAvailableAtMs - nowMs) / 1000));
+}
+
+export function isOtpExpired(
+  state: OtpThrottleState,
+  nowMs: number = Date.now(),
+): boolean {
+  return nowMs >= state.expiresAtMs;
+}
+
+export function isOtpLockedByAttempts(state: OtpThrottleState): boolean {
+  return state.failedAttempts >= OTP_MAX_VERIFY_ATTEMPTS;
+}
+
+export function canVerifyOtpAttempt(
+  state: OtpThrottleState,
+  nowMs: number = Date.now(),
+): { allowed: boolean; reason?: string } {
+  if (isOtpLockedByAttempts(state)) {
+    return {
+      allowed: false,
+      reason: `Nombre maximal de tentatives (${OTP_MAX_VERIFY_ATTEMPTS}) atteint. Demandez un nouveau code par email.`,
+    };
+  }
+  if (isOtpExpired(state, nowMs)) {
+    return {
+      allowed: false,
+      reason: 'Ce code a expiré. Cliquez sur « Renvoyer le code » pour en recevoir un nouveau.',
+    };
+  }
+  return { allowed: true };
+}
+
+export function canRequestOtpResend(
+  state: OtpThrottleState,
+  nowMs: number = Date.now(),
+): { allowed: boolean; remainingCooldownSeconds: number } {
+  const remainingCooldownSeconds = getOtpResendCooldownSeconds(state, nowMs);
+  return {
+    allowed: remainingCooldownSeconds === 0,
+    remainingCooldownSeconds,
+  };
+}
+
+export function recordOtpVerificationFailure(state: OtpThrottleState): OtpThrottleState {
+  return {
+    ...state,
+    failedAttempts: state.failedAttempts + 1,
+  };
+}
+
+export function formatOtpCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
 /**
- * Vérifie que tous les champs obligatoires d'inscription sont renseignés
- * afin de contrôler l'état actif/désactivé du bouton "Créer mon compte".
- * Le postnom reste facultatif selon les usages d'inscription.
+ * Vérifie que tous les champs obligatoires d'inscription par email sont renseignés.
+ * Aucun numéro de téléphone ni mot de passe n'est exigé.
  */
 export function isRegisterFormSubmittable(input: RegisterFormInput): boolean {
-  const digits = sanitizePhoneDigits(input.phone);
   return (
     input.accountType !== null &&
     input.lastName.trim().length > 0 &&
     input.firstName.trim().length > 0 &&
-    digits.length > 0 &&
-    input.password.length > 0 &&
-    input.confirmPassword.length > 0 &&
+    normalizeEmail(input.email).length > 0 &&
     input.commune.trim().length > 0 &&
     input.quartier.trim().length > 0
   );
 }
 
 /**
- * Valide localement tous les champs du formulaire d'inscription SUNGA.
+ * Valide localement tous les champs d'inscription par email SUNGA (formulaire synthétique).
  */
-export function validateRegisterFields(
-  input: RegisterFormInput,
-  country: CountryDialCode = DEFAULT_COUNTRY_CODE,
-): RegisterValidationResult {
+export function validateRegisterFields(input: RegisterFormInput): RegisterValidationResult {
   const errors: RegisterValidationErrors = {};
-  const digits = sanitizePhoneDigits(input.phone);
+  const emailCheck = validateEmailInput(input.email);
 
   if (!input.accountType) {
     errors.accountType = 'Veuillez choisir un type de compte (Client ou Prestataire).';
@@ -195,24 +255,8 @@ export function validateRegisterFields(
     errors.firstName = 'Veuillez saisir votre prénom (2 caractères minimum).';
   }
 
-  if (digits.length === 0) {
-    errors.phone = 'Veuillez saisir votre numéro de téléphone.';
-  } else if (digits.length < country.minDigits) {
-    errors.phone = `Le numéro doit contenir au moins ${country.minDigits} chiffres pour l'indicatif ${country.dialCode}.`;
-  } else if (digits.length > country.maxDigits) {
-    errors.phone = `Le numéro ne doit pas dépasser ${country.maxDigits} chiffres pour l'indicatif ${country.dialCode}.`;
-  }
-
-  if (input.password.length === 0) {
-    errors.password = 'Veuillez choisir un mot de passe.';
-  } else if (input.password.length < 6) {
-    errors.password = 'Le mot de passe doit contenir au moins 6 caractères.';
-  }
-
-  if (input.confirmPassword.length === 0) {
-    errors.confirmPassword = 'Veuillez confirmer votre mot de passe.';
-  } else if (input.confirmPassword !== input.password) {
-    errors.confirmPassword = 'Les deux mots de passe ne correspondent pas.';
+  if (!emailCheck.isValid) {
+    errors.email = emailCheck.error;
   }
 
   if (input.commune.trim().length === 0) {
@@ -226,38 +270,327 @@ export function validateRegisterFields(
   return {
     isValid: Object.keys(errors).length === 0,
     errors,
-    sanitizedDigits: digits,
+    normalizedEmail: emailCheck.normalizedEmail,
   };
 }
 
-/**
- * Point d'intégration isolé pour le futur enregistrement utilisateur SUNGA.
- * Ne contacte aucun serveur et ne conserve aucun mot de passe localement.
- */
-export async function executeIsolatedRegister(params: {
-  input: RegisterFormInput;
-  country: CountryDialCode;
-  delayMs?: number;
-}): Promise<RegisterAttemptOutcome> {
-  const validation = validateRegisterFields(params.input, params.country);
+// ---------------------------------------------------------------------------
+// Refonte Parcours de Création de Compte (Langues, Photo, Client & Prestataire)
+// ---------------------------------------------------------------------------
 
-  if (!validation.isValid) {
+export type RegistrationLanguageCode = 'fr' | 'ln' | 'en' | 'sw' | 'kg' | 'lua';
+
+export interface RegistrationLanguageOption {
+  code: RegistrationLanguageCode;
+  nativeName: string;
+  frenchName: string;
+  subtitle: string;
+}
+
+export const REGISTRATION_LANGUAGES: readonly RegistrationLanguageOption[] = [
+  {
+    code: 'fr',
+    nativeName: 'Français',
+    frenchName: 'Français',
+    subtitle: 'Langue par défaut · Kinshasa',
+  },
+  {
+    code: 'ln',
+    nativeName: 'Lingála',
+    frenchName: 'Lingala',
+    subtitle: 'Lingala · Kinshasa',
+  },
+  {
+    code: 'en',
+    nativeName: 'English',
+    frenchName: 'Anglais',
+    subtitle: 'English',
+  },
+  {
+    code: 'sw',
+    nativeName: 'Kiswahili',
+    frenchName: 'Swahili',
+    subtitle: 'Kiswahili (RDC)',
+  },
+  {
+    code: 'kg',
+    nativeName: 'Kikongo ya Leta',
+    frenchName: 'Kikongo',
+    subtitle: 'Kikongo',
+  },
+  {
+    code: 'lua',
+    nativeName: 'Tshiluba',
+    frenchName: 'Tshiluba',
+    subtitle: 'Tshiluba',
+  },
+] as const;
+
+export function isRegistrationLanguageCode(raw: string): raw is RegistrationLanguageCode {
+  return REGISTRATION_LANGUAGES.some((item) => item.code === raw);
+}
+
+export const AVATAR_BUCKET_NAME = 'sunga-avatars';
+export const AVATAR_MAX_BYTES = 5 * 1024 * 1024; // 5 Mo
+export const AVATAR_ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+
+export type AvatarMimeType = (typeof AVATAR_ALLOWED_MIME_TYPES)[number];
+
+export function isAllowedAvatarMimeType(mime: string): mime is AvatarMimeType {
+  const normalized = mime.trim().toLowerCase();
+  return (AVATAR_ALLOWED_MIME_TYPES as readonly string[]).includes(normalized);
+}
+
+export function mimeToAvatarExtension(mime: string): 'jpg' | 'png' | 'webp' {
+  const normalized = mime.trim().toLowerCase();
+  if (normalized === 'image/png') return 'png';
+  if (normalized === 'image/webp') return 'webp';
+  return 'jpg';
+}
+
+export function validateAvatarFileSpec(params: {
+  mimeType: string;
+  sizeBytes: number;
+}): { isValid: boolean; error?: string } {
+  if (!isAllowedAvatarMimeType(params.mimeType)) {
     return {
-      status: 'validation_error',
-      message: 'Veuillez corriger les champs signalés avant de continuer.',
-      errors: validation.errors,
+      isValid: false,
+      error: 'Format de photo non accepté. Choisissez une image JPEG, PNG ou WEBP.',
     };
   }
+  if (params.sizeBytes <= 0) {
+    return {
+      isValid: false,
+      error: 'Le fichier image sélectionné semble vide.',
+    };
+  }
+  if (params.sizeBytes > AVATAR_MAX_BYTES) {
+    return {
+      isValid: false,
+      error: 'Photo trop volumineuse. La taille maximale autorisée est de 5 Mo.',
+    };
+  }
+  return { isValid: true };
+}
 
-  const waitMs = params.delayMs ?? 900;
-  if (waitMs > 0) {
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
+export function buildSungaAvatarStoragePath(
+  authUserId: string,
+  mimeType: string,
+  uniqueId: string,
+): string {
+  const safeUid = authUserId.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeUnique = uniqueId.trim().replace(/[^a-zA-Z0-9_-]/g, '') || `${Date.now()}`;
+  const ext = mimeToAvatarExtension(mimeType);
+  return `${safeUid}/avatar-${safeUnique}.${ext}`;
+}
+
+export const PROVIDER_BIO_MAX_LENGTH = 500;
+export const PROVIDER_MAX_YEARS_EXPERIENCE = 80;
+
+export interface ClientRegisterFormInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  commune: string;
+  quartier: string;
+  acceptedTerms: boolean;
+}
+
+export interface ClientRegisterValidationErrors {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  commune?: string;
+  quartier?: string;
+  acceptedTerms?: string;
+}
+
+export function isClientRegisterSubmittable(input: ClientRegisterFormInput): boolean {
+  return (
+    input.firstName.trim().length > 0 &&
+    input.lastName.trim().length > 0 &&
+    normalizeEmail(input.email).length > 0 &&
+    input.acceptedTerms
+  );
+}
+
+export function validateClientRegisterFields(input: ClientRegisterFormInput): {
+  isValid: boolean;
+  errors: ClientRegisterValidationErrors;
+  normalizedEmail: string;
+} {
+  const errors: ClientRegisterValidationErrors = {};
+  const emailCheck = validateEmailInput(input.email);
+
+  if (input.firstName.trim().length < 2) {
+    errors.firstName = 'Veuillez saisir votre prénom (2 caractères minimum).';
+  }
+  if (input.lastName.trim().length < 2) {
+    errors.lastName = 'Veuillez saisir votre nom (2 caractères minimum).';
+  }
+  if (!emailCheck.isValid) {
+    errors.email = emailCheck.error;
+  }
+  if (input.quartier.trim().length > 0 && input.quartier.trim().length < 2) {
+    errors.quartier = 'Veuillez renseigner un nom de quartier valide.';
+  }
+  if (!input.acceptedTerms) {
+    errors.acceptedTerms =
+      "Veuillez accepter les conditions d'utilisation et la politique de confidentialité.";
   }
 
-  // Remplacer ce retour de démonstration par l'appel réel à l'API d'inscription SUNGA.
   return {
-    status: 'demo_only',
-    message:
-      "Formulaire valide (mode démonstration). L'inscription réelle sera activée ultérieurement lors de la connexion au serveur SUNGA.",
+    isValid: Object.keys(errors).length === 0,
+    errors,
+    normalizedEmail: emailCheck.normalizedEmail,
   };
 }
+
+export interface ProviderRegisterFormInput {
+  firstName: string;
+  lastName: string;
+  displayName: string;
+  email: string;
+  categoryId: string;
+  bio: string;
+  yearsExperience: string;
+  commune: string;
+  quartier: string;
+  minPrice: string;
+  maxPrice: string;
+  serviceAreas: readonly string[];
+  acceptedTerms: boolean;
+}
+
+export interface ProviderRegisterValidationErrors {
+  firstName?: string;
+  lastName?: string;
+  displayName?: string;
+  email?: string;
+  categoryId?: string;
+  bio?: string;
+  yearsExperience?: string;
+  commune?: string;
+  quartier?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  acceptedTerms?: string;
+}
+
+export function isProviderRegisterSubmittable(input: ProviderRegisterFormInput): boolean {
+  return (
+    input.firstName.trim().length > 0 &&
+    input.lastName.trim().length > 0 &&
+    input.displayName.trim().length > 0 &&
+    normalizeEmail(input.email).length > 0 &&
+    input.categoryId.trim().length > 0 &&
+    input.commune.trim().length > 0 &&
+    input.quartier.trim().length > 0 &&
+    input.acceptedTerms
+  );
+}
+
+export function validateProviderRegisterFields(input: ProviderRegisterFormInput): {
+  isValid: boolean;
+  errors: ProviderRegisterValidationErrors;
+  normalizedEmail: string;
+  parsedYearsExperience: number | null;
+  parsedMinPrice: number | null;
+  parsedMaxPrice: number | null;
+} {
+  const errors: ProviderRegisterValidationErrors = {};
+  const emailCheck = validateEmailInput(input.email);
+
+  if (input.firstName.trim().length < 2) {
+    errors.firstName = 'Veuillez saisir votre prénom (2 caractères minimum).';
+  }
+  if (input.lastName.trim().length < 2) {
+    errors.lastName = 'Veuillez saisir votre nom (2 caractères minimum).';
+  }
+  if (input.displayName.trim().length < 2) {
+    errors.displayName =
+      "Veuillez saisir votre nom professionnel ou d'affichage (2 caractères minimum).";
+  }
+  if (!emailCheck.isValid) {
+    errors.email = emailCheck.error;
+  }
+  if (!input.categoryId.trim()) {
+    errors.categoryId = 'Veuillez sélectionner votre catégorie professionnelle.';
+  }
+  if (input.bio.trim().length > PROVIDER_BIO_MAX_LENGTH) {
+    errors.bio = `La description ne doit pas dépasser ${PROVIDER_BIO_MAX_LENGTH} caractères.`;
+  }
+
+  let parsedYearsExperience: number | null = null;
+  const rawYears = input.yearsExperience.trim();
+  if (rawYears.length > 0) {
+    if (!/^\d+$/.test(rawYears)) {
+      errors.yearsExperience =
+        "Indiquez un nombre entier d'années d'expérience (0 à 80).";
+    } else {
+      const num = Number.parseInt(rawYears, 10);
+      if (num < 0 || num > PROVIDER_MAX_YEARS_EXPERIENCE) {
+        errors.yearsExperience = `Les années d'expérience doivent être comprises entre 0 et ${PROVIDER_MAX_YEARS_EXPERIENCE}.`;
+      } else {
+        parsedYearsExperience = num;
+      }
+    }
+  }
+
+  if (!input.commune.trim()) {
+    errors.commune = 'Veuillez sélectionner votre commune à Kinshasa.';
+  }
+  if (input.quartier.trim().length < 2) {
+    errors.quartier = 'Veuillez renseigner votre quartier (2 caractères minimum).';
+  }
+
+  let parsedMinPrice: number | null = null;
+  const rawMin = input.minPrice.trim();
+  if (rawMin.length > 0) {
+    const val = Number(rawMin);
+    if (!Number.isFinite(val) || val < 0) {
+      errors.minPrice = 'Le prix minimum doit être un montant positif en CDF.';
+    } else {
+      parsedMinPrice = Math.round(val);
+    }
+  }
+
+  let parsedMaxPrice: number | null = null;
+  const rawMax = input.maxPrice.trim();
+  if (rawMax.length > 0) {
+    const val = Number(rawMax);
+    if (!Number.isFinite(val) || val < 0) {
+      errors.maxPrice = 'Le prix maximum doit être un montant positif en CDF.';
+    } else {
+      parsedMaxPrice = Math.round(val);
+    }
+  }
+
+  if (
+    parsedMinPrice !== null &&
+    parsedMaxPrice !== null &&
+    parsedMaxPrice < parsedMinPrice
+  ) {
+    errors.maxPrice =
+      'Le prix maximum ne peut pas être inférieur au prix minimum.';
+  }
+
+  if (!input.acceptedTerms) {
+    errors.acceptedTerms =
+      "Veuillez accepter les conditions d'utilisation et la politique de confidentialité.";
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+    normalizedEmail: emailCheck.normalizedEmail,
+    parsedYearsExperience,
+    parsedMinPrice,
+    parsedMaxPrice,
+  };
+}
+

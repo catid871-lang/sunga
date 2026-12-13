@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CheckCircle2, Info, MapPin, Sparkles, X } from 'lucide-react';
+import { Check, CheckCircle2, MapPin, Sparkles, X } from 'lucide-react';
 import { KINSHASA_COMMUNES } from '../../data/kinshasaCommunes';
 import { UserProfileState } from '../../data/sungaMockData';
 import { formatPhoneDisplay, sanitizePhoneDigits } from '../../utils/authValidation';
@@ -10,9 +10,10 @@ import {
 } from '../../utils/sungaLogic';
 import { S1Badge } from '../S1Badge';
 import { S1Logo } from '../S1Logo';
+import { VerifiedBlueBadge } from '../VerifiedBlueBadge';
 import { WebProviderImage } from '../media/WebProviderMedia';
 import { WebProfileHeader } from './WebProfileHeader';
-import { WebS1CenterScreen } from './S1CenterComponents';
+import { S1ScreenId, WebS1CenterScreen } from './S1CenterComponents';
 
 interface WebProfileScreenProps {
   profile: UserProfileState;
@@ -27,10 +28,10 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [showS1Center, setShowS1Center] = useState(false);
+  const [s1InitialScreen, setS1InitialScreen] = useState<S1ScreenId>('discovery');
   const [draft, setDraft] = useState<UserProfileState>(profile);
   const [errors, setErrors] = useState<ProfileEditValidationErrors>({});
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
-  const [promoPaymentNotice, setPromoPaymentNotice] = useState(false);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -87,12 +88,17 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
             <InfoRow label="Nom" value={profile.lastName} />
             <InfoRow label="Postnom" value={profile.middleName || 'Non renseigné'} />
             <InfoRow label="Prénom" value={profile.firstName} />
+            <InfoRow label="Email" value={profile.email || 'Non connecté'} />
             <InfoRow
-              label="Téléphone"
+              label="Langue préférée"
+              value={(profile.preferredLanguage || 'fr').toUpperCase()}
+            />
+            <InfoRow
+              label="Téléphone (optionnel)"
               value={maskPhoneNumber(profile.dialCode, profile.phoneDigits)}
             />
-            <InfoRow label="Commune" value={profile.commune} />
-            <InfoRow label="Quartier" value={profile.quartier} />
+            <InfoRow label="Commune" value={profile.commune || 'Non renseignée'} />
+            <InfoRow label="Quartier" value={profile.quartier || 'Non renseigné'} />
           </dl>
         </section>
 
@@ -101,42 +107,68 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
           <section className="rounded-[22px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[1.125rem] font-bold text-[#000000]">Profil Prestataire</h2>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#FF7900] bg-[#FF7900]/[0.08] px-2.5 py-1 text-[0.875rem] font-medium text-[#000000]">
-                <CheckCircle2 className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
-                <span>
-                  {profile.providerDetails.isVerifiedDemo
-                    ? 'Vérifié (démo)'
-                    : 'Standard (démo)'}
+              {profile.providerDetails.isVerifiedDemo &&
+              profile.providerDetails.verificationBadgeStatus !== 'unverified' ? (
+                <VerifiedBlueBadge size="sm" />
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9D9D9] bg-[#F2F2F2] px-2.5 py-1 text-[0.8125rem] font-medium text-[#737373]">
+                  Non vérifié
                 </span>
-              </span>
+              )}
             </div>
             <dl className="divide-y divide-[#D9D9D9]">
+              {profile.providerDetails.displayName ? (
+                <InfoRow
+                  label="Nom professionnel"
+                  value={profile.providerDetails.displayName}
+                />
+              ) : null}
               <InfoRow
                 label="Métier principal"
                 value={profile.providerDetails.mainProfession}
               />
-              <InfoRow label="Compétences" value={profile.providerDetails.skills} />
+              {profile.providerDetails.accountStatus ? (
+                <InfoRow
+                  label="Statut du compte"
+                  value={
+                    profile.providerDetails.accountStatus === 'pending'
+                      ? 'En attente de validation (visibilité masquée)'
+                      : profile.providerDetails.accountStatus
+                  }
+                />
+              ) : null}
+              <InfoRow label="Compétences" value={profile.providerDetails.skills || 'À compléter'} />
               <InfoRow
                 label="Expérience"
-                value={profile.providerDetails.yearsExperience}
+                value={profile.providerDetails.yearsExperience || 'Non renseignée'}
               />
-              <InfoRow label="Description" value={profile.providerDetails.description} />
+              <InfoRow
+                label="Description"
+                value={profile.providerDetails.description || 'À compléter'}
+              />
               <InfoRow
                 label="Tarifs indicatifs"
-                value={profile.providerDetails.indicativeRates}
+                value={profile.providerDetails.indicativeRates || 'À définir (CDF)'}
               />
               <InfoRow
                 label="Zone d'intervention"
-                value={profile.providerDetails.interventionZone}
+                value={profile.providerDetails.interventionZone || 'À compléter'}
               />
-              <InfoRow label="Disponibilité" value={profile.providerDetails.availability} />
+              <InfoRow
+                label="Disponibilité"
+                value={profile.providerDetails.availability || 'À définir'}
+              />
               <InfoRow
                 label="Présentation vidéo"
                 value={profile.providerDetails.videoDemoLabel}
               />
               <InfoRow
-                label="Portfolio (démo)"
-                value={profile.providerDetails.portfolioLabels.join(' · ')}
+                label="Portfolio"
+                value={
+                  profile.providerDetails.portfolioLabels.length > 0
+                    ? profile.providerDetails.portfolioLabels.join(' · ')
+                    : 'À compléter ultérieurement'
+                }
               />
             </dl>
           </section>
@@ -205,25 +237,14 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 
               <button
                 type="button"
-                onClick={() => setPromoPaymentNotice(true)}
+                onClick={() => {
+                  setS1InitialScreen('one_product');
+                  setShowS1Center(true);
+                }}
                 className="mt-2 min-h-[50px] w-full cursor-pointer rounded-xl border border-[#FF7900] bg-[#FF7900] px-4 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#FF922E] hover:bg-[#FF922E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]"
               >
-                Acheter une mise en avant
+                Gérer ONE PRODUCT dans SUNGA ONE
               </button>
-
-              {promoPaymentNotice ? (
-                <div
-                  role="status"
-                  className="flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FFF4EA] p-3 text-[0.875rem] leading-5 text-[#000000]"
-                >
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7900]" aria-hidden="true" />
-                  <span>
-                    Le paiement mobile (M-Pesa, Orange Money, Airtel Money) pour activer
-                    une mise en avant sera disponible dans une prochaine version de SUNGA.
-                    Aucun paiement n&apos;est simulé dans cette démonstration.
-                  </span>
-                </div>
-              ) : null}
             </div>
 
             {/* Aperçu de la carte publicitaire */}
@@ -284,10 +305,13 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setShowS1Center(true)}
+              onClick={() => {
+                setS1InitialScreen('discovery');
+                setShowS1Center(true);
+              }}
               className="cursor-pointer rounded-xl bg-[#FF7900] px-5 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E] transition-colors shadow-md"
             >
-              Ouvrir le Centre S1
+              Ouvrir SUNGA ONE
             </button>
           </div>
         </section>
@@ -315,6 +339,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
       {showS1Center ? (
         <WebS1CenterScreen
           profile={profile}
+          initialScreen={s1InitialScreen}
           onClose={() => setShowS1Center(false)}
           onUpdateProfile={onUpdateProfile}
         />
@@ -400,7 +425,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               </div>
               <Field
                 id="edit-phone"
-                label="Téléphone"
+                label="Téléphone (optionnel)"
                 value={formatPhoneDisplay(draft.phoneDigits, 9)}
                 onChange={(val) =>
                   setDraft((p) => ({

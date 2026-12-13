@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -9,6 +9,15 @@ import {
   ServiceCategoryId,
   UserProfileState,
 } from '../data/sungaMockData';
+import {
+  fetchSignedInProfileSnapshot,
+  SignedInProfileSnapshot,
+} from '../services/registrationService';
+import {
+  getActiveSupabaseSession,
+  signOutSupabase,
+  subscribeToSupabaseAuthChanges,
+} from '../services/supabaseClient';
 import {
   appendDemoMessage,
   INITIAL_SEARCH_FILTERS,
@@ -21,27 +30,129 @@ import { BackgroundEffects } from './components/BackgroundEffects';
 import { BottomNavigation } from './components/BottomNavigation';
 import { ProviderDetailModal } from './components/ProviderDetailModal';
 import { LoginScreen } from './LoginScreen';
-import { RegisterScreen } from './RegisterScreen';
+import { NativeRegisterSuccessSeed, RegisterScreen } from './RegisterScreen';
 import { ChatScreen } from './screens/ChatScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
-import { SungaI18nProvider } from '../i18n';
+import { SungaI18nProvider, useSungaI18n } from '../i18n';
 import { SungaThemeProvider } from '../theme/ThemeContext';
 import { SUNGA_COLORS } from './theme/colors';
 
 type RootFlow = 'login' | 'register' | 'main';
 
-/**
- * Point d'assemblage complet SUNGA (React Native + Expo + TypeScript) :
- * - Préserve Connexion et Inscription
- * - Connecte la navigation inférieure persistante à 5 onglets
- * - Partage l'état local en mémoire (profil, recherche, filtres, messagerie)
- */
+function hydrateNativeProfileFromSnapshot(
+  prev: UserProfileState,
+  snap: SignedInProfileSnapshot,
+): UserProfileState {
+  const p = snap.providerProfile;
+  const indicativeRates =
+    p && (p.minPrice !== null || p.maxPrice !== null)
+      ? `${p.minPrice ?? 0} – ${p.maxPrice ?? p.minPrice ?? 0} ${p.currency}`
+      : prev.providerDetails.indicativeRates;
+
+  return {
+    ...prev,
+    authUserId: snap.authUserId,
+    email: snap.email || prev.email,
+    preferredLanguage: snap.preferredLanguage,
+    avatarPath: snap.avatarPath,
+    avatarPublicUrl: snap.avatarPublicUrl,
+    accountType: snap.accountType,
+    firstName: snap.firstName || prev.firstName,
+    lastName: snap.lastName || prev.lastName,
+    commune: snap.commune || prev.commune,
+    quartier: snap.quartier || prev.quartier,
+    providerDetails: p
+      ? {
+          ...prev.providerDetails,
+          displayName: p.displayName,
+          mainProfession: p.displayName || prev.providerDetails.mainProfession,
+          description: p.bio || prev.providerDetails.description,
+          yearsExperience:
+            p.yearsExperience !== null
+              ? `${p.yearsExperience} ans`
+              : prev.providerDetails.yearsExperience,
+          indicativeRates,
+          minPrice: p.minPrice,
+          maxPrice: p.maxPrice,
+          currency: p.currency,
+          isVisible: p.isVisible,
+          accountStatus: p.accountStatus,
+          verificationBadgeStatus: p.verificationBadgeStatus,
+          isVerifiedDemo: p.verificationBadgeStatus === 'verified',
+        }
+      : prev.providerDetails,
+  };
+}
+
+function buildNativeProfileFromSeed(
+  prev: UserProfileState,
+  seed: NativeRegisterSuccessSeed,
+): UserProfileState {
+  const indicativeRates =
+    seed.minPrice !== null && seed.minPrice !== undefined
+      ? seed.maxPrice !== null && seed.maxPrice !== undefined
+        ? `${seed.minPrice} – ${seed.maxPrice} CDF`
+        : `À partir de ${seed.minPrice} CDF`
+      : 'À définir (CDF)';
+
+  return {
+    ...prev,
+    authUserId: seed.authUserId,
+    email: seed.email,
+    preferredLanguage: seed.preferredLanguage,
+    avatarPath: seed.avatarPath ?? null,
+    avatarPublicUrl: seed.avatarPublicUrl ?? null,
+    accountType: seed.accountType,
+    lastName: seed.lastName,
+    middleName: seed.middleName,
+    firstName: seed.firstName,
+    phoneDigits: '',
+    commune: seed.commune,
+    quartier: seed.quartier,
+    joinedDemoDate: new Date().toLocaleDateString('fr-CD'),
+    providerDetails:
+      seed.accountType === 'provider'
+        ? {
+            displayName: seed.displayName || `${seed.firstName} ${seed.lastName}`,
+            mainProfession: seed.category?.name || 'Prestataire SUNGA',
+            categoryName: seed.category?.name,
+            deferredCategoryName: seed.deferredCategory?.name ?? null,
+            skills: seed.category?.name || '',
+            yearsExperience:
+              typeof seed.yearsExperience === 'number'
+                ? `${seed.yearsExperience} ans`
+                : 'Non renseignée',
+            description: seed.bio || '',
+            indicativeRates,
+            minPrice: seed.minPrice ?? null,
+            maxPrice: seed.maxPrice ?? null,
+            currency: 'CDF',
+            interventionZone:
+              seed.serviceAreas && seed.serviceAreas.length > 0
+                ? seed.serviceAreas.join(', ')
+                : seed.commune,
+            availability: 'À définir ultérieurement',
+            videoDemoLabel: 'À ajouter ultérieurement',
+            portfolioLabels: [],
+            isVerifiedDemo: false,
+            isVisible: false,
+            accountStatus: 'pending',
+            verificationBadgeStatus: 'unverified',
+            promotionStatus: 'none',
+            promotionStartDate: '—',
+            promotionEndDate: '—',
+          }
+        : prev.providerDetails,
+  };
+}
+
 const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
   initialFlow = 'login',
 }) => {
+  const { setLanguage } = useSungaI18n();
   const [flow, setFlow] = useState<RootFlow>(initialFlow);
   const [activeTab, setActiveTab] = useState<MainTabId>('home');
 
@@ -55,21 +166,113 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [selectedProvider, setSelectedProvider] = useState<DemoProvider | null>(null);
 
+  useEffect(() => {
+    let mounted = true;
+
+    const syncUser = async (
+      userId: string,
+      email: string,
+      meta: Record<string, unknown>,
+    ) => {
+      const snap = await fetchSignedInProfileSnapshot(userId, email);
+      if (!mounted) return;
+      if (snap?.found) {
+        setProfile((prev) => hydrateNativeProfileFromSnapshot(prev, snap));
+        void setLanguage(snap.preferredLanguage);
+      } else {
+        setProfile((prev) => ({
+          ...prev,
+          authUserId: userId,
+          email: email || prev.email,
+          accountType: meta.account_type === 'provider' ? 'provider' : prev.accountType,
+          lastName: typeof meta.last_name === 'string' && meta.last_name ? meta.last_name : prev.lastName,
+          middleName: typeof meta.middle_name === 'string' ? meta.middle_name : prev.middleName,
+          firstName: typeof meta.first_name === 'string' && meta.first_name ? meta.first_name : prev.firstName,
+          commune: typeof meta.commune === 'string' && meta.commune ? meta.commune : prev.commune,
+          quartier: typeof meta.quartier === 'string' && meta.quartier ? meta.quartier : prev.quartier,
+        }));
+      }
+    };
+
+    void getActiveSupabaseSession()
+      .then(async (session) => {
+        if (!mounted || !session?.user) return;
+        const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
+        await syncUser(session.user.id, session.user.email ?? '', meta);
+        if (mounted) setFlow('main');
+      })
+      .catch(() => {});
+
+    const unsubscribe = subscribeToSupabaseAuthChanges((event, session) => {
+      if (!mounted) return;
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        setProfile((prev) => ({ ...prev, authUserId: null }));
+        return;
+      }
+      const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
+      void syncUser(session.user.id, session.user.email ?? '', meta);
+      setFlow('main');
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
+
   const unreadChatCount = useMemo(
     () => conversations.reduce((sum, c) => sum + c.unreadCount, 0),
     [conversations],
   );
 
+  const handleSignOut = async () => {
+    await signOutSupabase();
+    setProfile((prev) => ({ ...prev, authUserId: null }));
+    setFlow('login');
+  };
+
   if (flow === 'login') {
     return (
       <LoginScreen
         onNavigateToRegister={() => setFlow('register')}
-        onAuthDemoSuccess={(seed) => {
-          setProfile((prev) => ({
-            ...prev,
-            dialCode: seed.dialCode,
-            phoneDigits: seed.phoneDigits,
-          }));
+        onAuthSuccess={(user) => {
+          const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+          void fetchSignedInProfileSnapshot(user.id, user.email ?? '').then(
+            (snap) => {
+              if (snap?.found) {
+                setProfile((prev) => hydrateNativeProfileFromSnapshot(prev, snap));
+                void setLanguage(snap.preferredLanguage);
+              } else {
+                setProfile((prev) => ({
+                  ...prev,
+                  authUserId: user.id,
+                  email: user.email ?? prev.email,
+                  accountType:
+                    meta.account_type === 'provider' ? 'provider' : prev.accountType,
+                  lastName:
+                    typeof meta.last_name === 'string' && meta.last_name
+                      ? meta.last_name
+                      : prev.lastName,
+                  middleName:
+                    typeof meta.middle_name === 'string'
+                      ? meta.middle_name
+                      : prev.middleName,
+                  firstName:
+                    typeof meta.first_name === 'string' && meta.first_name
+                      ? meta.first_name
+                      : prev.firstName,
+                  commune:
+                    typeof meta.commune === 'string' && meta.commune
+                      ? meta.commune
+                      : prev.commune,
+                  quartier:
+                    typeof meta.quartier === 'string' && meta.quartier
+                      ? meta.quartier
+                      : prev.quartier,
+                }));
+              }
+            },
+          );
           setActiveTab('home');
           setFlow('main');
         }}
@@ -81,19 +284,11 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
     return (
       <RegisterScreen
         onNavigateToLogin={() => setFlow('login')}
-        onRegisterDemoSuccess={(seed) => {
-          setProfile((prev) => ({
-            ...prev,
-            accountType: seed.accountType,
-            lastName: seed.lastName,
-            middleName: seed.middleName,
-            firstName: seed.firstName,
-            dialCode: seed.dialCode,
-            phoneDigits: seed.phoneDigits,
-            commune: seed.commune,
-            quartier: seed.quartier,
-          }));
-          setActiveTab('home');
+        onRegisterSuccess={(seed) => {
+          setProfile((prev) => buildNativeProfileFromSeed(prev, seed));
+          void setLanguage(seed.preferredLanguage);
+          // Redirection selon le rôle : Client -> Accueil ; Prestataire -> Espace Profil professionnel
+          setActiveTab(seed.accountType === 'provider' ? 'profile' : 'home');
           setFlow('main');
         }}
       />
@@ -161,12 +356,12 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
             <ProfileScreen
               profile={profile}
               onUpdateProfile={setProfile}
-              onSignOutToLogin={() => setFlow('login')}
+              onSignOutToLogin={() => void handleSignOut()}
             />
           ) : null}
 
           {activeTab === 'settings' ? (
-            <SettingsScreen onBackToLogin={() => setFlow('login')} />
+            <SettingsScreen onBackToLogin={() => void handleSignOut()} />
           ) : null}
         </View>
       </SafeAreaView>

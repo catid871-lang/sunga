@@ -1,5 +1,14 @@
 import React, { useId, useState } from 'react';
-import { AlertCircle, ChevronDown, Eye, EyeOff, Lock, Phone } from 'lucide-react';
+import {
+  AlertCircle,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  Phone,
+} from 'lucide-react';
 import { CountryDialCode, SUPPORTED_COUNTRY_CODES } from '../data/countryCodes';
 
 export interface WebSelectOption {
@@ -14,6 +23,8 @@ interface WebAuthInputProps {
   placeholder: string;
   error?: string;
   entranceDelay?: number;
+  isEmail?: boolean;
+  isOtp?: boolean;
   isPhone?: boolean;
   isPassword?: boolean;
   leftIcon?: React.ReactNode;
@@ -21,6 +32,7 @@ interface WebAuthInputProps {
   onSelectCountry?: (country: CountryDialCode) => void;
   selectOptions?: readonly WebSelectOption[];
   autoComplete?: string;
+  maxLength?: number;
 }
 
 export const WebAuthInput: React.FC<WebAuthInputProps> = ({
@@ -30,6 +42,8 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
   placeholder,
   error,
   entranceDelay = 0.2,
+  isEmail = false,
+  isOtp = false,
   isPhone = false,
   isPassword = false,
   leftIcon,
@@ -37,6 +51,7 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
   onSelectCountry,
   selectOptions,
   autoComplete,
+  maxLength,
 }) => {
   const inputId = useId();
   const errorId = useId();
@@ -50,9 +65,11 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
     ? showPassword
       ? 'text'
       : 'password'
-    : isPhone
-      ? 'tel'
-      : 'text';
+    : isEmail
+      ? 'email'
+      : isPhone
+        ? 'tel'
+        : 'text';
 
   return (
     <div
@@ -61,7 +78,7 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
     >
       <label
         htmlFor={inputId}
-        className="mb-2 block pl-0.5 text-[0.9375rem] font-medium tracking-[0.01em] text-[#000000]"
+        className="mb-2 block pl-0.5 text-[0.9375rem] font-medium tracking-[0.01em] text-[#000000] dark:text-[#FFFFFF]"
       >
         {label}
       </label>
@@ -69,20 +86,24 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
       <div
         className={`flex min-h-[54px] items-center rounded-2xl border-[1.5px] px-3.5 transition-colors duration-200 ${
           error
-            ? 'border-[#C62828] bg-[#FEF2F2]'
+            ? 'border-[#C62828] bg-[#FEF2F2] dark:bg-[#450A0A]/40'
             : isFocused
-              ? 'border-[#FF7900] bg-[#FFFFFF] ring-2 ring-[#FF7900]/15'
-              : 'border-[#D9D9D9] bg-[#FFFFFF]'
+              ? 'border-[#FF7900] bg-[#FFFFFF] dark:bg-[#121A2C] ring-2 ring-[#FF7900]/15'
+              : 'border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C]'
         }`}
       >
         <span
           aria-hidden="true"
           className={`mr-2.5 flex shrink-0 items-center justify-center transition-colors duration-200 ${
-            isFocused ? 'text-[#FF7900]' : 'text-[#4D4D4D]'
+            isFocused ? 'text-[#FF7900]' : 'text-[#4D4D4D] dark:text-[#94A3B8]'
           }`}
         >
           {leftIcon ? (
             leftIcon
+          ) : isEmail ? (
+            <Mail className="h-5 w-5" />
+          ) : isOtp ? (
+            <KeyRound className="h-5 w-5" />
           ) : isPhone ? (
             <Phone className="h-5 w-5" />
           ) : (
@@ -91,12 +112,12 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
         </span>
 
         {isPhone && selectedCountry && onSelectCountry ? (
-          <div className="relative mr-3 flex min-h-[44px] shrink-0 items-center border-r border-[#D9D9D9] pr-3">
-            <span className="pointer-events-none flex items-center gap-1 text-[1rem] font-medium text-[#000000] tabular-nums">
+          <div className="relative mr-3 flex min-h-[44px] shrink-0 items-center border-r border-[#D9D9D9] dark:border-[#334155] pr-3">
+            <span className="pointer-events-none flex items-center gap-1 text-[1rem] font-medium text-[#000000] dark:text-[#FFFFFF] tabular-nums">
               <span>{selectedCountry.dialCode}</span>
               <ChevronDown
                 aria-hidden="true"
-                className="h-4 w-4 text-[#4D4D4D]"
+                className="h-4 w-4 text-[#4D4D4D] dark:text-[#94A3B8]"
               />
             </span>
             <select
@@ -128,7 +149,9 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
               aria-invalid={Boolean(error)}
               aria-describedby={error ? errorId : undefined}
               className={`min-h-[48px] w-full cursor-pointer appearance-none bg-transparent pr-7 text-[1rem] font-normal focus:outline-none ${
-                value ? 'text-[#000000]' : 'text-[#737373]'
+                value
+                  ? 'text-[#000000] dark:text-[#FFFFFF]'
+                  : 'text-[#737373] dark:text-[#94A3B8]'
               }`}
             >
               <option value="" className="bg-[#FFFFFF] text-[#737373]">
@@ -142,14 +165,15 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
             </select>
             <ChevronDown
               aria-hidden="true"
-              className="pointer-events-none absolute right-0 h-4 w-4 text-[#4D4D4D]"
+              className="pointer-events-none absolute right-0 h-4 w-4 text-[#4D4D4D] dark:text-[#94A3B8]"
             />
           </div>
         ) : (
           <input
             id={inputId}
             type={inputType}
-            inputMode={isPhone ? 'numeric' : undefined}
+            inputMode={isOtp || isPhone ? 'numeric' : isEmail ? 'email' : undefined}
+            maxLength={isOtp ? 6 : maxLength}
             autoComplete={autoComplete}
             value={value}
             onChange={(e) => onChange(e.target.value)}
@@ -158,7 +182,9 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
             placeholder={placeholder}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? errorId : undefined}
-            className="min-h-[48px] w-full flex-1 bg-transparent text-[1rem] font-normal text-[#000000] placeholder:text-[#737373] focus:outline-none tabular-nums"
+            className={`min-h-[48px] w-full flex-1 bg-transparent text-[1rem] font-normal text-[#000000] dark:text-[#FFFFFF] placeholder:text-[#737373] dark:placeholder:text-[#94A3B8] focus:outline-none tabular-nums ${
+              isOtp ? 'font-mono text-[1.25rem] font-bold tracking-[0.35em]' : ''
+            }`}
           />
         )}
 
@@ -184,7 +210,7 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
         <p
           id={errorId}
           role="alert"
-          className="mt-1.5 flex items-center gap-1.5 pl-0.5 text-[0.875rem] font-medium leading-5 text-[#C62828]"
+          className="mt-1.5 flex items-center gap-1.5 pl-0.5 text-[0.875rem] font-medium leading-5 text-[#C62828] dark:text-[#FCA5A5]"
         >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>

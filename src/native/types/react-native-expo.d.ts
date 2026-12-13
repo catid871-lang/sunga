@@ -100,7 +100,7 @@ declare module 'react-native' {
     accessible?: boolean;
     accessibilityLabel?: string;
     accessibilityHint?: string;
-    accessibilityRole?: 'none' | 'button' | 'link' | 'header' | 'text' | 'alert' | 'image' | 'tab' | 'radio' | 'radiogroup';
+    accessibilityRole?: 'none' | 'button' | 'link' | 'header' | 'text' | 'alert' | 'image' | 'tab' | 'radio' | 'radiogroup' | 'checkbox';
     accessibilityLiveRegion?: 'none' | 'polite' | 'assertive';
     accessibilityState?: {
       disabled?: boolean;
@@ -218,8 +218,17 @@ declare module 'react-native' {
     translucent?: boolean;
   }
 
+  export interface ImageProps extends AccessibilityProps {
+    source: { uri: string } | number;
+    style?: StyleProp<ImageStyle>;
+    resizeMode?: 'cover' | 'contain' | 'stretch' | 'repeat' | 'center';
+    onError?: () => void;
+    onLoad?: () => void;
+  }
+
   export const View: React.FC<ViewProps>;
   export const Text: React.FC<TextProps>;
+  export const Image: React.FC<ImageProps>;
   export class TextInput extends React.Component<TextInputProps> {
     focus(): void;
     blur(): void;

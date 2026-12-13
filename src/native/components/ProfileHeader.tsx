@@ -1,7 +1,8 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { UserProfileState } from '../../data/sungaMockData';
+import { getSungaAvatarPublicUrl } from '../../services/supabaseClient';
 import { maskPhoneNumber } from '../../utils/sungaLogic';
 import { SUNGA_COLORS, SUNGA_SURFACES } from '../theme/colors';
 import { SUNGA_FONTS } from '../theme/typography';
@@ -11,21 +12,36 @@ interface ProfileHeaderProps {
 }
 
 export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile }) => {
+  const [imgError, setImgError] = useState(false);
+
   const fullName = [profile.firstName, profile.middleName, profile.lastName]
     .filter((p) => p.trim().length > 0)
     .join(' ');
   const initials = `${profile.firstName.charAt(0)}${profile.lastName.charAt(0)}`.toUpperCase();
   const isProvider = profile.accountType === 'provider';
+  const avatarSrc =
+    profile.avatarPublicUrl || getSungaAvatarPublicUrl(profile.avatarPath);
+  const locationLabel = [profile.commune, profile.quartier]
+    .filter((s) => s && s.trim().length > 0)
+    .join(' · ');
 
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials || 'SU'}</Text>
+          {avatarSrc && !imgError ? (
+            <Image
+              source={{ uri: avatarSrc }}
+              style={styles.avatarImage}
+              onError={() => setImgError(true)}
+            />
+          ) : (
+            <Text style={styles.avatarText}>{initials || 'SU'}</Text>
+          )}
         </View>
 
         <View style={styles.infoCol}>
-          <Text style={styles.fullName}>{fullName}</Text>
+          <Text style={styles.fullName}>{fullName || 'Utilisateur SUNGA'}</Text>
 
           <View style={styles.roleRow}>
             <Ionicons
@@ -41,17 +57,26 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile }) => {
       </View>
 
       <View style={styles.metaGrid}>
-        <View style={styles.metaItem}>
-          <Ionicons name="call-outline" size={16} color={SUNGA_COLORS.orangePrimary} />
-          <Text style={styles.metaText}>
-            {maskPhoneNumber(profile.dialCode, profile.phoneDigits)}
-          </Text>
-        </View>
+        {profile.email ? (
+          <View style={styles.metaItem}>
+            <Ionicons name="mail-outline" size={16} color={SUNGA_COLORS.orangePrimary} />
+            <Text style={styles.metaText}>{profile.email}</Text>
+          </View>
+        ) : null}
+
+        {profile.phoneDigits ? (
+          <View style={styles.metaItem}>
+            <Ionicons name="call-outline" size={16} color={SUNGA_COLORS.orangePrimary} />
+            <Text style={styles.metaText}>
+              {maskPhoneNumber(profile.dialCode, profile.phoneDigits)}
+            </Text>
+          </View>
+        ) : null}
 
         <View style={styles.metaItem}>
           <Ionicons name="location-outline" size={16} color={SUNGA_COLORS.orangePrimary} />
           <Text style={styles.metaText}>
-            {profile.commune} · {profile.quartier}
+            {locationLabel ? `${locationLabel} · Kinshasa` : 'Kinshasa'}
           </Text>
         </View>
 
@@ -89,11 +114,16 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 20,
+    overflow: 'hidden',
     backgroundColor: SUNGA_COLORS.black,
     borderWidth: 1.5,
     borderColor: SUNGA_COLORS.orangePrimary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
   avatarText: {
     fontFamily: SUNGA_FONTS.bold,

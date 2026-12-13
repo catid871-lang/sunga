@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCircle2, Clock, MapPin, Star } from 'lucide-react';
 import { DemoProvider } from '../../data/sungaMockData';
+import { VerifiedBlueBadge } from '../VerifiedBlueBadge';
 
 interface WebProviderCardProps {
   provider: DemoProvider;
@@ -28,15 +29,7 @@ export const WebProviderCard: React.FC<WebProviderCardProps> = ({
               <h3 className="text-[1.125rem] font-bold leading-6 text-[#000000]">
                 {provider.fullName}
               </h3>
-              {provider.isVerified ? (
-                <span className="inline-flex items-center gap-1 rounded-lg border border-[#FF7900] bg-[#FF7900]/[0.08] px-2 py-0.5 text-[0.8125rem] font-medium text-[#000000]">
-                  <CheckCircle2
-                    className="h-4 w-4 shrink-0 text-[#FF7900]"
-                    aria-hidden="true"
-                  />
-                  <span>Vérifié (démo)</span>
-                </span>
-              ) : null}
+              {provider.isVerified ? <VerifiedBlueBadge size="sm" /> : null}
             </div>
 
             <p className="mt-0.5 text-[0.9375rem] font-bold text-[#FF7900]">

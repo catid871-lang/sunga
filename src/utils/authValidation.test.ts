@@ -1,85 +1,178 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DEFAULT_COUNTRY_CODE,
-  findCountryByIso,
-} from '../data/countryCodes';
 import { KINSHASA_COMMUNES } from '../data/kinshasaCommunes';
+import { DEFAULT_DEMO_PROFILE } from '../data/sungaMockData';
 import {
-  executeIsolatedLogin,
-  executeIsolatedRegister,
+  isSupabaseConfigured,
+  requestEmailOtp,
+  verifyEmailOtp,
+} from '../services/supabaseClient';
+import {
+  canRequestOtpResend,
+  canVerifyOtpAttempt,
+  createInitialOtpThrottleState,
+  formatOtpCountdown,
   formatPhoneDisplay,
-  isLoginFormSubmittable,
+  getOtpRemainingSeconds,
+  getOtpResendCooldownSeconds,
+  isOtpCodeValid,
   isRegisterFormSubmittable,
+  isValidEmail,
+  maskEmailAddress,
+  OTP_EXPIRY_SECONDS,
+  OTP_MAX_VERIFY_ATTEMPTS,
+  OTP_RESEND_COOLDOWN_SECONDS,
+  recordOtpVerificationFailure,
   RegisterFormInput,
+  sanitizeOtpDigits,
   sanitizePhoneDigits,
-  validateLoginFields,
+  validateEmailInput,
+  validateOtpInput,
   validateRegisterFields,
 } from './authValidation';
+import { maskPhoneNumber, validateProfileEdit } from './sungaLogic';
 
-function makeValidRegisterInput(overrides: Partial<RegisterFormInput> = {}): RegisterFormInput {
+function makeValidRegisterInput(
+  overrides: Partial<RegisterFormInput> = {},
+): RegisterFormInput {
   return {
     accountType: 'client',
     lastName: 'Kabila',
     middleName: '',
     firstName: 'Grace',
-    phone: '812 345 678',
-    password: 'Sunga2026!',
-    confirmPassword: 'Sunga2026!',
+    email: 'grace.kabila@sunga.cd',
     commune: 'Gombe',
     quartier: 'Socimat',
     ...overrides,
   };
 }
 
-test('sanitizePhoneDigits strips spaces and non-numeric characters', () => {
+test('validateEmailInput normalizes email and rejects invalid formats', () => {
+  const empty = validateEmailInput('   ');
+  assert.equal(empty.isValid, false);
+  assert.ok(empty.error);
+
+  const bad = validateEmailInput('pas-un-email');
+  assert.equal(bad.isValid, false);
+  assert.ok(bad.error);
+
+  const good = validateEmailInput('  User.Test@Sunga.CD ');
+  assert.equal(good.isValid, true);
+  assert.equal(good.normalizedEmail, 'user.test@sunga.cd');
+  assert.equal(isValidEmail('user@example.com'), true);
+  assert.equal(maskEmailAddress('cayodlanezo@gmail.com'), 'ca***o@gmail.com');
+});
+
+test('6-digit OTP validation accepts strictly 6 numeric digits', () => {
+  assert.equal(sanitizeOtpDigits('12a34-5678'), '123456');
+  assert.equal(isOtpCodeValid('123456'), true);
+  assert.equal(isOtpCodeValid('1234'), false);
+
+  const emptyOtp = validateOtpInput('');
+  assert.equal(emptyOtp.isValid, false);
+
+  const shortOtp = validateOtpInput('12345');
+  assert.equal(shortOtp.isValid, false);
+  assert.match(shortOtp.error ?? '', /6 chiffres/);
+
+  const validOtp = validateOtpInput(' 987 654 ');
+  assert.equal(validOtp.isValid, true);
+  assert.equal(validOtp.sanitizedCode, '987654');
+});
+
+test('OTP throttling enforces expiration, max attempts, and controlled resend cooldown', () => {
+  const t0 = 1_700_000_000_000;
+  let state = createInitialOtpThrottleState(t0, 0);
+
+  assert.equal(getOtpRemainingSeconds(state, t0), OTP_EXPIRY_SECONDS);
+  assert.equal(formatOtpCountdown(125), '2:05');
+  assert.equal(getOtpResendCooldownSeconds(state, t0), OTP_RESEND_COOLDOWN_SECONDS);
+  assert.equal(canRequestOtpResend(state, t0 + 10_000).allowed, false);
+  assert.equal(
+    canRequestOtpResend(state, t0 + OTP_RESEND_COOLDOWN_SECONDS * 1000).allowed,
+    true,
+  );
+
+  // Expiration bloque la vérification
+  assert.equal(
+    canVerifyOtpAttempt(state, t0 + OTP_EXPIRY_SECONDS * 1000).allowed,
+    false,
+  );
+
+  // 5 échecs bloquent les tentatives suivantes
+  for (let i = 0; i < OTP_MAX_VERIFY_ATTEMPTS; i++) {
+    state = recordOtpVerificationFailure(state);
+  }
+  const locked = canVerifyOtpAttempt(state, t0 + 5_000);
+  assert.equal(locked.allowed, false);
+  assert.match(locked.reason ?? '', /tentatives/);
+});
+
+test('Registration validation requires email and does NOT require phone or password', () => {
+  assert.equal(isRegisterFormSubmittable(makeValidRegisterInput()), true);
+  assert.equal(isRegisterFormSubmittable(makeValidRegisterInput({ email: '' })), false);
+  assert.equal(
+    isRegisterFormSubmittable(makeValidRegisterInput({ accountType: null })),
+    false,
+  );
+
+  const validRes = validateRegisterFields(
+    makeValidRegisterInput({ accountType: 'provider', middleName: 'Mutombo' }),
+  );
+  assert.equal(validRes.isValid, true);
+  assert.deepEqual(validRes.errors, {});
+  assert.equal(validRes.normalizedEmail, 'grace.kabila@sunga.cd');
+
+  const invalidRes = validateRegisterFields(
+    makeValidRegisterInput({ accountType: null, email: 'invalid', commune: '' }),
+  );
+  assert.equal(invalidRes.isValid, false);
+  assert.ok(invalidRes.errors.accountType);
+  assert.ok(invalidRes.errors.email);
+  assert.ok(invalidRes.errors.commune);
+});
+
+test('Phone helpers remain safe for optional profile phone numbers', () => {
   assert.equal(sanitizePhoneDigits('812 345-678'), '812345678');
-  assert.equal(sanitizePhoneDigits('abc'), '');
-});
-
-test('formatPhoneDisplay groups DRC phone digits cleanly and caps length', () => {
   assert.equal(formatPhoneDisplay('812345678', 9), '812 345 678');
-  assert.equal(formatPhoneDisplay('812345678999', 9), '812 345 678');
-  assert.equal(formatPhoneDisplay('81', 9), '81');
+  assert.equal(maskPhoneNumber('+243', ''), 'Non renseigné');
+
+  const emailOnlyProfile = {
+    ...DEFAULT_DEMO_PROFILE,
+    email: 'client@sunga.cd',
+    phoneDigits: '',
+  };
+  assert.equal(validateProfileEdit(emailOnlyProfile).isValid, true);
 });
 
-test('isLoginFormSubmittable disables submit when required fields are empty', () => {
-  assert.equal(isLoginFormSubmittable('', ''), false);
-  assert.equal(isLoginFormSubmittable('812345678', ''), false);
-  assert.equal(isLoginFormSubmittable('', 'secret12'), false);
-  assert.equal(isLoginFormSubmittable('   ', '   '), false);
-  assert.equal(isLoginFormSubmittable('812 345 678', 'secret12'), true);
-});
+test('Supabase Auth OTP refuses placeholder keys and never simulates custom OTP', async () => {
+  const prevKey = process.env.VITE_SUPABASE_ANON_KEY;
+  process.env.VITE_SUPABASE_ANON_KEY = 'À_CONFIGURER_AVEC_LA_CLÉ_PUBLIQUE';
 
-test('validateLoginFields returns clear French errors for invalid inputs', () => {
-  const emptyResult = validateLoginFields('', '', DEFAULT_COUNTRY_CODE);
-  assert.equal(emptyResult.isValid, false);
-  assert.ok(emptyResult.errors.phone);
-  assert.ok(emptyResult.errors.password);
+  try {
+    assert.equal(isSupabaseConfigured(), false);
 
-  const shortResult = validateLoginFields('81234', '123', DEFAULT_COUNTRY_CODE);
-  assert.equal(shortResult.isValid, false);
-  assert.match(shortResult.errors.phone ?? '', /9 chiffres/);
-  assert.match(shortResult.errors.password ?? '', /6 caractères/);
-});
+    const reqOutcome = await requestEmailOtp({
+      email: 'test@sunga.cd',
+      shouldCreateUser: false,
+    });
+    assert.equal(reqOutcome.success, false);
+    assert.equal(reqOutcome.requiresConfiguration, true);
 
-test('validateLoginFields passes with valid DRC phone and password', () => {
-  const result = validateLoginFields('812 345 678', 'Sunga2026', DEFAULT_COUNTRY_CODE);
-  assert.equal(result.isValid, true);
-  assert.deepEqual(result.errors, {});
-  assert.equal(result.sanitizedDigits, '812345678');
-});
-
-test('executeIsolatedLogin never leaks raw phone or fakes real auth', async () => {
-  const outcome = await executeIsolatedLogin({
-    phoneInput: '812 345 678',
-    passwordInput: 'Sunga2026',
-    country: findCountryByIso('CD'),
-    delayMs: 0,
-  });
-  assert.equal(outcome.status, 'demo_only');
-  assert.match(outcome.message, /démonstration/i);
-  assert.equal(outcome.message.includes('812345678'), false);
+    const verOutcome = await verifyEmailOtp({
+      email: 'test@sunga.cd',
+      token: '123456',
+    });
+    assert.equal(verOutcome.success, false);
+    assert.equal(verOutcome.requiresConfiguration, true);
+    assert.equal(verOutcome.session, null);
+  } finally {
+    if (prevKey === undefined) {
+      delete process.env.VITE_SUPABASE_ANON_KEY;
+    } else {
+      process.env.VITE_SUPABASE_ANON_KEY = prevKey;
+    }
+  }
 });
 
 test('KINSHASA_COMMUNES includes all 22 requested Kinshasa communes', () => {
@@ -111,41 +204,4 @@ test('KINSHASA_COMMUNES includes all 22 requested Kinshasa communes', () => {
   for (const name of expected) {
     assert.ok(names.has(name), `Missing commune: ${name}`);
   }
-});
-
-test('isRegisterFormSubmittable enforces all mandatory fields and allows optional middleName', () => {
-  assert.equal(isRegisterFormSubmittable(makeValidRegisterInput()), true);
-  assert.equal(isRegisterFormSubmittable(makeValidRegisterInput({ accountType: null })), false);
-  assert.equal(isRegisterFormSubmittable(makeValidRegisterInput({ lastName: '' })), false);
-  assert.equal(isRegisterFormSubmittable(makeValidRegisterInput({ firstName: '' })), false);
-  assert.equal(isRegisterFormSubmittable(makeValidRegisterInput({ commune: '' })), false);
-  assert.equal(isRegisterFormSubmittable(makeValidRegisterInput({ quartier: '' })), false);
-});
-
-test('validateRegisterFields detects missing accountType and password mismatch', () => {
-  const result = validateRegisterFields(
-    makeValidRegisterInput({
-      accountType: null,
-      confirmPassword: 'DifferentPassword',
-      commune: '',
-      quartier: '',
-    }),
-    DEFAULT_COUNTRY_CODE,
-  );
-  assert.equal(result.isValid, false);
-  assert.ok(result.errors.accountType);
-  assert.match(result.errors.confirmPassword ?? '', /ne correspondent pas/);
-  assert.ok(result.errors.commune);
-  assert.ok(result.errors.quartier);
-});
-
-test('executeIsolatedRegister validates cleanly and returns honest demo message', async () => {
-  const outcome = await executeIsolatedRegister({
-    input: makeValidRegisterInput({ accountType: 'provider', middleName: 'Mutombo' }),
-    country: DEFAULT_COUNTRY_CODE,
-    delayMs: 0,
-  });
-  assert.equal(outcome.status, 'demo_only');
-  assert.match(outcome.message, /Formulaire valide/i);
-  assert.match(outcome.message, /démonstration/i);
 });

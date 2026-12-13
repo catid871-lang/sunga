@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  BadgeCheck,
   Briefcase,
   Calendar,
   MapPin,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react';
 import { DEMO_PROMOTIONS, DemoProvider } from '../../data/sungaMockData';
 import { S1Badge } from '../S1Badge';
+import { VerifiedBlueBadge } from '../VerifiedBlueBadge';
 import { isPromotionActive } from '../../utils/sungaLogic';
 import {
   FullscreenVideoTarget,
@@ -136,13 +136,10 @@ export const WebProviderDetailModal: React.FC<WebProviderDetailModalProps> = ({
                   {provider.fullName}
                 </h2>
                 {provider.isVerified ? (
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-[#FF7900] bg-[#FF7900]/[0.08] px-2.5 py-0.5 text-[0.8125rem] font-bold text-[#000000]">
-                    <BadgeCheck className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
-                    Vérifié (démo)
-                  </span>
+                  <VerifiedBlueBadge size="sm" />
                 ) : (
                   <span className="rounded-lg border border-[#D9D9D9] bg-[#F2F2F2] px-2.5 py-0.5 text-[0.8125rem] font-medium text-[#4D4D4D]">
-                    Profil standard (démo)
+                    Profil standard
                   </span>
                 )}
               </div>
