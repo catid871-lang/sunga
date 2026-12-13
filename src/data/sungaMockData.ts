@@ -102,6 +102,16 @@ export interface DemoConversation {
   messages: readonly ChatMessage[];
 }
 
+export interface ProviderPublishedService {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  price: string;
+  commune: string;
+  date: string;
+}
+
 export interface ProviderProfileDetails {
   displayName?: string;
   mainProfession: string;
@@ -118,6 +128,7 @@ export interface ProviderProfileDetails {
   availability: string;
   videoDemoLabel: string;
   portfolioLabels: readonly string[];
+  publishedServices?: readonly ProviderPublishedService[];
   isVerifiedDemo: boolean;
   isVisible?: boolean;
   accountStatus?: string;

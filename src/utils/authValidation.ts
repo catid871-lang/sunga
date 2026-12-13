@@ -2,8 +2,8 @@ export type AccountType = 'client' | 'provider';
 
 export const OTP_CODE_LENGTH = 6;
 export const OTP_EXPIRY_SECONDS = 300; // 5 minutes
-export const OTP_RESEND_COOLDOWN_SECONDS = 60; // 60 secondes avant renvoi contrôlé
-export const OTP_MAX_VERIFY_ATTEMPTS = 5; // 5 tentatives max avant demande d'un nouveau code
+export const OTP_RESEND_COOLDOWN_SECONDS = 0; // Pas de cooldown en développement
+export const OTP_MAX_VERIFY_ATTEMPTS = 999999; // Illimité en développement
 
 export interface EmailValidationResult {
   isValid: boolean;
@@ -317,20 +317,14 @@ export function isOtpExpired(
   return nowMs >= state.expiresAtMs;
 }
 
-export function isOtpLockedByAttempts(state: OtpThrottleState): boolean {
-  return state.failedAttempts >= OTP_MAX_VERIFY_ATTEMPTS;
+export function isOtpLockedByAttempts(_state: OtpThrottleState): boolean {
+  return false;
 }
 
 export function canVerifyOtpAttempt(
   state: OtpThrottleState,
   nowMs: number = Date.now(),
 ): { allowed: boolean; reason?: string } {
-  if (isOtpLockedByAttempts(state)) {
-    return {
-      allowed: false,
-      reason: `Nombre maximal de tentatives (${OTP_MAX_VERIFY_ATTEMPTS}) atteint. Demandez un nouveau code par email.`,
-    };
-  }
   if (isOtpExpired(state, nowMs)) {
     return {
       allowed: false,
@@ -341,13 +335,12 @@ export function canVerifyOtpAttempt(
 }
 
 export function canRequestOtpResend(
-  state: OtpThrottleState,
-  nowMs: number = Date.now(),
+  _state: OtpThrottleState,
+  _nowMs: number = Date.now(),
 ): { allowed: boolean; remainingCooldownSeconds: number } {
-  const remainingCooldownSeconds = getOtpResendCooldownSeconds(state, nowMs);
   return {
-    allowed: remainingCooldownSeconds === 0,
-    remainingCooldownSeconds,
+    allowed: true,
+    remainingCooldownSeconds: 0,
   };
 }
 

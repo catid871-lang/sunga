@@ -550,7 +550,7 @@ export async function submitVerificationDossier(
       const path = `${uid}/identity_${Date.now()}_${safeName}`;
       const uploadRes = await client.storage
         .from('s1-verification-docs')
-        .upload(path, input.identityFile, { upsert: false });
+        .upload(path, input.identityFile, { upsert: true });
       if (uploadRes.error) {
         return {
           success: false,
@@ -565,7 +565,7 @@ export async function submitVerificationDossier(
       const path = `${uid}/trade_${Date.now()}_${safeName}`;
       const uploadRes = await client.storage
         .from('s1-verification-docs')
-        .upload(path, input.tradeProofFile, { upsert: false });
+        .upload(path, input.tradeProofFile, { upsert: true });
       if (uploadRes.error) {
         return {
           success: false,

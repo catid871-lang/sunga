@@ -161,7 +161,7 @@ function createSupabaseAdapter(client: SupabaseClient): RegistrationBackendAdapt
         .from(AVATAR_BUCKET_NAME)
         .upload(path, blob, {
           contentType,
-          upsert: false,
+          upsert: true,
         });
       if (error) {
         return { path: null, error: error.message };
@@ -996,3 +996,69 @@ export function buildRegistrationPayloadFromDraftOrUser(params: {
         : undefined,
   };
 }
+
+/**
+ * Permet de mettre à jour ou d'ajouter une photo de profil (avatar) à tout moment
+ * pour un utilisateur authentifié, en écrasant proprement l'ancienne via upsert: true.
+ */
+export async function updateUserProfileAvatar(params: {
+  userId: string;
+  avatar: AvatarUploadInput;
+}): Promise<{
+  success: boolean;
+  avatarPath?: string | null;
+  avatarPublicUrl?: string | null;
+  errorMessage?: string;
+}> {
+  if (!isSupabaseConfigured()) {
+    return { success: false, errorMessage: 'Supabase non configuré.' };
+  }
+  const client = getSupabaseClient();
+  if (!client) {
+    return { success: false, errorMessage: 'Client Supabase introuvable.' };
+  }
+  const adapter = createSupabaseAdapter(client);
+  const storagePath = buildSungaAvatarStoragePath(
+    params.userId,
+    params.avatar.mimeType,
+    Math.random().toString(36).substring(2, 9),
+  );
+  const uploadRes = await adapter.uploadAvatar(
+    params.userId,
+    storagePath,
+    params.avatar.blob,
+    params.avatar.mimeType,
+  );
+  if (uploadRes.error || !uploadRes.path) {
+    return {
+      success: false,
+      errorMessage: mapRegistrationError('avatar', uploadRes.error),
+    };
+  }
+  const avatarPath = uploadRes.path;
+  const avatarPublicUrl = adapter.getAvatarPublicUrl(avatarPath);
+
+  const profileUpdate = await adapter.updateProfile(params.userId, {
+    avatar_path: avatarPath,
+  });
+  if (
+    profileUpdate.error &&
+    !isMissingAvatarPathColumnError(profileUpdate.error, profileUpdate.code)
+  ) {
+    return {
+      success: false,
+      errorMessage: mapRegistrationError('profile', profileUpdate.error),
+    };
+  }
+
+  await adapter.updateProviderProfile(params.userId, {
+    avatar_path: avatarPath,
+  }).catch(() => {});
+
+  return {
+    success: true,
+    avatarPath,
+    avatarPublicUrl,
+  };
+}
+

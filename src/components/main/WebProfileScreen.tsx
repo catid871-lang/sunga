@@ -33,6 +33,49 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   const [errors, setErrors] = useState<ProfileEditValidationErrors>({});
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
+  const [isPublishingOpen, setIsPublishingOpen] = useState(false);
+  const [pubTitle, setPubTitle] = useState('');
+  const [pubCategory, setPubCategory] = useState(profile.providerDetails.mainProfession || 'Plomberie');
+  const [pubDescription, setPubDescription] = useState('');
+  const [pubPrice, setPubPrice] = useState('');
+  const [pubCommune, setPubCommune] = useState(profile.commune || 'Gombe');
+  const [pubError, setPubError] = useState<string | null>(null);
+
+  const handlePublishService = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pubTitle.trim() || !pubDescription.trim() || !pubPrice.trim()) {
+      setPubError('Veuillez renseigner le titre, la description et le tarif de la prestation.');
+      return;
+    }
+    const newService = {
+      id: `svc-${Date.now()}`,
+      title: pubTitle.trim(),
+      category: pubCategory.trim(),
+      description: pubDescription.trim(),
+      price: pubPrice.trim(),
+      commune: pubCommune.trim(),
+      date: new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }),
+    };
+    const existingServices = profile.providerDetails.publishedServices ?? [];
+    const nextServices = [newService, ...existingServices];
+    const nextPortfolio = [newService.title, ...profile.providerDetails.portfolioLabels];
+
+    const nextProfile: UserProfileState = {
+      ...profile,
+      providerDetails: {
+        ...profile.providerDetails,
+        publishedServices: nextServices,
+        portfolioLabels: nextPortfolio,
+      },
+    };
+    onUpdateProfile(nextProfile);
+    setIsPublishingOpen(false);
+    setPubTitle('');
+    setPubDescription('');
+    setPubPrice('');
+    setSavedBanner(`Prestation « ${newService.title} » publiée avec succès sur SUNGA !`);
+  };
+
   useEffect(() => {
     if (!isEditing) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -285,6 +328,78 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
         </section>
       ) : null}
 
+      {/* Section Prestataire : « Publication de prestations » (côté prestataire uniquement) */}
+      {isProvider ? (
+        <section
+          aria-labelledby="published-services-title"
+          className="rounded-[22px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF7900]/12 px-2.5 py-1 text-[0.75rem] font-bold uppercase tracking-wider text-[#FF7900]">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                Catalogue professionnel
+              </span>
+              <h2
+                id="published-services-title"
+                className="mt-1 text-[1.25rem] font-bold text-[#000000]"
+              >
+                Mes prestations publiées
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPubError(null);
+                setIsPublishingOpen(true);
+              }}
+              className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl bg-[#FF7900] px-4 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E]"
+            >
+              <span>+ Publier une prestation</span>
+            </button>
+          </div>
+
+          {profile.providerDetails.publishedServices && profile.providerDetails.publishedServices.length > 0 ? (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {profile.providerDetails.publishedServices.map((svc) => (
+                <div key={svc.id} className="rounded-2xl border border-[#D9D9D9] bg-[#F9FAFB] p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="rounded-md bg-[#FF7900]/10 px-2 py-0.5 text-[0.75rem] font-bold text-[#FF7900]">
+                      {svc.category}
+                    </span>
+                    <span className="text-[0.75rem] text-[#737373]">{svc.date}</span>
+                  </div>
+                  <h3 className="mt-2 text-[1rem] font-bold text-[#000000]">{svc.title}</h3>
+                  <p className="mt-1 text-[0.875rem] text-[#4D4D4D] line-clamp-2">{svc.description}</p>
+                  <div className="mt-3 flex items-center justify-between border-t border-[#D9D9D9] pt-2.5">
+                    <span className="text-[0.875rem] font-bold text-[#FF7900]">{svc.price}</span>
+                    <span className="flex items-center gap-1 text-[0.8125rem] text-[#737373]">
+                      <MapPin className="h-3 w-3" /> {svc.commune}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-[#D9D9D9] bg-[#F2F2F2]/60 p-6 text-center">
+              <p className="text-[0.9375rem] font-medium text-[#737373]">
+                Aucune prestation publiée pour le moment. Publiez vos offres de services pour attirer des clients à Kinshasa.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setPubError(null);
+                  setIsPublishingOpen(true);
+                }}
+                className="mt-3 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-[#FF7900] bg-[#FFFFFF] px-4 py-2 font-bold text-[#FF7900] hover:bg-[#FF7900]/10"
+              >
+                Publier ma première prestation
+              </button>
+            </div>
+          )}
+        </section>
+      ) : null}
+
       {/* Centre SUNGA ONE (S1) — Écosystème commercial et de paiement */}
       {isProvider ? (
         <section className="rounded-[22px] border-[1.5px] border-[#FF7900] bg-[#05091F] p-5 text-[#FFFFFF]">
@@ -524,6 +639,117 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               >
                 Enregistrer localement
               </button>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Modal de publication de prestation (Prestataire uniquement) */}
+      {isPublishingOpen && isProvider ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="publish-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <div className="relative w-full max-w-lg rounded-[24px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 id="publish-modal-title" className="text-[1.25rem] font-bold text-[#000000]">
+                Publier une nouvelle prestation
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsPublishingOpen(false)}
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F2F2F2] text-[#000000] hover:bg-[#D9D9D9]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handlePublishService} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-[0.875rem] font-medium text-[#000000]">
+                  Titre de la prestation
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: Réparation complète de tableau électrique"
+                  value={pubTitle}
+                  onChange={(e) => setPubTitle(e.target.value)}
+                  className="min-h-[46px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] px-3.5 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[0.875rem] font-medium text-[#000000]">
+                  Catégorie
+                </label>
+                <input
+                  type="text"
+                  value={pubCategory}
+                  onChange={(e) => setPubCategory(e.target.value)}
+                  className="min-h-[46px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] px-3.5 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[0.875rem] font-medium text-[#000000]">
+                  Description détaillée
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Décrivez votre service, votre matériel, vos garanties..."
+                  value={pubDescription}
+                  onChange={(e) => setPubDescription(e.target.value)}
+                  className="w-full rounded-xl border-[1.5px] border-[#D9D9D9] p-3 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[0.875rem] font-medium text-[#000000]">
+                    Tarif indicatif
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: 25 000 FC / intervention"
+                    value={pubPrice}
+                    onChange={(e) => setPubPrice(e.target.value)}
+                    className="min-h-[46px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] px-3.5 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[0.875rem] font-medium text-[#000000]">
+                    Commune d&apos;intervention
+                  </label>
+                  <input
+                    type="text"
+                    value={pubCommune}
+                    onChange={(e) => setPubCommune(e.target.value)}
+                    className="min-h-[46px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] px-3.5 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {pubError ? (
+                <p className="text-[0.875rem] font-medium text-[#C62828]">{pubError}</p>
+              ) : null}
+
+              <div className="mt-6 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsPublishingOpen(false)}
+                  className="min-h-[48px] flex-1 rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-4 font-bold text-[#000000] hover:bg-[#F2F2F2]"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[48px] flex-1 rounded-xl bg-[#FF7900] px-4 font-bold text-[#FFFFFF] hover:bg-[#FF922E]"
+                >
+                  Publier la prestation
+                </button>
+              </div>
             </form>
           </div>
         </div>

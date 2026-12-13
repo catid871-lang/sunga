@@ -62,9 +62,10 @@ export function getAuthCallbackRedirectUrl(customOrigin?: string): string {
     return `${customOrigin.replace(/\/+$/, '')}${AUTH_CALLBACK_PATH}`;
   }
   if (typeof window !== 'undefined' && window.location?.origin) {
-    return `${window.location.origin.replace(/\/+$/, '')}${AUTH_CALLBACK_PATH}`;
+    const origin = window.location.origin.replace(/\/+$/, '');
+    return `${origin}${AUTH_CALLBACK_PATH}`;
   }
-  return `https://sunga.app${AUTH_CALLBACK_PATH}`;
+  return `https://sunga-red.vercel.app${AUTH_CALLBACK_PATH}`;
 }
 
 /**
