@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -8,12 +8,13 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { DEMO_PROVIDERS, DemoProvider } from '../../data/sungaMockData';
+import { DemoProvider } from '../../data/sungaMockData';
 import {
   filterAndSortProviders,
   INITIAL_SEARCH_FILTERS,
   ProviderSearchFilters,
 } from '../../utils/sungaLogic';
+import { fetchActiveProviders } from '../../services/providerService';
 import { ProviderCard } from '../components/ProviderCard';
 import { SearchFilters } from '../components/SearchFilters';
 import { SUNGA_COLORS, SUNGA_SURFACES } from '../theme/colors';
@@ -31,10 +32,27 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
   onSelectProvider,
 }) => {
   const [filtersVisible, setFiltersVisible] = useState(false);
+  const [providers, setProviders] = useState<DemoProvider[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetchActiveProviders().then((provs) => {
+      if (!active) return;
+      setProviders(provs);
+      setIsLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const results = useMemo(
-    () => filterAndSortProviders(DEMO_PROVIDERS, filters),
-    [filters],
+    () => filterAndSortProviders(providers, filters),
+    [providers, filters],
   );
 
   return (

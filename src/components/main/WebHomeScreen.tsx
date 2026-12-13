@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { useSungaI18n } from '../../i18n';
 import {
-  DEMO_PROMOTIONS,
-  DEMO_PROVIDERS,
   DemoProvider,
+  ProviderPromotion,
   ServiceCategoryId,
 } from '../../data/sungaMockData';
+import { fetchActiveProviders } from '../../services/providerService';
+import { fetchActivePromotions } from '../../services/promotionService';
 import {
   filterPromotedShowcase,
   getActivePromotedShowcase,
@@ -43,10 +44,30 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
+  const [providers, setProviders] = useState<DemoProvider[]>([]);
+  const [promotions, setPromotions] = useState<ProviderPromotion[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetchActiveProviders(), fetchActivePromotions()]).then(([provs, promos]) => {
+      if (!active) return;
+      setProviders(provs);
+      setPromotions(promos);
+      setIsLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Règle commerciale absolue : uniquement les prestataires avec mise en avant payée, active et dans la période valide
   const activePromotedItems = useMemo(
-    () => getActivePromotedShowcase(DEMO_PROVIDERS, DEMO_PROMOTIONS, new Date()),
-    [],
+    () => getActivePromotedShowcase(providers, promotions, new Date()),
+    [providers, promotions],
   );
 
   const filteredItems = useMemo(

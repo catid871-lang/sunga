@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Search, SlidersHorizontal, XCircle } from 'lucide-react';
-import { DEMO_PROVIDERS, DemoProvider } from '../../data/sungaMockData';
+import { DemoProvider } from '../../data/sungaMockData';
 import {
   filterAndSortProviders,
   INITIAL_SEARCH_FILTERS,
   ProviderSearchFilters,
 } from '../../utils/sungaLogic';
+import { fetchActiveProviders } from '../../services/providerService';
 import { WebProviderCard } from './WebProviderCard';
 import { WebSearchFilters } from './WebSearchFilters';
 
@@ -21,10 +22,27 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
   onSelectProvider,
 }) => {
   const [filtersVisible, setFiltersVisible] = useState(false);
+  const [providers, setProviders] = useState<DemoProvider[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetchActiveProviders().then((provs) => {
+      if (!active) return;
+      setProviders(provs);
+      setIsLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const results = useMemo(
-    () => filterAndSortProviders(DEMO_PROVIDERS, filters),
-    [filters],
+    () => filterAndSortProviders(providers, filters),
+    [providers, filters],
   );
 
   return (
