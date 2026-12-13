@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   html,
@@ -8,6 +9,13 @@
     background-color: #FFFFFF;
     color: #000000;
     font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  html.dark,
+  html.dark body,
+  html.dark #root {
+    background-color: #0A0E1A;
+    color: #FFFFFF;
   }
 
   /* Optical compensation and clean contrast on light white/gray surfaces */

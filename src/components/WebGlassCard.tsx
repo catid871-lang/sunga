@@ -15,7 +15,7 @@ export const WebGlassCard: React.FC<WebGlassCardProps> = ({
     <section
       className={`${
         animate ? 'sunga-fade-up ' : ''
-      }relative w-full ${maxWidthClass} overflow-hidden rounded-[22px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-5 py-6 sm:px-7 sm:py-7`}
+      }relative w-full ${maxWidthClass} overflow-hidden rounded-[22px] border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-5 py-6 sm:px-7 sm:py-7 transition-colors`}
       style={{
         animationDelay: animate ? '0.12s' : undefined,
         boxShadow: '0 12px 32px rgba(0, 0, 0, 0.08)',

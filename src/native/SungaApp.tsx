@@ -26,7 +26,9 @@ import { ChatScreen } from './screens/ChatScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { SearchScreen } from './screens/SearchScreen';
-import { SettingsPlaceholderScreen } from './screens/SettingsPlaceholderScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
+import { SungaI18nProvider } from '../i18n';
+import { SungaThemeProvider } from '../theme/ThemeContext';
 import { SUNGA_COLORS } from './theme/colors';
 
 type RootFlow = 'login' | 'register' | 'main';
@@ -37,7 +39,7 @@ type RootFlow = 'login' | 'register' | 'main';
  * - Connecte la navigation inférieure persistante à 5 onglets
  * - Partage l'état local en mémoire (profil, recherche, filtres, messagerie)
  */
-export const SungaApp: React.FC<{ initialFlow?: RootFlow }> = ({
+const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
   initialFlow = 'login',
 }) => {
   const [flow, setFlow] = useState<RootFlow>(initialFlow);
@@ -164,7 +166,7 @@ export const SungaApp: React.FC<{ initialFlow?: RootFlow }> = ({
           ) : null}
 
           {activeTab === 'settings' ? (
-            <SettingsPlaceholderScreen onBackToLogin={() => setFlow('login')} />
+            <SettingsScreen onBackToLogin={() => setFlow('login')} />
           ) : null}
         </View>
       </SafeAreaView>
@@ -200,5 +202,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 });
+
+export const SungaApp: React.FC<{ initialFlow?: RootFlow }> = (props) => (
+  <SungaI18nProvider>
+    <SungaThemeProvider>
+      <SungaAppContent {...props} />
+    </SungaThemeProvider>
+  </SungaI18nProvider>
+);
 
 export default SungaApp;

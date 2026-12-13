@@ -38,16 +38,10 @@ import { WebProfileScreen } from './components/main/WebProfileScreen';
 import { WebProviderDetailModal } from './components/main/WebProviderDetailModal';
 import { WebSearchScreen } from './components/main/WebSearchScreen';
 import { WebSettingsScreen } from './components/main/WebSettingsScreen';
+import { SungaI18nProvider, useSungaI18n } from './i18n';
+import { SungaThemeProvider, useSungaTheme } from './theme/ThemeContext';
 
 type AppRoute = 'login' | 'register' | 'main';
-
-const TAB_TITLES: Record<MainTabId, string> = {
-  home: 'SUNGA — Accueil',
-  search: 'SUNGA — Recherche',
-  chat: 'SUNGA — Messages',
-  profile: 'SUNGA — Profil',
-  settings: 'SUNGA — Paramètres',
-};
 
 function getInitialRoute(): AppRoute {
   if (typeof window !== 'undefined') {
@@ -59,20 +53,22 @@ function getInitialRoute(): AppRoute {
   return 'login';
 }
 
-export default function App() {
+function AppContent() {
+  const { t, isRTL } = useSungaI18n();
+  const { isDark } = useSungaTheme();
   const [activeRoute, setActiveRoute] = useState<AppRoute>(getInitialRoute);
   const [activeTab, setActiveTab] = useState<MainTabId>('home');
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
     if (activeRoute === 'login') {
-      document.title = 'SUNGA — Connexion';
+      document.title = `SUNGA — ${t.auth.loginButton}`;
     } else if (activeRoute === 'register') {
-      document.title = 'SUNGA — Créer un compte';
+      document.title = `SUNGA — ${t.auth.registerTitle}`;
     } else {
-      document.title = TAB_TITLES[activeTab];
+      document.title = `SUNGA — ${t.nav[activeTab] || activeTab}`;
     }
-  }, [activeRoute, activeTab]);
+  }, [activeRoute, activeTab, t]);
 
   const [selectedCountry, setSelectedCountry] = useState<CountryDialCode>(DEFAULT_COUNTRY_CODE);
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -200,7 +196,10 @@ export default function App() {
 
   if (activeRoute === 'main') {
     return (
-      <div className="relative min-h-dvh w-full overflow-x-hidden bg-[#FFFFFF] pb-28">
+      <div
+        className="relative min-h-dvh w-full overflow-x-hidden bg-[#FFFFFF] dark:bg-[#0A0E1A] pb-28 text-[#000000] dark:text-[#FFFFFF] transition-colors"
+        dir={isRTL ? 'rtl' : 'ltr'}
+      >
         <WebBackgroundEffects />
 
         <main className="relative mx-auto w-full max-w-5xl px-4 pt-5 sm:px-6 sm:pt-7">
@@ -273,7 +272,10 @@ export default function App() {
   }
 
   return (
-    <div className="relative flex min-h-dvh w-full flex-col justify-center overflow-x-hidden bg-[#FFFFFF] px-4 py-6 sm:px-6 sm:py-10">
+    <div
+      className="relative flex min-h-dvh w-full flex-col justify-center overflow-x-hidden bg-[#FFFFFF] dark:bg-[#0A0E1A] px-4 py-6 sm:px-6 sm:py-10 text-[#000000] dark:text-[#FFFFFF] transition-colors"
+      dir={isRTL ? 'rtl' : 'ltr'}
+    >
       <WebBackgroundEffects />
 
       {activeRoute === 'register' ? (
@@ -305,17 +307,17 @@ export default function App() {
             <form onSubmit={handleLogin} noValidate>
               {/* B. Titre principal */}
               <div className="mb-6 text-center">
-                <h2 className="text-[1.75rem] font-bold leading-tight tracking-[0.01em] text-[#000000]">
-                  Bon retour !
+                <h2 className="text-[1.75rem] font-bold leading-tight tracking-[0.01em] text-[#000000] dark:text-[#FFFFFF]">
+                  {t.auth.loginTitle}
                 </h2>
-                <p className="mt-2 text-[1rem] font-normal leading-6 text-[#4D4D4D]">
-                  Connectez-vous pour continuer avec SUNGA.
+                <p className="mt-2 text-[1rem] font-normal leading-6 text-[#4D4D4D] dark:text-[#A6B2C8]">
+                  {t.auth.loginSubtitle}
                 </p>
               </div>
 
               {/* C. Champ numéro de téléphone */}
               <WebAuthInput
-                label="Numéro de téléphone"
+                label={t.auth.phoneLabel}
                 isPhone
                 selectedCountry={selectedCountry}
                 onSelectCountry={handleCountrySelect}
@@ -329,11 +331,11 @@ export default function App() {
 
               {/* D. Champ mot de passe */}
               <WebAuthInput
-                label="Mot de passe"
+                label={t.auth.passwordLabel}
                 isPassword
                 value={password}
                 onChange={handlePasswordChange}
-                placeholder="Votre mot de passe"
+                placeholder="••••••••"
                 autoComplete="current-password"
                 error={errors.password}
                 entranceDelay={0.24}
@@ -346,7 +348,7 @@ export default function App() {
                   onClick={handleForgotPassword}
                   className="min-h-[44px] cursor-pointer px-1.5 text-[0.9375rem] font-bold text-[#FF7900] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
                 >
-                  Mot de passe oublié ?
+                  {t.auth.forgotPassword}
                 </button>
               </div>
 
@@ -355,7 +357,7 @@ export default function App() {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="mb-4 flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] px-3.5 py-3 text-[0.9375rem] leading-5 text-[#000000]"
+                  className="mb-4 flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] px-3.5 py-3 text-[0.9375rem] leading-5 text-[#000000] dark:text-[#FFFFFF]"
                 >
                   <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7900]" aria-hidden="true" />
                   <span>{noticeMessage}</span>
@@ -364,7 +366,7 @@ export default function App() {
 
               {/* F. Bouton de connexion */}
               <WebPrimaryButton
-                label="Se connecter"
+                label={t.auth.loginButton}
                 disabled={!isSubmitEnabled}
                 loading={isLoading}
                 entranceDelay={0.28}
@@ -372,13 +374,13 @@ export default function App() {
 
               {/* G. Création de compte */}
               <div className="mt-5 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[0.9375rem] leading-6">
-                <span className="text-[#4D4D4D]">Vous n&apos;avez pas encore de compte ?</span>
+                <span className="text-[#4D4D4D] dark:text-[#A6B2C8]">{t.auth.noAccount}</span>
                 <button
                   type="button"
                   onClick={() => navigateTo('register')}
                   className="inline-flex min-h-[44px] cursor-pointer items-center px-1.5 font-bold text-[#FF7900] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
                 >
-                  Créer un compte
+                  {t.auth.registerLink}
                 </button>
               </div>
             </form>
@@ -386,5 +388,15 @@ export default function App() {
         </main>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <SungaI18nProvider>
+      <SungaThemeProvider>
+        <AppContent />
+      </SungaThemeProvider>
+    </SungaI18nProvider>
   );
 }

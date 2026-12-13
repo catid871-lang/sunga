@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
+import { useSungaI18n } from '../../i18n';
 import {
   DEMO_PROMOTIONS,
   DEMO_PROVIDERS,
@@ -26,18 +27,13 @@ interface WebHomeScreenProps {
   onSelectProvider: (provider: DemoProvider) => void;
 }
 
-const MEDIA_FILTER_TABS: readonly { id: ShowcaseMediaFilter; label: string }[] = [
-  { id: 'all', label: 'Tous' },
-  { id: 'photos', label: 'Photos' },
-  { id: 'videos', label: 'Vidéos' },
-];
-
 const INITIAL_BATCH_SIZE = 4;
 const BATCH_INCREMENT = 2;
 
 export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
   onSelectProvider,
 }) => {
+  const { t } = useSungaI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [mediaFilter, setMediaFilter] = useState<ShowcaseMediaFilter>('all');
   const [visibleCount, setVisibleCount] = useState(INITIAL_BATCH_SIZE);
@@ -118,10 +114,16 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
     />
   );
 
+  const mediaFilterTabs: readonly { id: ShowcaseMediaFilter; label: string }[] = [
+    { id: 'all', label: t.home.filterAll },
+    { id: 'photos', label: t.home.filterPhotos },
+    { id: 'videos', label: t.home.filterVideos },
+  ];
+
   return (
     <div className="mx-auto w-full max-w-2xl space-y-3 pb-4">
       {/* En-tête épuré : marque SUNGA + barre de recherche + 3 filtres */}
-      <header className="-mx-2 border-b border-[#D9D9D9] bg-[#FFFFFF]/90 px-2 sm:mx-0 sm:px-0">
+      <header className="-mx-2 border-b border-[#D9D9D9] dark:border-[#1F293D] bg-[#FFFFFF]/90 dark:bg-[#0A0E1A]/90 px-2 sm:mx-0 sm:px-0 transition-colors">
         <div className="flex items-center gap-2 pb-2.5">
           {/* Logo compact SUNGA */}
           <div
@@ -138,22 +140,22 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
           </div>
 
           {/* Barre de recherche avec icône et bouton effacer */}
-          <div className="flex min-h-[44px] flex-1 items-center gap-2 rounded-full border border-[#D9D9D9] bg-[#F2F2F2] pl-3.5 pr-1.5 focus-within:border-[#FF7900] focus-within:bg-[#FFFFFF]">
-            <Search className="h-4 w-4 shrink-0 text-[#737373]" aria-hidden="true" />
+          <div className="flex min-h-[44px] flex-1 items-center gap-2 rounded-full border border-[#D9D9D9] dark:border-[#2A374F] bg-[#F2F2F2] dark:bg-[#121A2C] pl-3.5 pr-1.5 focus-within:border-[#FF7900] focus-within:bg-[#FFFFFF] dark:focus-within:bg-[#18233C]">
+            <Search className="h-4 w-4 shrink-0 text-[#737373] dark:text-[#8C9AA8]" aria-hidden="true" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher un prestataire ou un métier"
-              aria-label="Rechercher un prestataire ou un métier"
-              className="min-h-[40px] w-full flex-1 bg-transparent text-[0.9375rem] text-[#000000] placeholder:text-[#737373] focus:outline-none"
+              placeholder={t.home.searchPlaceholder}
+              aria-label={t.home.searchPlaceholder}
+              className="min-h-[40px] w-full flex-1 bg-transparent text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] placeholder:text-[#737373] dark:placeholder:text-[#8C9AA8] focus:outline-none"
             />
             {searchQuery.length > 0 ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                aria-label="Effacer la recherche"
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#D9D9D9]/70 text-[#000000] transition-colors hover:bg-[#FF7900] hover:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF7900]"
+                aria-label={t.home.clearSearch}
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#D9D9D9]/70 dark:bg-[#2A374F] text-[#000000] dark:text-[#FFFFFF] transition-colors hover:bg-[#FF7900] hover:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF7900]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -166,7 +168,7 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
           aria-label="Filtrer la galerie par format"
           className="grid grid-cols-3 items-center"
         >
-          {MEDIA_FILTER_TABS.map((tab) => {
+          {mediaFilterTabs.map((tab) => {
             const isActive = mediaFilter === tab.id;
             return (
               <button
@@ -176,8 +178,8 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
                 aria-pressed={isActive}
                 className={`relative flex min-h-[44px] cursor-pointer items-center justify-center text-[0.9375rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7900] ${
                   isActive
-                    ? 'font-bold text-[#000000]'
-                    : 'font-medium text-[#737373] hover:text-[#000000]'
+                    ? 'font-bold text-[#000000] dark:text-[#FFFFFF]'
+                    : 'font-medium text-[#737373] dark:text-[#8C9AA8] hover:text-[#000000] dark:hover:text-[#FFFFFF]'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -195,12 +197,12 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
 
       {/* Grille 2 colonnes à défilement continu (exclusivement prestataires mis en avant actifs) */}
       {visibleItems.length === 0 ? (
-        <div className="rounded-2xl border border-[#D9D9D9] bg-[#F2F2F2] px-5 py-10 text-center">
-          <p className="text-[1rem] font-bold text-[#000000]">
-            Aucun prestataire mis en avant trouvé
+        <div className="rounded-2xl border border-[#D9D9D9] dark:border-[#1F293D] bg-[#F2F2F2] dark:bg-[#121829] px-5 py-10 text-center">
+          <p className="text-[1rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+            {t.home.noResults}
           </p>
-          <p className="mt-1 text-[0.9375rem] text-[#737373]">
-            Ajustez votre recherche ou sélectionnez un autre filtre.
+          <p className="mt-1 text-[0.9375rem] text-[#737373] dark:text-[#A6B2C8]">
+            {t.search.noProvidersFound}
           </p>
           {searchQuery || mediaFilter !== 'all' ? (
             <button
@@ -211,7 +213,7 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
               }}
               className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl bg-[#FF7900] px-5 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#FF922E]"
             >
-              Réinitialiser
+              {t.common.reset}
             </button>
           ) : null}
         </div>
@@ -233,9 +235,9 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setVisibleCount((prev) => prev + BATCH_INCREMENT)}
-                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#D9D9D9] bg-[#FFFFFF] px-5 text-[0.875rem] font-bold text-[#000000] transition-colors hover:border-[#FF7900] hover:text-[#FF7900]"
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#D9D9D9] dark:border-[#1F293D] bg-[#FFFFFF] dark:bg-[#121829] px-5 text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7900] hover:text-[#FF7900]"
               >
-                Charger plus ({remainingCount})
+                {t.home.loadMore} ({remainingCount})
               </button>
             </div>
           ) : null}

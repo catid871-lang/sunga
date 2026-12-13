@@ -1,17 +1,21 @@
 import React from 'react';
+import { useSungaTheme } from '../theme/ThemeContext';
 
 export const WebBackgroundEffects: React.FC = () => {
+  const { isDark } = useSungaTheme();
+
   return (
     <div
       className="pointer-events-none fixed inset-0 overflow-hidden select-none"
       aria-hidden="true"
     >
-      {/* Fond principal #FFFFFF avec très légère nuance #F2F2F2 */}
+      {/* Fond principal adaptable clair/sombre — motif et géométrie conservés intégralement */}
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 transition-colors duration-300"
         style={{
-          background:
-            'radial-gradient(circle at 50% 30%, #FFFFFF 0%, #FFFFFF 64%, #F2F2F2 100%)',
+          background: isDark
+            ? 'radial-gradient(circle at 50% 30%, #0A0E1A 0%, #0A0E1A 64%, #121829 100%)'
+            : 'radial-gradient(circle at 50% 30%, #FFFFFF 0%, #FFFFFF 64%, #F2F2F2 100%)',
         }}
       />
 
@@ -20,9 +24,9 @@ export const WebBackgroundEffects: React.FC = () => {
         <svg viewBox="0 0 400 400" className="h-full w-full overflow-visible">
           <defs>
             <radialGradient id="webTopOrbOrange" cx="35%" cy="40%" r="72%">
-              <stop offset="0%" stopColor="#FF7900" stopOpacity="0.14" />
-              <stop offset="58%" stopColor="#F2F2F2" stopOpacity="0.55" />
-              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              <stop offset="0%" stopColor="#FF7900" stopOpacity={isDark ? '0.18' : '0.14'} />
+              <stop offset="58%" stopColor={isDark ? '#121829' : '#F2F2F2'} stopOpacity="0.55" />
+              <stop offset="100%" stopColor={isDark ? '#0A0E1A' : '#FFFFFF'} stopOpacity="0" />
             </radialGradient>
           </defs>
           <circle
@@ -39,7 +43,7 @@ export const WebBackgroundEffects: React.FC = () => {
             cy="200"
             r="194"
             fill="none"
-            stroke="#000000"
+            stroke={isDark ? '#FFFFFF' : '#000000'}
             strokeOpacity="0.12"
             strokeWidth="1.2"
           />
@@ -51,9 +55,9 @@ export const WebBackgroundEffects: React.FC = () => {
         <svg viewBox="0 0 400 400" className="h-full w-full overflow-visible">
           <defs>
             <radialGradient id="webBottomOrbOrange" cx="65%" cy="45%" r="72%">
-              <stop offset="0%" stopColor="#FF922E" stopOpacity="0.14" />
-              <stop offset="60%" stopColor="#F2F2F2" stopOpacity="0.5" />
-              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              <stop offset="0%" stopColor="#FF922E" stopOpacity={isDark ? '0.18' : '0.14'} />
+              <stop offset="60%" stopColor={isDark ? '#121829' : '#F2F2F2'} stopOpacity="0.5" />
+              <stop offset="100%" stopColor={isDark ? '#0A0E1A' : '#FFFFFF'} stopOpacity="0" />
             </radialGradient>
           </defs>
           <circle
@@ -61,7 +65,7 @@ export const WebBackgroundEffects: React.FC = () => {
             cy="200"
             r="176"
             fill="url(#webBottomOrbOrange)"
-            stroke="#000000"
+            stroke={isDark ? '#FFFFFF' : '#000000'}
             strokeOpacity="0.18"
             strokeWidth="2.5"
           />

@@ -509,8 +509,8 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 
 const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div className="py-3">
-    <dt className="text-[0.9375rem] font-medium text-[#737373]">{label}</dt>
-    <dd className="mt-1 text-[1rem] font-medium text-[#000000]">{value}</dd>
+    <dt className="text-[0.9375rem] font-medium text-[#737373] dark:text-[#8C9AA8]">{label}</dt>
+    <dd className="mt-1 text-[1rem] font-medium text-[#000000] dark:text-[#FFFFFF]">{value}</dd>
   </div>
 );
 
@@ -522,7 +522,7 @@ const Field: React.FC<{
   error?: string;
 }> = ({ id, label, value, onChange, error }) => (
   <div>
-    <label htmlFor={id} className="mb-1.5 block text-[0.9375rem] font-medium text-[#000000]">
+    <label htmlFor={id} className="mb-1.5 block text-[0.9375rem] font-medium text-[#000000] dark:text-[#FFFFFF]">
       {label}
     </label>
     <input
@@ -530,7 +530,7 @@ const Field: React.FC<{
       type="text"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3.5 text-[1rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+      className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] dark:border-[#2A374F] bg-[#FFFFFF] dark:bg-[#121A2C] px-3.5 text-[1rem] text-[#000000] dark:text-[#FFFFFF] focus:border-[#FF7900] focus:outline-none"
     />
     {error ? <p className="mt-1 text-[0.875rem] font-medium text-[#C62828]">{error}</p> : null}
   </div>

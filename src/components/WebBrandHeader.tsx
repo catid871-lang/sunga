@@ -36,20 +36,20 @@ export const WebBrandHeader: React.FC<WebBrandHeaderProps> = ({ showTagline = tr
           />
           <path
             d="M19.5 10.5C17.9 8.4 15.9 7.5 14 7.5C11.2 7.5 8.8 9.3 8.2 11.9"
-            stroke="#000000"
+            className="stroke-[#000000] dark:stroke-[#FFFFFF]"
             strokeWidth="2.2"
             strokeLinecap="round"
           />
           <circle cx="14" cy="14" r="2.6" fill="#FF7900" />
         </svg>
 
-        <h1 className="text-[2rem] font-bold leading-tight tracking-[0.12em] text-[#000000]">
+        <h1 className="text-[2rem] font-bold leading-tight tracking-[0.12em] text-[#000000] dark:text-[#FFFFFF]">
           SUNGA
         </h1>
       </div>
 
       {showTagline ? (
-        <p className="mt-2 max-w-[320px] text-[1rem] font-normal leading-6 text-[#4D4D4D]">
+        <p className="mt-2 max-w-[320px] text-[1rem] font-normal leading-6 text-[#4D4D4D] dark:text-[#CBD5E1]">
           Trouvez la bonne personne pour vous aider.
         </p>
       ) : null}
