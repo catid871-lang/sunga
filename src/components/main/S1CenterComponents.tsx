@@ -20,9 +20,8 @@ import {
 } from 'lucide-react';
 import { UserProfileState } from '../../data/sungaMockData';
 import {
-  requestEmailOtp,
+  signInWithEmailPassword,
   signOutSupabase,
-  verifyEmailOtp,
 } from '../../services/supabaseClient';
 import {
   createSungaOneOrder,
@@ -107,8 +106,7 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
 
   const [showAuthForm, setShowAuthForm] = useState(false);
   const [authEmail, setAuthEmail] = useState('');
-  const [authOtpCode, setAuthOtpCode] = useState('');
-  const [authOtpSent, setAuthOtpSent] = useState(false);
+  const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
 
@@ -282,38 +280,23 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
     await loadSnapshot();
   };
 
-  const handleRequestSupabaseOtp = async (e: React.FormEvent) => {
+  const handleSupabasePasswordSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSigningIn(true);
     setAuthError(null);
-    const res = await requestEmailOtp({
+    const res = await signInWithEmailPassword({
       email: authEmail,
-      shouldCreateUser: false,
+      password: authPassword,
     });
     setIsSigningIn(false);
     if (!res.success) {
-      setAuthError(res.errorMessage || "Impossible d'envoyer le code OTP par email.");
-      return;
-    }
-    setAuthOtpSent(true);
-  };
-
-  const handleVerifySupabaseOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSigningIn(true);
-    setAuthError(null);
-    const res = await verifyEmailOtp({
-      email: authEmail,
-      token: authOtpCode,
-    });
-    setIsSigningIn(false);
-    if (!res.success) {
-      setAuthError(res.errorMessage || 'Code OTP invalide ou expiré.');
+      setAuthError(
+        res.errorMessage || 'Adresse e-mail ou mot de passe incorrect.',
+      );
       return;
     }
     setShowAuthForm(false);
-    setAuthOtpSent(false);
-    setAuthOtpCode('');
+    setAuthPassword('');
     await loadSnapshot();
   };
 
@@ -476,39 +459,32 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
 
             {/* Contenu principal défilant */}
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
-              {/* Formulaire de connexion Supabase par Email + code OTP 6 chiffres */}
+              {/* Formulaire de connexion Supabase par e-mail + mot de passe */}
               {showAuthForm && snapshot?.isConnected && !snapshot.isAuthenticated ? (
                 <form
-                  onSubmit={authOtpSent ? handleVerifySupabaseOtp : handleRequestSupabaseOtp}
+                  onSubmit={handleSupabasePasswordSignIn}
                   className="rounded-2xl border-[1.5px] border-[#FF7900] bg-[#FFF4EA]/50 dark:bg-[#191A24] p-4 space-y-3"
                 >
                   <p className="text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-                    Connexion Supabase par email (code à 6 chiffres)
+                    Connexion Supabase (e-mail et mot de passe)
                   </p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <input
                       type="email"
                       required
-                      disabled={authOtpSent}
                       value={authEmail}
                       onChange={(e) => setAuthEmail(e.target.value)}
                       placeholder="Email du compte prestataire"
                       className="min-h-[44px] rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-3 text-[0.875rem] text-[#000000] dark:text-[#FFFFFF]"
                     />
-                    {authOtpSent ? (
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        required
-                        value={authOtpCode}
-                        onChange={(e) =>
-                          setAuthOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                        }
-                        placeholder="Code OTP (6 chiffres)"
-                        className="min-h-[44px] rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-3 font-mono text-[0.9375rem] font-bold tracking-[0.25em] text-[#000000] dark:text-[#FFFFFF]"
-                      />
-                    ) : null}
+                    <input
+                      type="password"
+                      required
+                      value={authPassword}
+                      onChange={(e) => setAuthPassword(e.target.value)}
+                      placeholder="Mot de passe"
+                      className="min-h-[44px] rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-3 text-[0.875rem] text-[#000000] dark:text-[#FFFFFF]"
+                    />
                   </div>
                   {authError ? (
                     <p className="text-[0.8125rem] font-bold text-[#B91C1C]">
@@ -521,25 +497,8 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
                       disabled={isSigningIn}
                       className="min-h-[44px] cursor-pointer rounded-xl bg-[#FF7900] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF]"
                     >
-                      {isSigningIn
-                        ? 'Traitement...'
-                        : authOtpSent
-                          ? 'Vérifier le code'
-                          : 'Envoyer le code par email'}
+                      {isSigningIn ? 'Connexion...' : 'Se connecter'}
                     </button>
-                    {authOtpSent ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAuthOtpSent(false);
-                          setAuthOtpCode('');
-                          setAuthError(null);
-                        }}
-                        className="min-h-[44px] cursor-pointer rounded-xl border border-[#D9D9D9] px-4 py-2 text-[0.875rem] font-bold"
-                      >
-                        Modifier l&apos;email
-                      </button>
-                    ) : null}
                     <button
                       type="button"
                       onClick={() => setShowAuthForm(false)}

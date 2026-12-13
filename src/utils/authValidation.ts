@@ -109,6 +109,150 @@ export function validateEmailInput(rawEmail: string): EmailValidationResult {
   };
 }
 
+export const PASSWORD_MIN_LENGTH = 8;
+
+export interface PasswordValidationResult {
+  isValid: boolean;
+  error?: string;
+}
+
+export function validatePasswordInput(rawPassword: string): PasswordValidationResult {
+  if (!rawPassword || rawPassword.length === 0) {
+    return {
+      isValid: false,
+      error: 'Veuillez saisir votre mot de passe.',
+    };
+  }
+  if (rawPassword.length < PASSWORD_MIN_LENGTH) {
+    return {
+      isValid: false,
+      error: `Le mot de passe doit contenir au moins ${PASSWORD_MIN_LENGTH} caractères.`,
+    };
+  }
+  return { isValid: true };
+}
+
+export function validatePasswordConfirmation(
+  password: string,
+  confirmPassword: string,
+): PasswordValidationResult {
+  if (!confirmPassword) {
+    return {
+      isValid: false,
+      error: 'Veuillez confirmer votre mot de passe.',
+    };
+  }
+  if (password !== confirmPassword) {
+    return {
+      isValid: false,
+      error: 'Les mots de passe ne correspondent pas.',
+    };
+  }
+  return { isValid: true };
+}
+
+export interface ParsedAuthCallbackParams {
+  code: string | null;
+  flowId: string | null;
+  tokenHash: string | null;
+  type: string | null;
+  accessToken: string | null;
+  refreshToken: string | null;
+  error: string | null;
+  errorCode: string | null;
+  errorDescription: string | null;
+  hasAnyAuthParams: boolean;
+}
+
+export function parseAuthCallbackParams(
+  search: string,
+  hash = '',
+): ParsedAuthCallbackParams {
+  const cleanSearch = search.startsWith('?') ? search.slice(1) : search;
+  const cleanHash = hash.startsWith('#') ? hash.slice(1) : hash;
+  const searchParams = new URLSearchParams(cleanSearch);
+  const hashParams = new URLSearchParams(cleanHash);
+
+  const readParam = (key: string): string | null => {
+    const val = searchParams.get(key) ?? hashParams.get(key);
+    return val && val.trim().length > 0 ? val.trim() : null;
+  };
+
+  const code = readParam('code');
+  const flowId = readParam('sb_flow_id');
+  const tokenHash = readParam('token_hash');
+  const type = readParam('type');
+  const accessToken = readParam('access_token');
+  const refreshToken = readParam('refresh_token');
+  const error = readParam('error');
+  const errorCode = readParam('error_code');
+  const errorDescription = readParam('error_description');
+
+  const hasAnyAuthParams = Boolean(
+    code || tokenHash || accessToken || refreshToken || error || errorCode || errorDescription,
+  );
+
+  return {
+    code,
+    flowId,
+    tokenHash,
+    type,
+    accessToken,
+    refreshToken,
+    error,
+    errorCode,
+    errorDescription,
+    hasAnyAuthParams,
+  };
+}
+
+export type SupabaseCallbackErrorReason =
+  | 'otp_expired'
+  | 'flow_state_expired'
+  | 'flow_state_not_found'
+  | 'access_denied'
+  | 'missing_code_verifier'
+  | 'invalid';
+
+export function classifySupabaseAuthError(params: {
+  error?: string | null;
+  errorCode?: string | null;
+  errorDescription?: string | null;
+  rawMessage?: string | null;
+}): SupabaseCallbackErrorReason {
+  const combined = `${params.errorCode ?? ''} ${params.error ?? ''} ${params.errorDescription ?? ''} ${params.rawMessage ?? ''}`
+    .trim()
+    .toLowerCase();
+
+  if (combined.includes('flow_state_expired') || combined.includes('flow state has expired')) {
+    return 'flow_state_expired';
+  }
+  if (
+    combined.includes('flow_state_not_found') ||
+    combined.includes('invalid flow state') ||
+    combined.includes('no valid flow state')
+  ) {
+    return 'flow_state_not_found';
+  }
+  if (
+    combined.includes('code verifier') ||
+    combined.includes('code_verifier') ||
+    combined.includes('missing_code_verifier')
+  ) {
+    return 'missing_code_verifier';
+  }
+  if (
+    combined.includes('otp_expired') ||
+    combined.includes('expired')
+  ) {
+    return 'otp_expired';
+  }
+  if (combined.includes('access_denied')) {
+    return 'access_denied';
+  }
+  return 'invalid';
+}
+
 export function sanitizeOtpDigits(raw: string): string {
   return raw.replace(/\D/g, '').slice(0, OTP_CODE_LENGTH);
 }
@@ -395,6 +539,8 @@ export interface ClientRegisterFormInput {
   firstName: string;
   lastName: string;
   email: string;
+  password: string;
+  confirmPassword: string;
   commune: string;
   quartier: string;
   acceptedTerms: boolean;
@@ -404,6 +550,8 @@ export interface ClientRegisterValidationErrors {
   firstName?: string;
   lastName?: string;
   email?: string;
+  password?: string;
+  confirmPassword?: string;
   commune?: string;
   quartier?: string;
   acceptedTerms?: string;
@@ -414,6 +562,8 @@ export function isClientRegisterSubmittable(input: ClientRegisterFormInput): boo
     input.firstName.trim().length > 0 &&
     input.lastName.trim().length > 0 &&
     normalizeEmail(input.email).length > 0 &&
+    input.password.length >= PASSWORD_MIN_LENGTH &&
+    input.confirmPassword.length > 0 &&
     input.acceptedTerms
   );
 }
@@ -425,6 +575,11 @@ export function validateClientRegisterFields(input: ClientRegisterFormInput): {
 } {
   const errors: ClientRegisterValidationErrors = {};
   const emailCheck = validateEmailInput(input.email);
+  const passwordCheck = validatePasswordInput(input.password);
+  const confirmCheck = validatePasswordConfirmation(
+    input.password,
+    input.confirmPassword,
+  );
 
   if (input.firstName.trim().length < 2) {
     errors.firstName = 'Veuillez saisir votre prénom (2 caractères minimum).';
@@ -434,6 +589,12 @@ export function validateClientRegisterFields(input: ClientRegisterFormInput): {
   }
   if (!emailCheck.isValid) {
     errors.email = emailCheck.error;
+  }
+  if (!passwordCheck.isValid) {
+    errors.password = passwordCheck.error;
+  }
+  if (!confirmCheck.isValid) {
+    errors.confirmPassword = confirmCheck.error;
   }
   if (input.quartier.trim().length > 0 && input.quartier.trim().length < 2) {
     errors.quartier = 'Veuillez renseigner un nom de quartier valide.';
@@ -455,6 +616,8 @@ export interface ProviderRegisterFormInput {
   lastName: string;
   displayName: string;
   email: string;
+  password: string;
+  confirmPassword: string;
   categoryId: string;
   bio: string;
   yearsExperience: string;
@@ -471,6 +634,8 @@ export interface ProviderRegisterValidationErrors {
   lastName?: string;
   displayName?: string;
   email?: string;
+  password?: string;
+  confirmPassword?: string;
   categoryId?: string;
   bio?: string;
   yearsExperience?: string;
@@ -487,6 +652,8 @@ export function isProviderRegisterSubmittable(input: ProviderRegisterFormInput):
     input.lastName.trim().length > 0 &&
     input.displayName.trim().length > 0 &&
     normalizeEmail(input.email).length > 0 &&
+    input.password.length >= PASSWORD_MIN_LENGTH &&
+    input.confirmPassword.length > 0 &&
     input.categoryId.trim().length > 0 &&
     input.commune.trim().length > 0 &&
     input.quartier.trim().length > 0 &&
@@ -504,6 +671,11 @@ export function validateProviderRegisterFields(input: ProviderRegisterFormInput)
 } {
   const errors: ProviderRegisterValidationErrors = {};
   const emailCheck = validateEmailInput(input.email);
+  const passwordCheck = validatePasswordInput(input.password);
+  const confirmCheck = validatePasswordConfirmation(
+    input.password,
+    input.confirmPassword,
+  );
 
   if (input.firstName.trim().length < 2) {
     errors.firstName = 'Veuillez saisir votre prénom (2 caractères minimum).';
@@ -517,6 +689,12 @@ export function validateProviderRegisterFields(input: ProviderRegisterFormInput)
   }
   if (!emailCheck.isValid) {
     errors.email = emailCheck.error;
+  }
+  if (!passwordCheck.isValid) {
+    errors.password = passwordCheck.error;
+  }
+  if (!confirmCheck.isValid) {
+    errors.confirmPassword = confirmCheck.error;
   }
   if (!input.categoryId.trim()) {
     errors.categoryId = 'Veuillez sélectionner votre catégorie professionnelle.';

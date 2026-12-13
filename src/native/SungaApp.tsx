@@ -10,7 +10,11 @@ import {
   UserProfileState,
 } from '../data/sungaMockData';
 import {
+  buildRegistrationPayloadFromDraftOrUser,
+  clearPendingRegistrationDraft,
   fetchSignedInProfileSnapshot,
+  finalizeSungaRegistration,
+  loadPendingRegistrationDraft,
   SignedInProfileSnapshot,
 } from '../services/registrationService';
 import {
@@ -173,33 +177,57 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
       userId: string,
       email: string,
       meta: Record<string, unknown>,
-    ) => {
-      const snap = await fetchSignedInProfileSnapshot(userId, email);
-      if (!mounted) return;
+    ): Promise<'client' | 'provider'> => {
+      let snap = await fetchSignedInProfileSnapshot(userId, email);
+      if (!mounted) return 'client';
+
+      if (!snap?.found) {
+        const draft = loadPendingRegistrationDraft(email);
+        const payload = buildRegistrationPayloadFromDraftOrUser({
+          userId,
+          email,
+          userMetadata: meta,
+          draft,
+        });
+        const finalized = await finalizeSungaRegistration(payload);
+        if (finalized.success) {
+          clearPendingRegistrationDraft();
+          snap = await fetchSignedInProfileSnapshot(userId, email);
+        }
+      }
+
+      if (!mounted) return 'client';
+
       if (snap?.found) {
         setProfile((prev) => hydrateNativeProfileFromSnapshot(prev, snap));
         void setLanguage(snap.preferredLanguage);
-      } else {
-        setProfile((prev) => ({
-          ...prev,
-          authUserId: userId,
-          email: email || prev.email,
-          accountType: meta.account_type === 'provider' ? 'provider' : prev.accountType,
-          lastName: typeof meta.last_name === 'string' && meta.last_name ? meta.last_name : prev.lastName,
-          middleName: typeof meta.middle_name === 'string' ? meta.middle_name : prev.middleName,
-          firstName: typeof meta.first_name === 'string' && meta.first_name ? meta.first_name : prev.firstName,
-          commune: typeof meta.commune === 'string' && meta.commune ? meta.commune : prev.commune,
-          quartier: typeof meta.quartier === 'string' && meta.quartier ? meta.quartier : prev.quartier,
-        }));
+        return snap.accountType;
       }
+
+      const fallbackRole = meta.account_type === 'provider' ? 'provider' : 'client';
+      setProfile((prev) => ({
+        ...prev,
+        authUserId: userId,
+        email: email || prev.email,
+        accountType: fallbackRole,
+        lastName: typeof meta.last_name === 'string' && meta.last_name ? meta.last_name : prev.lastName,
+        middleName: typeof meta.middle_name === 'string' ? meta.middle_name : prev.middleName,
+        firstName: typeof meta.first_name === 'string' && meta.first_name ? meta.first_name : prev.firstName,
+        commune: typeof meta.commune === 'string' && meta.commune ? meta.commune : prev.commune,
+        quartier: typeof meta.quartier === 'string' && meta.quartier ? meta.quartier : prev.quartier,
+      }));
+      return fallbackRole;
     };
 
     void getActiveSupabaseSession()
       .then(async (session) => {
-        if (!mounted || !session?.user) return;
+        if (!mounted || !session?.user || !session.user.email_confirmed_at) return;
         const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
-        await syncUser(session.user.id, session.user.email ?? '', meta);
-        if (mounted) setFlow('main');
+        const role = await syncUser(session.user.id, session.user.email ?? '', meta);
+        if (mounted) {
+          setActiveTab(role === 'provider' ? 'profile' : 'home');
+          setFlow('main');
+        }
       })
       .catch(() => {});
 
@@ -209,9 +237,16 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
         setProfile((prev) => ({ ...prev, authUserId: null }));
         return;
       }
+      if (!session.user.email_confirmed_at) {
+        return;
+      }
       const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
-      void syncUser(session.user.id, session.user.email ?? '', meta);
-      setFlow('main');
+      void syncUser(session.user.id, session.user.email ?? '', meta).then((role) => {
+        if (mounted) {
+          setActiveTab(role === 'provider' ? 'profile' : 'home');
+          setFlow('main');
+        }
+      });
     });
 
     return () => {
@@ -236,19 +271,36 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
       <LoginScreen
         onNavigateToRegister={() => setFlow('register')}
         onAuthSuccess={(user) => {
+          if (!user.email_confirmed_at) return;
           const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
           void fetchSignedInProfileSnapshot(user.id, user.email ?? '').then(
-            (snap) => {
+            async (snap) => {
+              if (!snap?.found) {
+                const draft = loadPendingRegistrationDraft(user.email ?? '');
+                const payload = buildRegistrationPayloadFromDraftOrUser({
+                  userId: user.id,
+                  email: user.email ?? '',
+                  userMetadata: meta,
+                  draft,
+                });
+                const res = await finalizeSungaRegistration(payload);
+                if (res.success) {
+                  clearPendingRegistrationDraft();
+                  snap = await fetchSignedInProfileSnapshot(user.id, user.email ?? '');
+                }
+              }
+
               if (snap?.found) {
                 setProfile((prev) => hydrateNativeProfileFromSnapshot(prev, snap));
                 void setLanguage(snap.preferredLanguage);
+                setActiveTab(snap.accountType === 'provider' ? 'profile' : 'home');
               } else {
+                const role = meta.account_type === 'provider' ? 'provider' : 'client';
                 setProfile((prev) => ({
                   ...prev,
                   authUserId: user.id,
                   email: user.email ?? prev.email,
-                  accountType:
-                    meta.account_type === 'provider' ? 'provider' : prev.accountType,
+                  accountType: role,
                   lastName:
                     typeof meta.last_name === 'string' && meta.last_name
                       ? meta.last_name
@@ -270,11 +322,11 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
                       ? meta.quartier
                       : prev.quartier,
                 }));
+                setActiveTab(role === 'provider' ? 'profile' : 'home');
               }
+              setFlow('main');
             },
           );
-          setActiveTab('home');
-          setFlow('main');
         }}
       />
     );

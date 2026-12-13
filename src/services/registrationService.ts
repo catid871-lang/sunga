@@ -785,3 +785,214 @@ export async function fetchSignedInProfileSnapshot(
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Persistance temporaire du profil en attente de confirmation par lien e-mail
+// IMPORTANT : ne jamais stocker le mot de passe ici.
+// ---------------------------------------------------------------------------
+
+const PENDING_REG_DRAFT_STORAGE_KEY = 'sunga_pending_registration_draft_v1';
+
+export interface PendingRegistrationDraft {
+  email: string;
+  preferredLanguage: RegistrationLanguageCode;
+  accountType: AccountType;
+  firstName: string;
+  lastName: string;
+  commune: string;
+  quartier: string;
+  displayName?: string;
+  category?: SupabaseCategoryOption | null;
+  bio?: string;
+  yearsExperience?: number | null;
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  serviceAreas?: readonly string[];
+  avatarDataUrl?: string | null;
+  avatarMimeType?: string | null;
+  avatarSizeBytes?: number | null;
+  savedAtIso: string;
+}
+
+export async function blobToDataUrl(blob: Blob): Promise<string | null> {
+  if (typeof FileReader === 'undefined') return null;
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      resolve(typeof reader.result === 'string' ? reader.result : null);
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(blob);
+  });
+}
+
+export function dataUrlToBlob(
+  dataUrl: string,
+  fallbackMime = 'image/jpeg',
+): Blob | null {
+  try {
+    const parts = dataUrl.split(',');
+    if (parts.length !== 2) return null;
+    const header = parts[0] ?? '';
+    const base64 = parts[1] ?? '';
+    const mimeMatch = header.match(/data:([^;]+);base64/i);
+    const mimeType = mimeMatch?.[1] ?? fallbackMime;
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mimeType });
+  } catch {
+    return null;
+  }
+}
+
+export function savePendingRegistrationDraft(
+  draft: PendingRegistrationDraft,
+): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  const safeCopy: PendingRegistrationDraft = {
+    email: draft.email.trim().toLowerCase(),
+    preferredLanguage: draft.preferredLanguage,
+    accountType: draft.accountType,
+    firstName: draft.firstName.trim(),
+    lastName: draft.lastName.trim(),
+    commune: draft.commune.trim(),
+    quartier: draft.quartier.trim(),
+    displayName: draft.displayName?.trim(),
+    category: draft.category ?? null,
+    bio: draft.bio?.trim(),
+    yearsExperience: draft.yearsExperience ?? null,
+    minPrice: draft.minPrice ?? null,
+    maxPrice: draft.maxPrice ?? null,
+    serviceAreas: draft.serviceAreas ?? [],
+    avatarDataUrl: draft.avatarDataUrl ?? null,
+    avatarMimeType: draft.avatarMimeType ?? null,
+    avatarSizeBytes: draft.avatarSizeBytes ?? null,
+    savedAtIso: draft.savedAtIso,
+  };
+  try {
+    window.localStorage.setItem(
+      PENDING_REG_DRAFT_STORAGE_KEY,
+      JSON.stringify(safeCopy),
+    );
+  } catch {
+    // Si la photo dépasse le quota localStorage, conserver les champs texte sans photo
+    try {
+      window.localStorage.setItem(
+        PENDING_REG_DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          ...safeCopy,
+          avatarDataUrl: null,
+          avatarMimeType: null,
+          avatarSizeBytes: null,
+        }),
+      );
+    } catch {
+      // ignorer
+    }
+  }
+}
+
+export function loadPendingRegistrationDraft(
+  expectedEmail?: string | null,
+): PendingRegistrationDraft | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(PENDING_REG_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingRegistrationDraft;
+    if (!parsed || typeof parsed.email !== 'string') return null;
+    if (
+      expectedEmail &&
+      parsed.email.trim().toLowerCase() !== expectedEmail.trim().toLowerCase()
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingRegistrationDraft(): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.removeItem(PENDING_REG_DRAFT_STORAGE_KEY);
+  } catch {
+    // ignorer
+  }
+}
+
+export function buildRegistrationPayloadFromDraftOrUser(params: {
+  userId: string;
+  email: string;
+  userMetadata?: Record<string, unknown>;
+  draft?: PendingRegistrationDraft | null;
+}): RegistrationPayload {
+  const draft = params.draft;
+  if (draft) {
+    let avatar: AvatarUploadInput | null = null;
+    if (draft.avatarDataUrl && draft.avatarMimeType) {
+      const blob = dataUrlToBlob(draft.avatarDataUrl, draft.avatarMimeType);
+      if (blob) {
+        avatar = {
+          blob,
+          mimeType: draft.avatarMimeType,
+          sizeBytes: draft.avatarSizeBytes ?? blob.size,
+        };
+      }
+    }
+
+    return {
+      preferredLanguage: isRegistrationLanguageCode(draft.preferredLanguage)
+        ? draft.preferredLanguage
+        : 'fr',
+      accountType: draft.accountType === 'provider' ? 'provider' : 'client',
+      firstName: draft.firstName,
+      lastName: draft.lastName,
+      email: params.email,
+      commune: draft.commune,
+      quartier: draft.quartier,
+      avatar,
+      displayName: draft.displayName,
+      category: draft.category ?? null,
+      bio: draft.bio,
+      yearsExperience: draft.yearsExperience ?? null,
+      minPrice: draft.minPrice ?? null,
+      maxPrice: draft.maxPrice ?? null,
+      serviceAreas: draft.serviceAreas ?? [],
+    };
+  }
+
+  const meta = params.userMetadata ?? {};
+  const rawLang =
+    typeof meta.preferred_language === 'string' ? meta.preferred_language : 'fr';
+  const accountType: AccountType =
+    meta.account_type === 'provider' ? 'provider' : 'client';
+  const firstName =
+    typeof meta.first_name === 'string' && meta.first_name.trim()
+      ? meta.first_name.trim()
+      : params.email.split('@')[0] || 'Utilisateur';
+  const lastName =
+    typeof meta.last_name === 'string' && meta.last_name.trim()
+      ? meta.last_name.trim()
+      : 'SUNGA';
+
+  return {
+    preferredLanguage: isRegistrationLanguageCode(rawLang) ? rawLang : 'fr',
+    accountType,
+    firstName,
+    lastName,
+    email: params.email,
+    commune: typeof meta.commune === 'string' ? meta.commune : '',
+    quartier: typeof meta.quartier === 'string' ? meta.quartier : '',
+    displayName:
+      accountType === 'provider'
+        ? typeof meta.display_name === 'string' && meta.display_name.trim()
+          ? meta.display_name.trim()
+          : `${firstName} ${lastName}`
+        : undefined,
+  };
+}

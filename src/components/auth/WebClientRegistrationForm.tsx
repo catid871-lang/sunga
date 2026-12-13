@@ -114,7 +114,7 @@ export const WebClientRegistrationForm: React.FC<
 
       {/* 4. Adresse email (obligatoire) */}
       <WebAuthInput
-        label="Adresse email *"
+        label="Adresse e-mail *"
         isEmail
         leftIcon={<Mail className="h-5 w-5" />}
         value={value.email}
@@ -127,6 +127,38 @@ export const WebClientRegistrationForm: React.FC<
         error={errors.email}
         entranceDelay={0.11}
       />
+
+      {/* 4b. Mot de passe & confirmation (obligatoires) */}
+      <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+        <WebAuthInput
+          label="Mot de passe *"
+          isPassword
+          value={value.password}
+          onChange={(password) => {
+            onChangeValue({ ...value, password });
+            clearError('password');
+            clearError('confirmPassword');
+          }}
+          placeholder="8 caractères minimum"
+          autoComplete="new-password"
+          error={errors.password}
+          entranceDelay={0.12}
+        />
+
+        <WebAuthInput
+          label="Confirmer le mot de passe *"
+          isPassword
+          value={value.confirmPassword}
+          onChange={(confirmPassword) => {
+            onChangeValue({ ...value, confirmPassword });
+            clearError('confirmPassword');
+          }}
+          placeholder="Retapez le mot de passe"
+          autoComplete="new-password"
+          error={errors.confirmPassword}
+          entranceDelay={0.13}
+        />
+      </div>
 
       {/* 5. Commune & 6. Quartier (facultatifs pour le client) */}
       <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">

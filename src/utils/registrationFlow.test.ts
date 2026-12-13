@@ -6,6 +6,7 @@ import {
   getRegisterFlowCopy,
 } from '../i18n/registerLocales';
 import {
+  buildRegistrationPayloadFromDraftOrUser,
   fetchActiveCategories,
   finalizeSungaRegistration,
   mapRegistrationError,
@@ -170,17 +171,26 @@ test('Registration supports all 6 required languages with French as default', ()
   }
 });
 
-test('Client registration form validates only client fields and keeps location optional', () => {
+test('Client registration form validates only client fields, password, and keeps location optional', () => {
   const minimalValid = {
     firstName: 'Grâce',
     lastName: 'Kabila',
     email: 'grace.kabila@sunga.cd',
+    password: 'Password123!',
+    confirmPassword: 'Password123!',
     commune: '',
     quartier: '',
     acceptedTerms: true,
   };
   assert.equal(isClientRegisterSubmittable(minimalValid), true);
   assert.equal(validateClientRegisterFields(minimalValid).isValid, true);
+
+  const mismatchedPass = validateClientRegisterFields({
+    ...minimalValid,
+    confirmPassword: 'OtherPassword!',
+  });
+  assert.equal(mismatchedPass.isValid, false);
+  assert.ok(mismatchedPass.errors.confirmPassword);
 
   const missingConsent = { ...minimalValid, acceptedTerms: false };
   assert.equal(isClientRegisterSubmittable(missingConsent), false);
@@ -189,12 +199,14 @@ test('Client registration form validates only client fields and keeps location o
   assert.ok(consentRes.errors.acceptedTerms);
 });
 
-test('Provider registration form validates required professional fields and price bounds', () => {
+test('Provider registration form validates required professional fields, password, and price bounds', () => {
   const validInput = {
     firstName: 'Patrick',
     lastName: 'Nzuzi',
     displayName: 'Atelier Nzuzi Électricité',
     email: 'patrick.nzuzi@sunga.cd',
+    password: 'Password123!',
+    confirmPassword: 'Password123!',
     categoryId: 'cat-elec-01',
     bio: 'Installation et dépannage électrique à Kinshasa.',
     yearsExperience: '6',
@@ -456,4 +468,36 @@ test('fetchActiveCategories never invents fake categories when Supabase is uncon
       process.env.VITE_SUPABASE_ANON_KEY = prevKey;
     }
   }
+});
+
+test('Scenario 4 & 5: Callback draft restoration preserves Client/Provider role without duplicate profiles on repeated opens', async () => {
+  const { adapter, store } = createHarness();
+  const providerPayload = buildRegistrationPayloadFromDraftOrUser({
+    userId: '11111111-2222-3333-4444-555555555555',
+    email: 'patrick@sunga.cd',
+    userMetadata: {
+      account_type: 'provider',
+      preferred_language: 'ln',
+      first_name: 'Patrick',
+      last_name: 'Nzuzi',
+      display_name: 'Nzuzi Pro',
+      commune: 'Gombe',
+      quartier: 'Socimat',
+    },
+    draft: null,
+  });
+
+  assert.equal(providerPayload.accountType, 'provider');
+  assert.equal(providerPayload.preferredLanguage, 'ln');
+  assert.equal(providerPayload.displayName, 'Nzuzi Pro');
+
+  const firstCall = await finalizeSungaRegistration(providerPayload, adapter);
+  const repeatCall = await finalizeSungaRegistration(providerPayload, adapter);
+
+  assert.equal(firstCall.success, true);
+  assert.equal(repeatCall.success, true);
+  assert.equal(store.profiles.size, 1);
+  assert.equal(store.providerProfiles.size, 1);
+  assert.equal(store.insertProfileCalls, 1);
+  assert.equal(store.updateProfileCalls, 1);
 });

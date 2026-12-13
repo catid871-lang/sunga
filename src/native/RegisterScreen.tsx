@@ -20,38 +20,32 @@ import { KINSHASA_COMMUNES } from '../data/kinshasaCommunes';
 import { useSungaI18n } from '../i18n';
 import { getRegisterFlowCopy } from '../i18n/registerLocales';
 import {
+  clearPendingRegistrationDraft,
   fetchActiveCategories,
   finalizeSungaRegistration,
   RegistrationFailureStage,
+  savePendingRegistrationDraft,
   SupabaseCategoryOption,
 } from '../services/registrationService';
-import { requestEmailOtp, verifyEmailOtp } from '../services/supabaseClient';
+import {
+  getAuthCallbackRedirectUrl,
+  resendSignupConfirmationEmail,
+  signUpWithEmailPassword,
+} from '../services/supabaseClient';
 import {
   AccountType,
-  canRequestOtpResend,
-  canVerifyOtpAttempt,
   ClientRegisterFormInput,
   ClientRegisterValidationErrors,
-  createInitialOtpThrottleState,
-  formatOtpCountdown,
-  getOtpRemainingSeconds,
-  getOtpResendCooldownSeconds,
   isClientRegisterSubmittable,
-  isOtpCodeValid,
   isProviderRegisterSubmittable,
   isRegistrationLanguageCode,
-  maskEmailAddress,
-  OTP_MAX_VERIFY_ATTEMPTS,
-  OtpThrottleState,
+  PASSWORD_MIN_LENGTH,
   PROVIDER_BIO_MAX_LENGTH,
   ProviderRegisterFormInput,
   ProviderRegisterValidationErrors,
-  recordOtpVerificationFailure,
   REGISTRATION_LANGUAGES,
   RegistrationLanguageCode,
-  sanitizeOtpDigits,
   validateClientRegisterFields,
-  validateOtpInput,
   validateProviderRegisterFields,
 } from '../utils/authValidation';
 import { AuthInput, SelectOptionItem } from './components/AuthInput';
@@ -90,12 +84,12 @@ export interface RegisterScreenProps {
   onRegisterSuccess?: (seed: NativeRegisterSuccessSeed) => void;
 }
 
-type RegisterStep = 'language' | 'account_type' | 'details' | 'otp' | 'finalizing';
+type RegisterStep = 'language' | 'account_type' | 'details' | 'verify_email' | 'finalizing';
 const STEP_ORDER: readonly RegisterStep[] = [
   'language',
   'account_type',
   'details',
-  'otp',
+  'verify_email',
   'finalizing',
 ];
 
@@ -121,6 +115,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     firstName: '',
     lastName: '',
     email: '',
+    password: '',
+    confirmPassword: '',
     commune: '',
     quartier: '',
     acceptedTerms: false,
@@ -134,6 +130,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     lastName: '',
     displayName: '',
     email: '',
+    password: '',
+    confirmPassword: '',
     categoryId: '',
     bio: '',
     yearsExperience: '',
@@ -164,11 +162,10 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     null,
   );
 
-  const [activeOtpEmail, setActiveOtpEmail] = useState('');
-  const [otpCode, setOtpCode] = useState('');
-  const [otpError, setOtpError] = useState<string | undefined>(undefined);
-  const [throttle, setThrottle] = useState<OtpThrottleState | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [verifyStatusMessage, setVerifyStatusMessage] = useState<string | null>(null);
+  const [verifyErrorMessage, setVerifyErrorMessage] = useState<string | null>(null);
 
   const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
   const [finalizationError, setFinalizationError] =
@@ -223,10 +220,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   }, [accountType, step, categories.length]);
 
   useEffect(() => {
-    if (step !== 'otp') return;
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
     return () => clearInterval(timer);
-  }, [step]);
+  }, [resendCooldown]);
 
   const handleSelectLanguage = (code: RegistrationLanguageCode) => {
     setPreferredLanguage(code);
@@ -255,33 +254,99 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     };
   };
 
-  const sendOtpAndAdvance = async (normalizedEmail: string) => {
+  const persistDraftSafely = async (
+    normalizedEmail: string,
+    numbersOverride?: {
+      yearsExperience: number | null;
+      minPrice: number | null;
+      maxPrice: number | null;
+    },
+  ) => {
+    const selectedCategory =
+      accountType === 'provider'
+        ? categories.find((c) => c.id === providerForm.categoryId) ?? null
+        : null;
+    const nums = numbersOverride ?? parsedProviderNumbers;
+
+    await savePendingRegistrationDraft({
+      preferredLanguage,
+      accountType: accountType ?? 'client',
+      firstName:
+        accountType === 'provider'
+          ? providerForm.firstName.trim()
+          : clientForm.firstName.trim(),
+      lastName:
+        accountType === 'provider'
+          ? providerForm.lastName.trim()
+          : clientForm.lastName.trim(),
+      email: normalizedEmail,
+      commune:
+        accountType === 'provider' ? providerForm.commune : clientForm.commune,
+      quartier:
+        accountType === 'provider'
+          ? providerForm.quartier.trim()
+          : clientForm.quartier.trim(),
+      displayName:
+        accountType === 'provider' ? providerForm.displayName.trim() : undefined,
+      category: selectedCategory,
+      bio: accountType === 'provider' ? providerForm.bio.trim() : undefined,
+      yearsExperience: accountType === 'provider' ? nums.yearsExperience : null,
+      minPrice: accountType === 'provider' ? nums.minPrice : null,
+      maxPrice: accountType === 'provider' ? nums.maxPrice : null,
+      serviceAreas: accountType === 'provider' ? providerForm.serviceAreas : [],
+      avatarDataUrl: null,
+      avatarMimeType: null,
+      avatarSizeBytes: null,
+      savedAtIso: new Date().toISOString(),
+    });
+  };
+
+  const signUpAndShowConfirmation = async (
+    normalizedEmail: string,
+    password: string,
+    numbersOverride?: {
+      yearsExperience: number | null;
+      minPrice: number | null;
+      maxPrice: number | null;
+    },
+  ) => {
     setFeedbackMessage(null);
+    setVerifyErrorMessage(null);
+    setVerifyStatusMessage(null);
     setIsLoading(true);
     try {
-      const outcome = await requestEmailOtp({
+      await persistDraftSafely(normalizedEmail, numbersOverride);
+
+      const outcome = await signUpWithEmailPassword({
         email: normalizedEmail,
-        shouldCreateUser: true,
+        password,
         metadata: buildInformativeMetadata(),
+        emailRedirectTo: getAuthCallbackRedirectUrl(),
       });
 
       if (!outcome.success) {
         setFeedbackMessage(
-          outcome.errorMessage || "Impossible d'envoyer le code OTP par email.",
+          outcome.errorMessage ||
+            "Impossible de créer votre compte pour le moment. Réessayez.",
         );
         return;
       }
 
-      const now = Date.now();
-      setNowMs(now);
-      setActiveOtpEmail(normalizedEmail);
-      setThrottle(createInitialOtpThrottleState(now, 0));
-      setOtpCode('');
-      setOtpError(undefined);
-      setFeedbackMessage(
-        `Code à 6 chiffres envoyé à ${maskEmailAddress(normalizedEmail)}.`,
+      if (!outcome.requiresEmailConfirmation && outcome.session && outcome.user) {
+        setVerifiedUserId(outcome.user.id);
+        await runFinalization(
+          outcome.user.id,
+          outcome.user.email ?? normalizedEmail,
+        );
+        return;
+      }
+
+      setPendingEmail(normalizedEmail);
+      setResendCooldown(60);
+      setVerifyStatusMessage(
+        `Lien de confirmation envoyé à ${normalizedEmail}.`,
       );
-      setStep('otp');
+      setStep('verify_email');
     } finally {
       setIsLoading(false);
     }
@@ -296,7 +361,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     }
     setClientErrors({});
     setClientForm((prev) => ({ ...prev, email: check.normalizedEmail }));
-    await sendOtpAndAdvance(check.normalizedEmail);
+    await signUpAndShowConfirmation(check.normalizedEmail, clientForm.password);
   };
 
   const handleSubmitProviderDetails = async () => {
@@ -308,12 +373,17 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     }
     setProviderErrors({});
     setProviderForm((prev) => ({ ...prev, email: check.normalizedEmail }));
-    setParsedProviderNumbers({
+    const nums = {
       yearsExperience: check.parsedYearsExperience,
       minPrice: check.parsedMinPrice,
       maxPrice: check.parsedMaxPrice,
-    });
-    await sendOtpAndAdvance(check.normalizedEmail);
+    };
+    setParsedProviderNumbers(nums);
+    await signUpAndShowConfirmation(
+      check.normalizedEmail,
+      providerForm.password,
+      nums,
+    );
   };
 
   const runFinalization = async (authUserId: string, emailConfirmed: string) => {
@@ -375,6 +445,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
         return;
       }
 
+      clearPendingRegistrationDraft();
       onRegisterSuccess?.({
         authUserId: result.authUserId ?? authUserId,
         preferredLanguage,
@@ -418,88 +489,30 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
     }
   };
 
-  const handleVerifyRegisterOtp = async () => {
-    Keyboard.dismiss();
-    setFeedbackMessage(null);
-
-    if (throttle) {
-      const gate = canVerifyOtpAttempt(throttle, nowMs);
-      if (!gate.allowed) {
-        setOtpError(gate.reason);
-        return;
-      }
-    }
-
-    const codeCheck = validateOtpInput(otpCode);
-    if (!codeCheck.isValid) {
-      setOtpError(codeCheck.error);
-      return;
-    }
-
-    setOtpError(undefined);
-    setIsLoading(true);
-
-    try {
-      const targetEmail = activeOtpEmail.trim().toLowerCase();
-      const outcome = await verifyEmailOtp({
-        email: targetEmail,
-        token: codeCheck.sanitizedCode,
-      });
-
-      if (!outcome.success || !outcome.user) {
-        if (throttle) {
-          setThrottle((prev) => (prev ? recordOtpVerificationFailure(prev) : prev));
-        }
-        setOtpError(outcome.errorMessage || 'Code OTP invalide ou expiré.');
-        return;
-      }
-
-      const confirmedUid = outcome.user.id;
-      const confirmedEmail = outcome.user.email ?? targetEmail;
-      setVerifiedUserId(confirmedUid);
-      await runFinalization(confirmedUid, confirmedEmail);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleResendOtp = async () => {
-    if (isLoading) return;
-    if (throttle) {
-      const resendCheck = canRequestOtpResend(throttle, nowMs);
-      if (!resendCheck.allowed) {
-        setFeedbackMessage(
-          `Veuillez patienter ${resendCheck.remainingCooldownSeconds} s avant le renvoi.`,
-        );
-        return;
-      }
-    }
+  const handleResendConfirmation = async () => {
+    if (isLoading || resendCooldown > 0 || !pendingEmail) return;
 
     setIsLoading(true);
-    setFeedbackMessage(null);
-    setOtpError(undefined);
+    setVerifyStatusMessage(null);
+    setVerifyErrorMessage(null);
 
     try {
-      const targetEmail = activeOtpEmail.trim().toLowerCase();
-      const outcome = await requestEmailOtp({
+      const targetEmail = pendingEmail.trim().toLowerCase();
+      const outcome = await resendSignupConfirmationEmail({
         email: targetEmail,
-        shouldCreateUser: true,
-        metadata: buildInformativeMetadata(),
+        emailRedirectTo: getAuthCallbackRedirectUrl(),
       });
 
       if (!outcome.success) {
-        setFeedbackMessage(outcome.errorMessage || 'Échec du renvoi.');
+        setVerifyErrorMessage(
+          outcome.errorMessage || "Échec du renvoi de l'e-mail de confirmation.",
+        );
         return;
       }
 
-      const now = Date.now();
-      setNowMs(now);
-      setThrottle((prev) =>
-        createInitialOtpThrottleState(now, (prev?.resendCount ?? 0) + 1),
-      );
-      setOtpCode('');
-      setFeedbackMessage(
-        `Nouveau code envoyé à ${maskEmailAddress(targetEmail)}.`,
+      setResendCooldown(60);
+      setVerifyStatusMessage(
+        `Un nouvel e-mail de confirmation a été envoyé à ${targetEmail}.`,
       );
     } finally {
       setIsLoading(false);
@@ -508,7 +521,8 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 
   const handleBackNavigation = () => {
     setFeedbackMessage(null);
-    setOtpError(undefined);
+    setVerifyErrorMessage(null);
+    setVerifyStatusMessage(null);
     if (step === 'language') {
       onNavigateToLogin?.();
       return;
@@ -521,12 +535,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       setStep('account_type');
       return;
     }
-    if (step === 'otp') {
+    if (step === 'verify_email') {
       setStep('details');
       return;
     }
     if (step === 'finalizing' && !verifiedUserId) {
-      setStep('otp');
+      setStep('verify_email');
     }
   };
 
@@ -544,11 +558,6 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
 
   const currentStepNumber = STEP_ORDER.indexOf(step) + 1;
   const totalSteps = 5;
-  const expirySeconds = throttle ? getOtpRemainingSeconds(throttle, nowMs) : 0;
-  const resendCooldown = throttle ? getOtpResendCooldownSeconds(throttle, nowMs) : 0;
-  const attemptsLeft = throttle
-    ? Math.max(0, OTP_MAX_VERIFY_ATTEMPTS - throttle.failedAttempts)
-    : OTP_MAX_VERIFY_ATTEMPTS;
 
   return (
     <View style={styles.root}>
@@ -585,7 +594,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 >
                   <Ionicons name="arrow-back" size={20} color={SUNGA_COLORS.black} />
                   <Text style={styles.backButtonLabel}>
-                    {step === 'otp' ? copy.otpEditEmailButton : copy.backLabel}
+                    {step === 'verify_email' ? copy.editEmailButton : copy.backLabel}
                   </Text>
                 </Pressable>
               ) : (
@@ -823,6 +832,45 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                   />
 
                   <AuthInput
+                    label={`Mot de passe * (${PASSWORD_MIN_LENGTH} car. min.)`}
+                    leftIconName="lock-closed-outline"
+                    value={clientForm.password}
+                    onChangeText={(text) => {
+                      setClientForm((prev) => ({ ...prev, password: text }));
+                      setClientErrors((prev) => ({
+                        ...prev,
+                        password: undefined,
+                        confirmPassword: undefined,
+                      }));
+                    }}
+                    placeholder="Créez un mot de passe sécurisé"
+                    isPassword
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    error={clientErrors.password}
+                    entranceDelayMs={150}
+                  />
+
+                  <AuthInput
+                    label="Confirmer le mot de passe *"
+                    leftIconName="lock-closed-outline"
+                    value={clientForm.confirmPassword}
+                    onChangeText={(text) => {
+                      setClientForm((prev) => ({ ...prev, confirmPassword: text }));
+                      setClientErrors((prev) => ({
+                        ...prev,
+                        confirmPassword: undefined,
+                      }));
+                    }}
+                    placeholder="Retapez votre mot de passe"
+                    isPassword
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    error={clientErrors.confirmPassword}
+                    entranceDelayMs={160}
+                  />
+
+                  <AuthInput
                     label="Commune à Kinshasa (optionnel)"
                     leftIconName="location-outline"
                     value={clientForm.commune}
@@ -986,6 +1034,48 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                     autoCorrect={false}
                     error={providerErrors.email}
                     entranceDelayMs={120}
+                  />
+
+                  <AuthInput
+                    label={`Mot de passe * (${PASSWORD_MIN_LENGTH} car. min.)`}
+                    leftIconName="lock-closed-outline"
+                    value={providerForm.password}
+                    onChangeText={(text) => {
+                      setProviderForm((prev) => ({ ...prev, password: text }));
+                      setProviderErrors((prev) => ({
+                        ...prev,
+                        password: undefined,
+                        confirmPassword: undefined,
+                      }));
+                    }}
+                    placeholder="Créez un mot de passe sécurisé"
+                    isPassword
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    error={providerErrors.password}
+                    entranceDelayMs={125}
+                  />
+
+                  <AuthInput
+                    label="Confirmer le mot de passe *"
+                    leftIconName="lock-closed-outline"
+                    value={providerForm.confirmPassword}
+                    onChangeText={(text) => {
+                      setProviderForm((prev) => ({
+                        ...prev,
+                        confirmPassword: text,
+                      }));
+                      setProviderErrors((prev) => ({
+                        ...prev,
+                        confirmPassword: undefined,
+                      }));
+                    }}
+                    placeholder="Retapez votre mot de passe"
+                    isPassword
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    error={providerErrors.confirmPassword}
+                    entranceDelayMs={130}
                   />
 
                   {categoriesLoading ? (
@@ -1233,43 +1323,34 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                 </>
               ) : null}
 
-              {/* ÉTAPE 4 : CODE OTP 6 CHIFFRES */}
-              {step === 'otp' ? (
+              {/* ÉTAPE 4 : VÉRIFICATION PAR LIEN E-MAIL */}
+              {step === 'verify_email' ? (
                 <>
                   <View style={styles.cardHeader}>
-                    <Text style={SUNGA_TYPOGRAPHY.title}>{copy.otpTitle}</Text>
+                    <Ionicons
+                      name="mail-unread-outline"
+                      size={44}
+                      color={SUNGA_COLORS.orangePrimary}
+                      style={{ marginBottom: 10 }}
+                    />
+                    <Text style={SUNGA_TYPOGRAPHY.title}>
+                      {copy.verifyEmailTitle}
+                    </Text>
                     <Text style={[SUNGA_TYPOGRAPHY.subtitle, styles.subtitle]}>
-                      {copy.otpSubtitle} ({maskEmailAddress(activeOtpEmail)})
+                      {copy.verifyEmailSubtitle}
                     </Text>
                   </View>
 
-                  <AuthInput
-                    label="Code de vérification (6 chiffres)"
-                    leftIconName="key-outline"
-                    value={otpCode}
-                    onChangeText={(text) => {
-                      setOtpCode(sanitizeOtpDigits(text));
-                      if (otpError) setOtpError(undefined);
-                    }}
-                    placeholder="000000"
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    error={otpError}
-                    entranceDelayMs={160}
-                  />
-
-                  <View style={styles.metaRow}>
-                    <Text style={styles.metaText}>
-                      {expirySeconds > 0
-                        ? `Expiration : ${formatOtpCountdown(expirySeconds)}`
-                        : 'Code expiré'}
-                    </Text>
-                    <Text style={styles.metaText}>
-                      Tentatives : {attemptsLeft}/{OTP_MAX_VERIFY_ATTEMPTS}
-                    </Text>
+                  <View style={styles.emailBadge}>
+                    <Text style={styles.emailBadgeText}>{pendingEmail}</Text>
                   </View>
 
-                  {feedbackMessage ? (
+                  <Text style={styles.spamHint}>
+                    Pensez également à vérifier votre dossier courrier indésirable (spam)
+                    si l&apos;e-mail tarde à arriver.
+                  </Text>
+
+                  {verifyStatusMessage ? (
                     <View style={styles.noticeBanner} accessibilityLiveRegion="polite">
                       <Ionicons
                         name="checkmark-circle-outline"
@@ -1277,34 +1358,49 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                         color={SUNGA_COLORS.orangePrimary}
                       />
                       <Text style={[SUNGA_TYPOGRAPHY.noticeText, styles.noticeText]}>
-                        {feedbackMessage}
+                        {verifyStatusMessage}
                       </Text>
                     </View>
                   ) : null}
 
+                  {verifyErrorMessage ? (
+                    <View style={styles.catErrorBox} accessibilityLiveRegion="polite">
+                      <Text style={styles.catErrorText}>{verifyErrorMessage}</Text>
+                    </View>
+                  ) : null}
+
                   <PrimaryButton
-                    title={copy.otpVerifyButton}
-                    onPress={() => void handleVerifyRegisterOtp()}
-                    disabled={
-                      !isOtpCodeValid(otpCode) ||
-                      attemptsLeft === 0 ||
-                      expirySeconds === 0
+                    title={
+                      resendCooldown > 0
+                        ? `${copy.resendEmailButton} (${resendCooldown} s)`
+                        : copy.resendEmailButton
                     }
+                    onPress={() => void handleResendConfirmation()}
+                    disabled={resendCooldown > 0 || isLoading}
                     loading={isLoading}
-                    entranceDelayMs={220}
+                    entranceDelayMs={180}
                   />
 
                   <Pressable
-                    disabled={resendCooldown > 0 || isLoading}
-                    onPress={() => void handleResendOtp()}
+                    disabled={isLoading}
+                    onPress={() => setStep('details')}
                     style={styles.resendBtn}
                   >
-                    <Text style={SUNGA_TYPOGRAPHY.link}>
-                      {resendCooldown > 0
-                        ? `${copy.otpResendButton} (${resendCooldown}s)`
-                        : copy.otpResendButton}
-                    </Text>
+                    <Text style={SUNGA_TYPOGRAPHY.link}>{copy.editEmailButton}</Text>
                   </Pressable>
+
+                  <View style={styles.loginRow}>
+                    <Text style={SUNGA_TYPOGRAPHY.footerText}>
+                      Adresse déjà confirmée ?{' '}
+                    </Text>
+                    <Pressable
+                      onPress={() => onNavigateToLogin?.()}
+                      style={styles.loginTrigger}
+                      hitSlop={8}
+                    >
+                      <Text style={SUNGA_TYPOGRAPHY.link}>{copy.loginAction}</Text>
+                    </Pressable>
+                  </View>
                 </>
               ) : null}
 
@@ -1342,7 +1438,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
                         loading={isLoading}
                         onPress={() => {
                           if (verifiedUserId) {
-                            void runFinalization(verifiedUserId, activeOtpEmail);
+                            void runFinalization(verifiedUserId, pendingEmail);
                           }
                         }}
                       />
@@ -1372,7 +1468,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
               <Text style={styles.modalBody}>
                 {legalDocVisible === 'terms'
                   ? "SUNGA met en relation les particuliers et prestataires à Kinshasa. Les profils prestataires sont créés en attente de validation et leur badge de vérification est attribué exclusivement après examen."
-                  : 'Votre adresse email sert à votre authentification sécurisée par code OTP Supabase Auth. Vos données de profil et photos sont protégées par les règles RLS Supabase.'}
+                  : 'Votre adresse email et votre mot de passe servent à votre authentification sécurisée par lien de confirmation Supabase Auth. Vos données de profil et photos sont protégées par les règles RLS Supabase.'}
               </Text>
             </ScrollView>
             <Pressable
@@ -1659,15 +1755,28 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   noticeText: { flex: 1 },
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 14,
+  emailBadge: {
+    alignSelf: 'center',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: SUNGA_COLORS.border,
+    backgroundColor: SUNGA_COLORS.lightGray,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginBottom: 10,
   },
-  metaText: {
-    fontSize: 13,
-    fontWeight: '600',
+  emailBadgeText: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 15,
     color: SUNGA_COLORS.black,
+  },
+  spamHint: {
+    fontFamily: SUNGA_FONTS.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: SUNGA_COLORS.mediumGray,
+    textAlign: 'center',
+    marginBottom: 16,
   },
   resendBtn: {
     minHeight: 44,

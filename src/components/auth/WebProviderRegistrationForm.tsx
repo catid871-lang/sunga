@@ -169,7 +169,7 @@ export const WebProviderRegistrationForm: React.FC<
 
       {/* 5. Adresse email */}
       <WebAuthInput
-        label="Adresse email *"
+        label="Adresse e-mail *"
         isEmail
         leftIcon={<Mail className="h-5 w-5" />}
         value={value.email}
@@ -182,6 +182,38 @@ export const WebProviderRegistrationForm: React.FC<
         error={errors.email}
         entranceDelay={0.1}
       />
+
+      {/* 5b. Mot de passe & confirmation */}
+      <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+        <WebAuthInput
+          label="Mot de passe *"
+          isPassword
+          value={value.password}
+          onChange={(password) => {
+            onChangeValue({ ...value, password });
+            clearError('password');
+            clearError('confirmPassword');
+          }}
+          placeholder="8 caractères minimum"
+          autoComplete="new-password"
+          error={errors.password}
+          entranceDelay={0.105}
+        />
+
+        <WebAuthInput
+          label="Confirmer le mot de passe *"
+          isPassword
+          value={value.confirmPassword}
+          onChange={(confirmPassword) => {
+            onChangeValue({ ...value, confirmPassword });
+            clearError('confirmPassword');
+          }}
+          placeholder="Retapez le mot de passe"
+          autoComplete="new-password"
+          error={errors.confirmPassword}
+          entranceDelay={0.11}
+        />
+      </div>
 
       {/* 6. Catégorie professionnelle (chargée depuis public.categories) */}
       <div className="mb-4">

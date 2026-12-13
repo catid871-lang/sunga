@@ -23,6 +23,13 @@ export interface RegisterFlowCopy {
   providerFormSubtitle: string;
   providerSubmitLabel: string;
   providerVerificationReassurance: string;
+  verifyEmailTitle: string;
+  verifyEmailSubtitle: string;
+  resendEmailButton: string;
+  editEmailButton: string;
+  callbackLoadingTitle: string;
+  callbackLoadingSubtitle: string;
+  callbackExpiredTitle: string;
   otpTitle: string;
   otpSubtitle: string;
   otpVerifyButton: string;
@@ -72,15 +79,24 @@ const FR_COPY: RegisterFlowCopy = {
   providerFormTitle: 'Créons votre profil professionnel',
   providerFormSubtitle:
     'Présentez votre activité pour permettre aux clients de vous trouver.',
-  providerSubmitLabel: 'Continuer vers la vérification',
+  providerSubmitLabel: 'Créer mon compte prestataire',
   providerVerificationReassurance:
     'Aucune pièce d’identité ou certification n’est demandée ici. Vous pourrez compléter votre dossier de vérification ultérieurement depuis votre espace professionnel.',
-  otpTitle: 'Vérifiez votre adresse email',
+  verifyEmailTitle: 'Vérifiez votre adresse e-mail',
+  verifyEmailSubtitle:
+    'Nous vous avons envoyé un lien de confirmation. Ouvrez votre boîte e-mail et cliquez sur le lien pour activer votre compte SUNGA.',
+  resendEmailButton: "Renvoyer l'e-mail",
+  editEmailButton: 'Modifier mon adresse e-mail',
+  callbackLoadingTitle: 'Confirmation de votre adresse e-mail...',
+  callbackLoadingSubtitle:
+    'Nous vérifions votre lien de sécurité et préparons votre espace SUNGA.',
+  callbackExpiredTitle: 'Lien de confirmation expiré ou invalide',
+  otpTitle: 'Vérifiez votre adresse e-mail',
   otpSubtitle:
-    'Nous avons envoyé un code à 6 chiffres à votre adresse email. Saisissez-le pour confirmer votre compte.',
+    'Nous vous avons envoyé un lien de confirmation. Ouvrez votre boîte e-mail et cliquez sur le lien pour activer votre compte SUNGA.',
   otpVerifyButton: 'Vérifier',
-  otpResendButton: 'Renvoyer le code',
-  otpEditEmailButton: "Modifier l'adresse email",
+  otpResendButton: "Renvoyer l'e-mail",
+  otpEditEmailButton: 'Modifier mon adresse e-mail',
   finalizingTitle: 'Finalisation de votre compte SUNGA',
   finalizingSubtitle:
     'Nous enregistrons votre profil sécurisé et préparons votre espace.',
@@ -89,6 +105,7 @@ const FR_COPY: RegisterFlowCopy = {
 };
 
 const LN_COPY: RegisterFlowCopy = {
+  ...FR_COPY,
   stepIndicator: (step, total) => `Etambe ${step} na ${total}`,
   backLabel: 'Zonga',
   continueLabel: 'Koba',
@@ -125,15 +142,19 @@ const LN_COPY: RegisterFlowCopy = {
   providerFormTitle: 'Tósala profil na yo ya mosali misala',
   providerFormSubtitle:
     'Lakisa mosala na yo mpo bakiliya bákoka kokuta yo.',
-  providerSubmitLabel: 'Koba na bolukiluki ya email',
+  providerSubmitLabel: 'Kosala konte ya mosali misala',
   providerVerificationReassurance:
     'Mikanda ya mboka to ya mosala esengami awa te. Okokoka kotinda yango na sima na esika na yo ya mosali misala.',
-  otpTitle: 'Tala adresse email na yo',
+  verifyEmailTitle: 'Tala adresse e-mail na yo',
+  verifyEmailSubtitle:
+    'Totindeli yo lien ya kondimisa. Fungola boîte e-mail na yo mpe fina lien mpo na kopesa konte na yo ya SUNGA nzela.',
+  resendEmailButton: 'Tinda lisusu e-mail',
+  editEmailButton: 'Bongisa adresse e-mail na ngai',
+  otpTitle: 'Tala adresse e-mail na yo',
   otpSubtitle:
-    'Totindi kode ya banimero 6 na adresse email na yo. Koma yango mpo na kondimisa konte na yo.',
-  otpVerifyButton: 'Ndimisa',
-  otpResendButton: 'Tinda lisusu kode',
-  otpEditEmailButton: 'Bongisa adresse email',
+    'Totindeli yo lien ya kondimisa. Fungola boîte e-mail na yo mpe fina lien mpo na kopesa konte na yo ya SUNGA nzela.',
+  otpResendButton: 'Tinda lisusu e-mail',
+  otpEditEmailButton: 'Bongisa adresse e-mail na ngai',
   finalizingTitle: 'Kosilisa kosala konte na yo ya SUNGA',
   finalizingSubtitle:
     'Tozali kobomba profil na yo na bokengi mpe kolengela esika na yo.',
@@ -142,6 +163,7 @@ const LN_COPY: RegisterFlowCopy = {
 };
 
 const EN_COPY: RegisterFlowCopy = {
+  ...FR_COPY,
   stepIndicator: (step, total) => `Step ${step} of ${total}`,
   backLabel: 'Back',
   continueLabel: 'Continue',
@@ -178,15 +200,24 @@ const EN_COPY: RegisterFlowCopy = {
   providerFormTitle: 'Let’s create your professional profile',
   providerFormSubtitle:
     'Present your activity so clients in Kinshasa can find you.',
-  providerSubmitLabel: 'Continue to verification',
+  providerSubmitLabel: 'Create my provider account',
   providerVerificationReassurance:
     'No ID card or certification is required in this step. You can submit verification documents later from your provider space.',
-  otpTitle: 'Verify your email address',
+  verifyEmailTitle: 'Check your email address',
+  verifyEmailSubtitle:
+    'We sent you a confirmation link. Open your inbox and click the link to activate your SUNGA account.',
+  resendEmailButton: 'Resend email',
+  editEmailButton: 'Change my email address',
+  callbackLoadingTitle: 'Confirming your email address...',
+  callbackLoadingSubtitle:
+    'We are verifying your confirmation link and preparing your SUNGA space.',
+  callbackExpiredTitle: 'Confirmation link expired or invalid',
+  otpTitle: 'Check your email address',
   otpSubtitle:
-    'We sent a 6-digit code to your email address. Enter it below to confirm your account.',
+    'We sent you a confirmation link. Open your inbox and click the link to activate your SUNGA account.',
   otpVerifyButton: 'Verify',
-  otpResendButton: 'Resend code',
-  otpEditEmailButton: 'Change email address',
+  otpResendButton: 'Resend email',
+  otpEditEmailButton: 'Change my email address',
   finalizingTitle: 'Finalizing your SUNGA account',
   finalizingSubtitle:
     'Saving your secure profile and preparing your workspace.',
@@ -211,11 +242,15 @@ const SW_COPY: RegisterFlowCopy = {
   clientFormTitle: 'Tuunde akaunti yako ya mteja',
   clientSubmitLabel: 'Unda akaunti yangu',
   providerFormTitle: 'Tuunde wasifu wako wa kitaalamu',
-  providerSubmitLabel: 'Endelea kwenye uthibitisho',
+  providerSubmitLabel: 'Unda akaunti yangu ya mtoa huduma',
+  verifyEmailTitle: 'Thibitisha barua pepe yako',
+  verifyEmailSubtitle:
+    'Tumekutumia kiungo cha uthibitisho. Fungua barua pepe yako na ubofye kiungo hicho ili kuwasha akaunti yako ya SUNGA.',
+  resendEmailButton: 'Tuma tena barua pepe',
+  editEmailButton: 'Badilisha barua pepe yangu',
   otpTitle: 'Thibitisha barua pepe yako',
-  otpVerifyButton: 'Thibitisha',
-  otpResendButton: 'Tuma tena msimbo',
-  otpEditEmailButton: 'Badilisha barua pepe',
+  otpResendButton: 'Tuma tena barua pepe',
+  otpEditEmailButton: 'Badilisha barua pepe yangu',
 };
 
 const KG_COPY: RegisterFlowCopy = {
@@ -235,11 +270,15 @@ const KG_COPY: RegisterFlowCopy = {
   clientFormTitle: 'Beto sala konte na nge ya kiliya',
   clientSubmitLabel: 'Sala konte na mono',
   providerFormTitle: 'Beto sala profil na nge ya kisalu',
-  providerSubmitLabel: 'Landa na ndimisa ya email',
-  otpTitle: 'Tala adresi email na nge',
-  otpVerifyButton: 'Ndimisa',
-  otpResendButton: 'Tinda diaka kode',
-  otpEditEmailButton: 'Soba adresi email',
+  providerSubmitLabel: 'Sala konte na mono ya kisalu',
+  verifyEmailTitle: 'Tala adresi e-mail na nge',
+  verifyEmailSubtitle:
+    'Beto me tindila nge lien ya ndimisa. Kangula e-mail na nge mpi niema lien sambu na kukangula konte na nge ya SUNGA.',
+  resendEmailButton: 'Tinda diaka e-mail',
+  editEmailButton: 'Soba adresi e-mail na mono',
+  otpTitle: 'Tala adresi e-mail na nge',
+  otpResendButton: 'Tinda diaka e-mail',
+  otpEditEmailButton: 'Soba adresi e-mail na mono',
 };
 
 const LUA_COPY: RegisterFlowCopy = {
@@ -259,11 +298,15 @@ const LUA_COPY: RegisterFlowCopy = {
   clientFormTitle: 'Tuenze konte webe wa musumbi',
   clientSubmitLabel: 'Enza konte wanyi',
   providerFormTitle: 'Tuenze profil webe wa mudimu',
-  providerSubmitLabel: 'Tungunuka ku dijadika dia email',
-  otpTitle: 'Jadika adrese webe wa email',
-  otpVerifyButton: 'Jadika',
-  otpResendButton: 'Tuma kabidi kode',
-  otpEditEmailButton: 'Shintulula email',
+  providerSubmitLabel: 'Enza konte wanyi wa mudimu',
+  verifyEmailTitle: 'Jadika adrese webe wa e-mail',
+  verifyEmailSubtitle:
+    'Tudi bakutumine lien wa dijadika. Kangula boite yebe ya e-mail ne tuata pa lien bua kuakija konte webe wa SUNGA.',
+  resendEmailButton: 'Tuma kabidi e-mail',
+  editEmailButton: 'Shintulula e-mail wanyi',
+  otpTitle: 'Jadika adrese webe wa e-mail',
+  otpResendButton: 'Tuma kabidi e-mail',
+  otpEditEmailButton: 'Shintulula e-mail wanyi',
 };
 
 export const REGISTER_FLOW_LOCALES: Record<RegistrationLanguageCode, RegisterFlowCopy> = {

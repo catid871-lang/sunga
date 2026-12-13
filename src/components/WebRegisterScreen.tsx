@@ -2,49 +2,40 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
-  CheckCircle2,
-  Clock,
   Loader2,
   RefreshCw,
-  ShieldCheck,
 } from 'lucide-react';
 import { getRegisterFlowCopy } from '../i18n/registerLocales';
 import { useSungaI18n } from '../i18n';
 import {
+  blobToDataUrl,
+  clearPendingRegistrationDraft,
   fetchActiveCategories,
   finalizeSungaRegistration,
   RegistrationFailureStage,
+  savePendingRegistrationDraft,
   SupabaseCategoryOption,
 } from '../services/registrationService';
-import { requestEmailOtp, verifyEmailOtp } from '../services/supabaseClient';
+import {
+  getAuthCallbackRedirectUrl,
+  resendSignupConfirmationEmail,
+  signUpWithEmailPassword,
+} from '../services/supabaseClient';
 import {
   AccountType,
-  canRequestOtpResend,
-  canVerifyOtpAttempt,
   ClientRegisterFormInput,
-  createInitialOtpThrottleState,
-  formatOtpCountdown,
-  getOtpRemainingSeconds,
-  getOtpResendCooldownSeconds,
-  isOtpCodeValid,
   isRegistrationLanguageCode,
-  maskEmailAddress,
-  OTP_MAX_VERIFY_ATTEMPTS,
-  OtpThrottleState,
   ProviderRegisterFormInput,
-  recordOtpVerificationFailure,
   RegistrationLanguageCode,
-  validateOtpInput,
 } from '../utils/authValidation';
-import { OtpSixBoxInput } from './auth/OtpSixBoxInput';
 import { SelectedAvatarAsset } from './auth/WebAvatarPickerCropper';
 import { WebClientRegistrationForm } from './auth/WebClientRegistrationForm';
 import { WebProviderRegistrationForm } from './auth/WebProviderRegistrationForm';
 import { WebRegistrationLanguageStep } from './auth/WebRegistrationLanguageStep';
 import { WebRegistrationRoleStep } from './auth/WebRegistrationRoleStep';
+import { WebVerifyEmailPendingCard } from './auth/WebVerifyEmailPendingCard';
 import { WebBrandHeader } from './WebBrandHeader';
 import { WebGlassCard } from './WebGlassCard';
-import { WebPrimaryButton } from './WebPrimaryButton';
 
 export interface RegisterSuccessSeed {
   authUserId: string;
@@ -70,17 +61,22 @@ export interface RegisterSuccessSeed {
 }
 
 interface WebRegisterScreenProps {
-  onNavigateToLogin: () => void;
+  onNavigateToLogin: (prefillEmail?: string) => void;
   onRegisterSuccess: (seed: RegisterSuccessSeed) => void;
 }
 
-type RegisterStep = 'language' | 'account_type' | 'details' | 'otp' | 'finalizing';
+type RegisterStep =
+  | 'language'
+  | 'account_type'
+  | 'details'
+  | 'verify_email'
+  | 'finalizing';
 
 const STEP_ORDER: readonly RegisterStep[] = [
   'language',
   'account_type',
   'details',
-  'otp',
+  'verify_email',
   'finalizing',
 ];
 
@@ -102,6 +98,8 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
     firstName: '',
     lastName: '',
     email: '',
+    password: '',
+    confirmPassword: '',
     commune: '',
     quartier: '',
     acceptedTerms: false,
@@ -113,6 +111,8 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
     lastName: '',
     displayName: '',
     email: '',
+    password: '',
+    confirmPassword: '',
     categoryId: '',
     bio: '',
     yearsExperience: '',
@@ -142,12 +142,11 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
   const [categoriesLoading, setCategoriesLoading] = useState(false);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
 
-  // État OTP Supabase Auth
-  const [activeOtpEmail, setActiveOtpEmail] = useState('');
-  const [otpCode, setOtpCode] = useState('');
-  const [otpError, setOtpError] = useState<string | undefined>(undefined);
-  const [throttle, setThrottle] = useState<OtpThrottleState | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  // État vérification par lien e-mail
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [verifyStatusMessage, setVerifyStatusMessage] = useState<string | null>(null);
+  const [verifyErrorMessage, setVerifyErrorMessage] = useState<string | null>(null);
 
   // État Finalisation & Reprise idempotente
   const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
@@ -180,10 +179,12 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
   }, [accountType, step, categories.length]);
 
   useEffect(() => {
-    if (step !== 'otp') return;
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
     return () => window.clearInterval(timer);
-  }, [step]);
+  }, [resendCooldown]);
 
   const handleSelectLanguage = (code: RegistrationLanguageCode) => {
     setPreferredLanguage(code);
@@ -210,39 +211,6 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
       commune: clientForm.commune,
       quartier: clientForm.quartier.trim(),
     };
-  };
-
-  const sendOtpAndAdvance = async (normalizedEmail: string) => {
-    setNoticeMessage(null);
-    setIsLoading(true);
-
-    try {
-      const outcome = await requestEmailOtp({
-        email: normalizedEmail,
-        shouldCreateUser: true,
-        metadata: buildInformativeMetadata(),
-      });
-
-      if (!outcome.success) {
-        setNoticeMessage(
-          outcome.errorMessage || "Impossible d'envoyer le code de vérification par email.",
-        );
-        return;
-      }
-
-      const now = Date.now();
-      setNowMs(now);
-      setActiveOtpEmail(normalizedEmail);
-      setThrottle(createInitialOtpThrottleState(now, 0));
-      setOtpCode('');
-      setOtpError(undefined);
-      setNoticeMessage(
-        `Un code de vérification à 6 chiffres a été envoyé à ${maskEmailAddress(normalizedEmail)}.`,
-      );
-      setStep('otp');
-    } finally {
-      setIsLoading(false);
-    }
   };
 
   const runFinalization = async (
@@ -312,6 +280,8 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
         return;
       }
 
+      clearPendingRegistrationDraft();
+
       onRegisterSuccess({
         authUserId: result.authUserId ?? authUserId,
         preferredLanguage,
@@ -356,89 +326,126 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
     }
   };
 
-  const handleVerifyRegistrationOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSignUpAndSendConfirmationLink = async (
+    normalizedEmail: string,
+    password: string,
+    providerNumbers?: {
+      yearsExperience: number | null;
+      minPrice: number | null;
+      maxPrice: number | null;
+    },
+  ) => {
     setNoticeMessage(null);
-
-    if (throttle) {
-      const gate = canVerifyOtpAttempt(throttle, nowMs);
-      if (!gate.allowed) {
-        setOtpError(gate.reason);
-        return;
-      }
-    }
-
-    const codeCheck = validateOtpInput(otpCode);
-    if (!codeCheck.isValid) {
-      setOtpError(codeCheck.error);
-      return;
-    }
-
-    setOtpError(undefined);
+    setVerifyStatusMessage(null);
+    setVerifyErrorMessage(null);
     setIsLoading(true);
 
     try {
-      const targetEmail = activeOtpEmail.trim().toLowerCase();
-      const outcome = await verifyEmailOtp({
-        email: targetEmail,
-        token: codeCheck.sanitizedCode,
+      const selectedCategory =
+        accountType === 'provider'
+          ? categories.find((c) => c.id === providerForm.categoryId) ?? null
+          : null;
+
+      // Sauvegarder temporairement les infos non sensibles du profil (jamais le mot de passe)
+      // pour finaliser automatiquement lors du retour via /auth/callback
+      const avatarDataUrl = avatar?.upload
+        ? await blobToDataUrl(avatar.upload.blob)
+        : null;
+
+      savePendingRegistrationDraft({
+        email: normalizedEmail,
+        preferredLanguage,
+        accountType: accountType ?? 'client',
+        firstName:
+          accountType === 'provider'
+            ? providerForm.firstName
+            : clientForm.firstName,
+        lastName:
+          accountType === 'provider'
+            ? providerForm.lastName
+            : clientForm.lastName,
+        commune:
+          accountType === 'provider'
+            ? providerForm.commune
+            : clientForm.commune,
+        quartier:
+          accountType === 'provider'
+            ? providerForm.quartier
+            : clientForm.quartier,
+        displayName:
+          accountType === 'provider' ? providerForm.displayName : undefined,
+        category: selectedCategory,
+        bio: accountType === 'provider' ? providerForm.bio : undefined,
+        yearsExperience: providerNumbers?.yearsExperience ?? null,
+        minPrice: providerNumbers?.minPrice ?? null,
+        maxPrice: providerNumbers?.maxPrice ?? null,
+        serviceAreas:
+          accountType === 'provider' ? providerForm.serviceAreas : [],
+        avatarDataUrl,
+        avatarMimeType: avatar?.upload.mimeType ?? null,
+        avatarSizeBytes: avatar?.upload.sizeBytes ?? null,
+        savedAtIso: new Date().toISOString(),
       });
 
-      if (!outcome.success || !outcome.user) {
-        if (throttle) {
-          setThrottle((prev) => (prev ? recordOtpVerificationFailure(prev) : prev));
-        }
-        setOtpError(outcome.errorMessage || 'Code OTP invalide ou expiré.');
+      const outcome = await signUpWithEmailPassword({
+        email: normalizedEmail,
+        password,
+        emailRedirectTo: getAuthCallbackRedirectUrl(),
+        metadata: buildInformativeMetadata(),
+      });
+
+      if (!outcome.success) {
+        setNoticeMessage(
+          outcome.errorMessage ||
+            "Impossible de créer votre compte et d'envoyer le lien de confirmation.",
+        );
         return;
       }
 
-      const confirmedUid = outcome.user.id;
-      const confirmedEmail = outcome.user.email ?? targetEmail;
-      setVerifiedUserId(confirmedUid);
+      setPendingEmail(normalizedEmail);
 
-      await runFinalization(confirmedUid, confirmedEmail, false);
+      // Cas où la confirmation par e-mail est déjà validée et une session existe
+      if (!outcome.requiresEmailConfirmation && outcome.session && outcome.user) {
+        setVerifiedUserId(outcome.user.id);
+        await runFinalization(
+          outcome.user.id,
+          outcome.user.email ?? normalizedEmail,
+          false,
+        );
+        return;
+      }
+
+      // Cas nominal : Supabase a envoyé un lien de confirmation par e-mail
+      setResendCooldown(60);
+      setStep('verify_email');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleResendOtp = async () => {
-    if (isLoading) return;
-    if (throttle) {
-      const resendCheck = canRequestOtpResend(throttle, nowMs);
-      if (!resendCheck.allowed) {
-        setNoticeMessage(
-          `Veuillez patienter ${resendCheck.remainingCooldownSeconds} s avant de demander un nouveau code.`,
-        );
-        return;
-      }
-    }
-
+  const handleResendConfirmationLink = async () => {
+    if (isLoading || resendCooldown > 0 || !pendingEmail) return;
     setIsLoading(true);
-    setNoticeMessage(null);
-    setOtpError(undefined);
+    setVerifyStatusMessage(null);
+    setVerifyErrorMessage(null);
 
     try {
-      const targetEmail = activeOtpEmail.trim().toLowerCase();
-      const outcome = await requestEmailOtp({
-        email: targetEmail,
-        shouldCreateUser: true,
-        metadata: buildInformativeMetadata(),
+      const outcome = await resendSignupConfirmationEmail({
+        email: pendingEmail,
+        emailRedirectTo: getAuthCallbackRedirectUrl(),
       });
 
       if (!outcome.success) {
-        setNoticeMessage(outcome.errorMessage || 'Échec du renvoi du code OTP.');
+        setVerifyErrorMessage(
+          outcome.errorMessage ||
+            "Impossible de renvoyer l'e-mail de confirmation.",
+        );
         return;
       }
 
-      const now = Date.now();
-      setNowMs(now);
-      setThrottle((prev) =>
-        createInitialOtpThrottleState(now, (prev?.resendCount ?? 0) + 1),
-      );
-      setOtpCode('');
-      setNoticeMessage(
-        `Un nouveau code à 6 chiffres vient d'être envoyé à ${maskEmailAddress(targetEmail)}.`,
+      setResendCooldown(60);
+      setVerifyStatusMessage(
+        `Un nouveau lien de confirmation vient d'être envoyé à ${pendingEmail}.`,
       );
     } finally {
       setIsLoading(false);
@@ -447,7 +454,9 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
 
   const handleBackNavigation = () => {
     setNoticeMessage(null);
-    setOtpError(undefined);
+    setVerifyStatusMessage(null);
+    setVerifyErrorMessage(null);
+
     if (step === 'language') {
       onNavigateToLogin();
       return;
@@ -460,24 +469,18 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
       setStep('account_type');
       return;
     }
-    if (step === 'otp') {
+    if (step === 'verify_email') {
       setStep('details');
       return;
     }
     if (step === 'finalizing' && !verifiedUserId) {
-      setStep('otp');
+      setStep('verify_email');
     }
   };
 
   const currentStepNumber = STEP_ORDER.indexOf(step) + 1;
   const totalSteps = 5;
   const progressPercent = Math.round((currentStepNumber / totalSteps) * 100);
-
-  const expirySeconds = throttle ? getOtpRemainingSeconds(throttle, nowMs) : 0;
-  const resendCooldown = throttle ? getOtpResendCooldownSeconds(throttle, nowMs) : 0;
-  const attemptsLeft = throttle
-    ? Math.max(0, OTP_MAX_VERIFY_ATTEMPTS - throttle.failedAttempts)
-    : OTP_MAX_VERIFY_ATTEMPTS;
 
   const cardWidthClass =
     step === 'account_type' || (step === 'details' && accountType === 'provider')
@@ -496,7 +499,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
           >
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             <span>
-              {step === 'otp' ? copy.otpEditEmailButton : copy.backLabel}
+              {step === 'verify_email' ? copy.editEmailButton : copy.backLabel}
             </span>
           </button>
         ) : (
@@ -529,7 +532,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             copy={copy}
             onSelectLanguage={handleSelectLanguage}
             onContinue={() => setStep('account_type')}
-            onNavigateToLogin={onNavigateToLogin}
+            onNavigateToLogin={() => onNavigateToLogin()}
           />
         ) : null}
 
@@ -557,7 +560,10 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             onChangeAvatar={setAvatar}
             onSubmit={(normalizedEmail) => {
               setClientForm((prev) => ({ ...prev, email: normalizedEmail }));
-              void sendOtpAndAdvance(normalizedEmail);
+              void handleSignUpAndSendConfirmationLink(
+                normalizedEmail,
+                clientForm.password,
+              );
             }}
           />
         ) : null}
@@ -583,106 +589,34 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
               maxPrice,
             }) => {
               setProviderForm((prev) => ({ ...prev, email: normalizedEmail }));
-              setParsedProviderNumbers({ yearsExperience, minPrice, maxPrice });
-              void sendOtpAndAdvance(normalizedEmail);
+              const nums = { yearsExperience, minPrice, maxPrice };
+              setParsedProviderNumbers(nums);
+              void handleSignUpAndSendConfirmationLink(
+                normalizedEmail,
+                providerForm.password,
+                nums,
+              );
             }}
           />
         ) : null}
 
-        {/* Étape 4 : Vérification Email OTP à 6 chiffres */}
-        {step === 'otp' ? (
-          <form onSubmit={handleVerifyRegistrationOtp} noValidate>
-            <div className="mb-5 text-center">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FF7900]/12 text-[#FF7900]">
-                <ShieldCheck className="h-6 w-6" aria-hidden="true" />
-              </div>
-              <h2 className="text-[1.5rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-                {copy.otpTitle}
-              </h2>
-              <p className="mt-2 text-[0.9375rem] leading-6 text-[#4D4D4D] dark:text-[#CBD5E1]">
-                {copy.otpSubtitle}
-              </p>
-              <p className="mt-1 text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-                {maskEmailAddress(activeOtpEmail)}
-              </p>
-            </div>
-
-            <OtpSixBoxInput
-              label="Code de vérification (6 chiffres)"
-              value={otpCode}
-              onChange={(next) => {
-                setOtpCode(next);
-                if (otpError) setOtpError(undefined);
-              }}
-              error={otpError}
-              disabled={isLoading}
-            />
-
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2] dark:bg-[#1E293B] px-3.5 py-2.5 text-[0.8125rem] tabular-nums">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#000000] dark:text-[#FFFFFF]">
-                <Clock className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
-                {expirySeconds > 0
-                  ? `Expiration : ${formatOtpCountdown(expirySeconds)}`
-                  : 'Code expiré'}
-              </span>
-              <span className="font-bold text-[#737373] dark:text-[#CBD5E1]">
-                Tentatives : {attemptsLeft} / {OTP_MAX_VERIFY_ATTEMPTS}
-              </span>
-            </div>
-
-            {noticeMessage ? (
-              <div
-                role="status"
-                aria-live="polite"
-                className="mb-4 flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] px-3.5 py-3 text-[0.9375rem] leading-5 text-[#000000] dark:text-[#FFFFFF]"
-              >
-                <CheckCircle2
-                  className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7900]"
-                  aria-hidden="true"
-                />
-                <span>{noticeMessage}</span>
-              </div>
-            ) : null}
-
-            <WebPrimaryButton
-              label={copy.otpVerifyButton}
-              disabled={
-                !isOtpCodeValid(otpCode) ||
-                attemptsLeft === 0 ||
-                expirySeconds === 0
-              }
-              loading={isLoading}
-              entranceDelay={0.08}
-            />
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setStep('details');
-                  setOtpError(undefined);
-                  setNoticeMessage(null);
-                }}
-                className="min-h-[44px] cursor-pointer px-2 text-[0.875rem] font-bold text-[#737373] dark:text-[#CBD5E1] hover:text-[#000000] dark:hover:text-[#FFFFFF]"
-              >
-                {copy.otpEditEmailButton}
-              </button>
-
-              <button
-                type="button"
-                disabled={resendCooldown > 0 || isLoading}
-                onClick={handleResendOtp}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 px-2 text-[0.875rem] font-bold text-[#FF7900] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                <span>
-                  {resendCooldown > 0
-                    ? `${copy.otpResendButton} (${resendCooldown} s)`
-                    : copy.otpResendButton}
-                </span>
-              </button>
-            </div>
-          </form>
+        {/* Étape 4 : Vérification par lien envoyé par e-mail */}
+        {step === 'verify_email' ? (
+          <WebVerifyEmailPendingCard
+            copy={copy}
+            email={pendingEmail}
+            resendCooldownSeconds={resendCooldown}
+            isResending={isLoading}
+            statusMessage={verifyStatusMessage}
+            errorMessage={verifyErrorMessage}
+            onResendEmail={() => void handleResendConfirmationLink()}
+            onEditEmail={() => {
+              setStep('details');
+              setVerifyStatusMessage(null);
+              setVerifyErrorMessage(null);
+            }}
+            onNavigateToLogin={() => onNavigateToLogin(pendingEmail)}
+          />
         ) : null}
 
         {/* Étape 5 : Finalisation et reprise idempotente en cas d'erreur */}
@@ -712,8 +646,8 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
                   {finalizationError.message}
                 </p>
                 <p className="mt-2 text-[0.8125rem] font-medium text-[#737373] dark:text-[#94A3B8]">
-                  Votre email est déjà confirmé et votre session reste active : aucun
-                  deuxième compte ne sera créé.
+                  Votre e-mail est déjà confirmé et votre session reste active :
+                  aucun deuxième compte ne sera créé.
                 </p>
 
                 <div className="mt-5 space-y-2.5">
@@ -722,7 +656,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
                     disabled={isLoading || !verifiedUserId}
                     onClick={() => {
                       if (verifiedUserId) {
-                        void runFinalization(verifiedUserId, activeOtpEmail, false);
+                        void runFinalization(verifiedUserId, pendingEmail, false);
                       }
                     }}
                     className="flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#FF7900] px-5 font-bold text-[#FFFFFF] hover:bg-[#FF922E] disabled:opacity-60"
@@ -737,7 +671,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
                       disabled={isLoading || !verifiedUserId}
                       onClick={() => {
                         if (verifiedUserId) {
-                          void runFinalization(verifiedUserId, activeOtpEmail, true);
+                          void runFinalization(verifiedUserId, pendingEmail, true);
                         }
                       }}
                       className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C] px-5 font-bold text-[#000000] dark:text-[#FFFFFF] hover:border-[#FF7900]"

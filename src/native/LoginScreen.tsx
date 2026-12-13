@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -14,31 +14,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { User } from '@supabase/supabase-js';
-import { requestEmailOtp, verifyEmailOtp } from '../services/supabaseClient';
 import {
-  canRequestOtpResend,
-  canVerifyOtpAttempt,
-  createInitialOtpThrottleState,
-  formatOtpCountdown,
-  getOtpRemainingSeconds,
-  getOtpResendCooldownSeconds,
-  isOtpCodeValid,
-  isValidEmail,
-  maskEmailAddress,
-  OTP_MAX_VERIFY_ATTEMPTS,
-  OtpThrottleState,
-  recordOtpVerificationFailure,
-  sanitizeOtpDigits,
-  validateEmailInput,
-  validateOtpInput,
-} from '../utils/authValidation';
+  getAuthCallbackRedirectUrl,
+  resendSignupConfirmationEmail,
+  signInWithEmailPassword,
+} from '../services/supabaseClient';
+import { isValidEmail, validateEmailInput } from '../utils/authValidation';
 import { AuthInput } from './components/AuthInput';
 import { BackgroundEffects } from './components/BackgroundEffects';
 import { BrandHeader } from './components/BrandHeader';
 import { GlassCard } from './components/GlassCard';
 import { PrimaryButton } from './components/PrimaryButton';
 import { SUNGA_COLORS, SUNGA_SURFACES } from './theme/colors';
-import { SUNGA_TYPOGRAPHY } from './theme/typography';
+import { SUNGA_FONTS, SUNGA_TYPOGRAPHY } from './theme/typography';
 
 export interface LoginScreenProps {
   onNavigateToRegister?: () => void;
@@ -52,95 +40,49 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const { height, width } = useWindowDimensions();
   const isCompactScreen = height < 680 || width < 360;
 
-  const [step, setStep] = useState<'email' | 'otp'>('email');
-  const [isRecoveryMode, setIsRecoveryMode] = useState(false);
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState<string | undefined>(undefined);
-  const [otpCode, setOtpCode] = useState('');
-  const [otpError, setOtpError] = useState<string | undefined>(undefined);
-  const [throttle, setThrottle] = useState<OtpThrottleState | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isResending, setIsResending] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [resendSuccess, setResendSuccess] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (step !== 'otp') return;
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [step]);
-
-  const handleRequestOtp = async () => {
+  const handleSignIn = async () => {
     Keyboard.dismiss();
     setFeedbackMessage(null);
+    setResendSuccess(null);
+    setUnconfirmedEmail(null);
 
-    const check = validateEmailInput(email);
-    if (!check.isValid) {
-      setEmailError(check.error);
+    const emailCheck = validateEmailInput(email);
+    if (!emailCheck.isValid) {
+      setEmailError(emailCheck.error);
+      return;
+    }
+    if (!password) {
+      setPasswordError('Saisissez votre mot de passe.');
       return;
     }
 
     setEmailError(undefined);
+    setPasswordError(undefined);
     setIsLoading(true);
 
     try {
-      const outcome = await requestEmailOtp({
-        email: check.normalizedEmail,
-        shouldCreateUser: false,
-      });
-
-      if (!outcome.success) {
-        setFeedbackMessage(
-          outcome.errorMessage || "Impossible d'envoyer le code OTP par email.",
-        );
-        return;
-      }
-
-      const now = Date.now();
-      setNowMs(now);
-      setThrottle(createInitialOtpThrottleState(now, 0));
-      setOtpCode('');
-      setOtpError(undefined);
-      setFeedbackMessage(
-        `Un code à 6 chiffres a été envoyé à ${maskEmailAddress(check.normalizedEmail)}.`,
-      );
-      setStep('otp');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    Keyboard.dismiss();
-    setFeedbackMessage(null);
-
-    if (throttle) {
-      const gate = canVerifyOtpAttempt(throttle, nowMs);
-      if (!gate.allowed) {
-        setOtpError(gate.reason);
-        return;
-      }
-    }
-
-    const codeCheck = validateOtpInput(otpCode);
-    if (!codeCheck.isValid) {
-      setOtpError(codeCheck.error);
-      return;
-    }
-
-    setOtpError(undefined);
-    setIsLoading(true);
-
-    try {
-      const outcome = await verifyEmailOtp({
-        email: email.trim().toLowerCase(),
-        token: codeCheck.sanitizedCode,
+      const outcome = await signInWithEmailPassword({
+        email: emailCheck.normalizedEmail,
+        password,
       });
 
       if (!outcome.success || !outcome.user) {
-        if (throttle) {
-          setThrottle((prev) => (prev ? recordOtpVerificationFailure(prev) : prev));
+        if (outcome.emailNotConfirmed) {
+          setUnconfirmedEmail(emailCheck.normalizedEmail);
         }
-        setOtpError(outcome.errorMessage || 'Code OTP invalide ou expiré.');
+        setFeedbackMessage(
+          outcome.errorMessage || 'Adresse e-mail ou mot de passe incorrect.',
+        );
         return;
       }
 
@@ -150,53 +92,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
-  const handleResendOtp = async () => {
-    if (isLoading) return;
-    if (throttle) {
-      const resendCheck = canRequestOtpResend(throttle, nowMs);
-      if (!resendCheck.allowed) {
+  const handleResendConfirmation = async () => {
+    if (!unconfirmedEmail || isResending) return;
+    setIsResending(true);
+    setResendSuccess(null);
+    try {
+      const res = await resendSignupConfirmationEmail({
+        email: unconfirmedEmail,
+        emailRedirectTo: getAuthCallbackRedirectUrl(),
+      });
+      if (!res.success) {
         setFeedbackMessage(
-          `Veuillez patienter ${resendCheck.remainingCooldownSeconds} s avant de renvoyer un code.`,
+          res.errorMessage || "Impossible de renvoyer l'e-mail de confirmation.",
         );
         return;
       }
-    }
-
-    setIsLoading(true);
-    setFeedbackMessage(null);
-    setOtpError(undefined);
-
-    try {
-      const normalizedEmail = email.trim().toLowerCase();
-      const outcome = await requestEmailOtp({
-        email: normalizedEmail,
-        shouldCreateUser: false,
-      });
-
-      if (!outcome.success) {
-        setFeedbackMessage(outcome.errorMessage || 'Échec du renvoi du code OTP.');
-        return;
-      }
-
-      const now = Date.now();
-      setNowMs(now);
-      setThrottle((prev) =>
-        createInitialOtpThrottleState(now, (prev?.resendCount ?? 0) + 1),
-      );
-      setOtpCode('');
-      setFeedbackMessage(
-        `Nouveau code à 6 chiffres envoyé à ${maskEmailAddress(normalizedEmail)}.`,
+      setResendSuccess(
+        `Un nouveau lien de confirmation a été envoyé à ${unconfirmedEmail}.`,
       );
     } finally {
-      setIsLoading(false);
+      setIsResending(false);
     }
   };
-
-  const expirySeconds = throttle ? getOtpRemainingSeconds(throttle, nowMs) : 0;
-  const resendCooldown = throttle ? getOtpResendCooldownSeconds(throttle, nowMs) : 0;
-  const attemptsLeft = throttle
-    ? Math.max(0, OTP_MAX_VERIFY_ATTEMPTS - throttle.failedAttempts)
-    : OTP_MAX_VERIFY_ATTEMPTS;
 
   return (
     <View style={styles.root}>
@@ -226,183 +143,115 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <BrandHeader compact={isCompactScreen} />
 
             <GlassCard compact={isCompactScreen}>
-              {step === 'email' ? (
-                <>
-                  <View style={[styles.cardHeader, isCompactScreen && styles.cardHeaderCompact]}>
-                    <Text style={SUNGA_TYPOGRAPHY.title}>
-                      {isRecoveryMode ? "Récupération d'accès" : 'Bon retour !'}
-                    </Text>
-                    <Text style={[SUNGA_TYPOGRAPHY.subtitle, styles.subtitle]}>
-                      {isRecoveryMode
-                        ? 'Saisissez votre adresse email pour recevoir un code à 6 chiffres.'
-                        : 'Connectez-vous exclusivement avec votre adresse email.'}
-                    </Text>
-                  </View>
+              <View style={[styles.cardHeader, isCompactScreen && styles.cardHeaderCompact]}>
+                <Text style={SUNGA_TYPOGRAPHY.title}>Bon retour !</Text>
+                <Text style={[SUNGA_TYPOGRAPHY.subtitle, styles.subtitle]}>
+                  Connectez-vous avec votre adresse e-mail et votre mot de passe.
+                </Text>
+              </View>
 
-                  <AuthInput
-                    label="Adresse email"
-                    leftIconName="mail-outline"
-                    value={email}
-                    onChangeText={(text) => {
-                      setEmail(text);
-                      if (emailError) setEmailError(undefined);
-                      if (feedbackMessage) setFeedbackMessage(null);
-                    }}
-                    placeholder="exemple@domaine.com"
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    returnKeyType="done"
-                    onSubmitEditing={() => {
-                      if (isValidEmail(email) && !isLoading) {
-                        void handleRequestOtp();
-                      }
-                    }}
-                    error={emailError}
-                    entranceDelayMs={360}
+              <AuthInput
+                label="Adresse e-mail"
+                leftIconName="mail-outline"
+                value={email}
+                onChangeText={(text) => {
+                  setEmail(text);
+                  if (emailError) setEmailError(undefined);
+                  if (feedbackMessage) setFeedbackMessage(null);
+                  if (unconfirmedEmail) setUnconfirmedEmail(null);
+                }}
+                placeholder="exemple@domaine.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="next"
+                error={emailError}
+                entranceDelayMs={240}
+              />
+
+              <AuthInput
+                label="Mot de passe"
+                leftIconName="lock-closed-outline"
+                value={password}
+                onChangeText={(text) => {
+                  setPassword(text);
+                  if (passwordError) setPasswordError(undefined);
+                  if (feedbackMessage) setFeedbackMessage(null);
+                }}
+                placeholder="Votre mot de passe"
+                isPassword
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="done"
+                onSubmitEditing={() => {
+                  if (isValidEmail(email) && password.length > 0 && !isLoading) {
+                    void handleSignIn();
+                  }
+                }}
+                error={passwordError}
+                entranceDelayMs={320}
+              />
+
+              {feedbackMessage ? (
+                <View style={styles.noticeBanner} accessibilityLiveRegion="polite">
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={20}
+                    color={SUNGA_COLORS.orangePrimary}
                   />
-
-                  <View style={styles.forgotRow}>
-                    <Pressable
-                      onPress={() => {
-                        setIsRecoveryMode((prev) => !prev);
-                        setFeedbackMessage(null);
-                      }}
-                      style={styles.forgotButton}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                    >
-                      <Text style={SUNGA_TYPOGRAPHY.link}>
-                        {isRecoveryMode
-                          ? 'Connexion standard'
-                          : 'Accès perdu ? Récupérer par email'}
-                      </Text>
-                    </Pressable>
+                  <View style={{ flex: 1, gap: 8 }}>
+                    <Text style={SUNGA_TYPOGRAPHY.noticeText}>{feedbackMessage}</Text>
+                    {unconfirmedEmail ? (
+                      <Pressable
+                        disabled={isResending}
+                        onPress={() => void handleResendConfirmation()}
+                        style={styles.resendInlineBtn}
+                      >
+                        <Text style={styles.resendInlineText}>
+                          {isResending
+                            ? 'Envoi en cours...'
+                            : "Renvoyer l'e-mail de confirmation"}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
+                </View>
+              ) : null}
 
-                  {feedbackMessage ? (
-                    <View style={styles.noticeBanner} accessibilityLiveRegion="polite">
-                      <Ionicons
-                        name="information-circle-outline"
-                        size={20}
-                        color={SUNGA_COLORS.orangePrimary}
-                      />
-                      <Text style={[SUNGA_TYPOGRAPHY.noticeText, styles.noticeText]}>
-                        {feedbackMessage}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  <PrimaryButton
-                    title="Envoyer le code par email"
-                    onPress={() => void handleRequestOtp()}
-                    disabled={!isValidEmail(email)}
-                    loading={isLoading}
-                    entranceDelayMs={440}
+              {resendSuccess ? (
+                <View style={styles.noticeBanner} accessibilityLiveRegion="polite">
+                  <Ionicons
+                    name="checkmark-circle-outline"
+                    size={20}
+                    color={SUNGA_COLORS.orangePrimary}
                   />
+                  <Text style={[SUNGA_TYPOGRAPHY.noticeText, styles.noticeText]}>
+                    {resendSuccess}
+                  </Text>
+                </View>
+              ) : null}
 
-                  <View style={styles.registerRow}>
-                    <Text style={SUNGA_TYPOGRAPHY.footerText}>
-                      Vous n'avez pas encore de compte ?{' '}
-                    </Text>
-                    <Pressable
-                      onPress={() => onNavigateToRegister?.()}
-                      style={styles.registerTrigger}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                    >
-                      <Text style={SUNGA_TYPOGRAPHY.link}>Créer un compte</Text>
-                    </Pressable>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <View style={[styles.cardHeader, isCompactScreen && styles.cardHeaderCompact]}>
-                    <Text style={SUNGA_TYPOGRAPHY.title}>Vérification 6 chiffres</Text>
-                    <Text style={[SUNGA_TYPOGRAPHY.subtitle, styles.subtitle]}>
-                      Code envoyé à {maskEmailAddress(email)}
-                    </Text>
-                  </View>
+              <PrimaryButton
+                title="Se connecter"
+                onPress={() => void handleSignIn()}
+                disabled={!isValidEmail(email) || password.length === 0}
+                loading={isLoading}
+                entranceDelayMs={400}
+              />
 
-                  <AuthInput
-                    label="Code OTP reçu par email"
-                    leftIconName="key-outline"
-                    value={otpCode}
-                    onChangeText={(text) => {
-                      setOtpCode(sanitizeOtpDigits(text));
-                      if (otpError) setOtpError(undefined);
-                    }}
-                    placeholder="000000"
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    returnKeyType="done"
-                    error={otpError}
-                    entranceDelayMs={200}
-                  />
-
-                  <View style={styles.metaRow}>
-                    <Text style={styles.metaText}>
-                      {expirySeconds > 0
-                        ? `Expiration : ${formatOtpCountdown(expirySeconds)}`
-                        : 'Code expiré'}
-                    </Text>
-                    <Text style={styles.metaText}>
-                      Tentatives : {attemptsLeft}/{OTP_MAX_VERIFY_ATTEMPTS}
-                    </Text>
-                  </View>
-
-                  {feedbackMessage ? (
-                    <View style={styles.noticeBanner} accessibilityLiveRegion="polite">
-                      <Ionicons
-                        name="information-circle-outline"
-                        size={20}
-                        color={SUNGA_COLORS.orangePrimary}
-                      />
-                      <Text style={[SUNGA_TYPOGRAPHY.noticeText, styles.noticeText]}>
-                        {feedbackMessage}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  <PrimaryButton
-                    title="Vérifier et me connecter"
-                    onPress={() => void handleVerifyOtp()}
-                    disabled={
-                      !isOtpCodeValid(otpCode) || attemptsLeft === 0 || expirySeconds === 0
-                    }
-                    loading={isLoading}
-                    entranceDelayMs={280}
-                  />
-
-                  <View style={styles.otpActionsRow}>
-                    <Pressable
-                      onPress={() => {
-                        setStep('email');
-                        setOtpCode('');
-                        setOtpError(undefined);
-                        setFeedbackMessage(null);
-                      }}
-                      style={styles.registerTrigger}
-                    >
-                      <Text style={SUNGA_TYPOGRAPHY.footerText}>Modifier l'email</Text>
-                    </Pressable>
-
-                    <Pressable
-                      disabled={resendCooldown > 0 || isLoading}
-                      onPress={() => void handleResendOtp()}
-                      style={styles.registerTrigger}
-                    >
-                      <Text style={SUNGA_TYPOGRAPHY.link}>
-                        {resendCooldown > 0
-                          ? `Renvoyer (${resendCooldown}s)`
-                          : 'Renvoyer le code'}
-                      </Text>
-                    </Pressable>
-                  </View>
-                </>
-              )}
+              <View style={styles.registerRow}>
+                <Text style={SUNGA_TYPOGRAPHY.footerText}>
+                  Vous n&apos;avez pas encore de compte ?{' '}
+                </Text>
+                <Pressable
+                  onPress={() => onNavigateToRegister?.()}
+                  style={styles.registerTrigger}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                >
+                  <Text style={SUNGA_TYPOGRAPHY.link}>Créer un compte</Text>
+                </Pressable>
+              </View>
             </GlassCard>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -438,16 +287,7 @@ const styles = StyleSheet.create({
   subtitle: {
     marginTop: 6,
     maxWidth: 300,
-  },
-  forgotRow: {
-    alignItems: 'flex-end',
-    marginTop: -4,
-    marginBottom: 18,
-  },
-  forgotButton: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: 6,
+    textAlign: 'center',
   },
   noticeBanner: {
     flexDirection: 'row',
@@ -462,20 +302,15 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   noticeText: { flex: 1 },
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 14,
+  resendInlineBtn: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
   },
-  metaText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: SUNGA_COLORS.black,
-  },
-  otpActionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 16,
+  resendInlineText: {
+    fontFamily: SUNGA_FONTS.bold,
+    fontSize: 14,
+    color: SUNGA_COLORS.orangePrimary,
+    textDecorationLine: 'underline',
   },
   registerRow: {
     flexDirection: 'row',
