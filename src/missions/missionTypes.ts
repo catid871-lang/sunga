@@ -34,7 +34,7 @@ export type MissionActorRole = 'client' | 'provider';
 
 export type MissionCurrency = 'USD' | 'FC';
 
-export type MissionDataSource = 'local_demo' | 'supabase_remote';
+export type MissionDataSource = 'local_demo' | 'local_persisted' | 'supabase_remote';
 
 export type MissionQuoteStatus = 'sent' | 'revised' | 'accepted' | 'declined' | 'counter_offered';
 
@@ -45,6 +45,15 @@ export interface MissionParticipant {
   commune: string;
   quartier?: string;
   profession?: string;
+}
+
+export interface MissionAttachmentRef {
+  id: string;
+  name: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  storagePath?: string;
+  localUri?: string;
 }
 
 export interface MissionQuote {
@@ -79,6 +88,8 @@ export type MissionDisputeReason =
   | 'communication_issue'
   | 'other';
 
+export type MissionDisputeStatus = 'pending_resolution' | 'resolved';
+
 export interface MissionDisputeEntry {
   id: string;
   reportedBy: MissionActorRole;
@@ -86,7 +97,9 @@ export interface MissionDisputeEntry {
   reason: MissionDisputeReason;
   reasonLabel: string;
   description: string;
-  status: 'pending_resolution';
+  status: MissionDisputeStatus;
+  resolutionNote?: string;
+  resolvedAt?: string;
   createdAt: string;
 }
 
@@ -106,7 +119,8 @@ export type MissionTimelineEventType =
   | 'work_declared_completed'
   | 'mission_confirmed_completed'
   | 'mission_cancelled'
-  | 'dispute_opened';
+  | 'dispute_opened'
+  | 'dispute_resolved';
 
 export interface MissionTimelineEvent {
   id: string;
@@ -115,6 +129,7 @@ export interface MissionTimelineEvent {
   actorName: string;
   label: string;
   detail?: string;
+  statusSnapshot?: MissionWorkflowStage;
   timestamp: string;
 }
 
@@ -137,12 +152,18 @@ export interface MissionRecord {
   dataSource: MissionDataSource;
   client: MissionParticipant;
   provider: MissionParticipant;
+  serviceCategory?: string | null;
+  indicativeBudget?: number | null;
+  indicativeBudgetCurrency?: MissionCurrency | null;
   preferredDate?: string | null;
   locationLabel?: string;
+  attachments?: readonly MissionAttachmentRef[];
   agreedAmount?: number | null;
   agreedCurrency?: MissionCurrency | null;
   quote?: MissionQuote | null;
+  quoteHistory?: readonly MissionQuote[];
   counterOffer?: MissionCounterOffer | null;
+  counterOfferHistory?: readonly MissionCounterOffer[];
   cancellationReason?: string | null;
   cancelledBy?: MissionActorRole | null;
   declinedByProvider?: boolean;
@@ -161,9 +182,11 @@ export interface MissionNotification {
   title: string;
   body: string;
   category: 'request' | 'quote' | 'status' | 'completion' | 'dispute';
+  eventType?: MissionTimelineEventType;
   isRead: boolean;
   createdAt: string;
-  isDemo: true;
+  isDemo: boolean;
+  dataSource?: MissionDataSource;
 }
 
 export type ClientMissionFilterTab =
@@ -190,8 +213,12 @@ export interface CreateMissionInput {
   provider: MissionParticipant;
   title: string;
   description: string;
+  serviceCategory?: string;
+  indicativeBudget?: number | string | null;
+  indicativeBudgetCurrency?: MissionCurrency | null;
   preferredDate?: string;
   locationLabel?: string;
+  attachments?: readonly MissionAttachmentRef[];
 }
 
 export interface SubmitQuoteInput {
@@ -218,17 +245,48 @@ export interface ReportDisputeInput {
   description: string;
 }
 
+export type MissionErrorCode =
+  | 'INVALID_INPUT'
+  | 'INVALID_TRANSITION'
+  | 'UNAUTHORIZED_ROLE'
+  | 'UNAUTHORIZED_PARTICIPANT'
+  | 'NOT_FOUND'
+  | 'BACKEND_DISCONNECTED'
+  | 'MISSING_BACKEND_DEPENDENCY'
+  | 'STORAGE_ERROR';
+
 export interface MissionOperationResult {
   success: boolean;
   mission?: MissionRecord;
   notification?: MissionNotification;
   error?: string;
+  errorCode?: MissionErrorCode;
   requiresBackend?: boolean;
+  missingDependency?: string;
+}
+
+export interface MissionMutationOptions {
+  actorUserId?: string;
+  timestamp?: string;
+  dataSource?: MissionDataSource;
+  isDemo?: boolean;
+}
+
+export interface MissionAdapterCapabilities {
+  readonly supportsQuotes: boolean;
+  readonly supportsCounterOffers: boolean;
+  readonly supportsDisputes: boolean;
+  readonly supportsTimeline: boolean;
+  readonly supportsClientCompletionConfirmation: boolean;
+  readonly supportsCancellationReasonPersistence: boolean;
+  readonly supportsRealtimeNotifications: boolean;
+  readonly supportsAttachments: boolean;
 }
 
 export interface MissionServiceAdapter {
   readonly mode: MissionDataSource;
   readonly isSynchronized: boolean;
+  readonly capabilities?: MissionAdapterCapabilities;
   loadMissions: () => Promise<readonly MissionRecord[]>;
   saveMissions: (missions: readonly MissionRecord[]) => Promise<void>;
   loadNotifications: () => Promise<readonly MissionNotification[]>;
@@ -237,4 +295,13 @@ export interface MissionServiceAdapter {
     missions: readonly MissionRecord[];
     notifications: readonly MissionNotification[];
   }>;
+}
+
+export interface MissionBackendDependency {
+  readonly id: string;
+  readonly kind: 'table' | 'column' | 'rpc' | 'constraint' | 'realtime' | 'storage';
+  readonly target: string;
+  readonly reason: string;
+  readonly expectedStructure: string;
+  readonly blockingFeatures: readonly string[];
 }

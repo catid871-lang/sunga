@@ -33,6 +33,7 @@ function getEventIcon(type: MissionTimelineEvent['type']) {
     case 'counter_offer_accepted':
     case 'mission_accepted':
     case 'mission_confirmed_completed':
+    case 'dispute_resolved':
       return {
         Icon: CheckCircle2,
         tone: 'bg-[#151515] dark:bg-[#FFFFFF] text-[#FFFFFF] dark:text-[#151515]',

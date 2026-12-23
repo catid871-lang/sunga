@@ -14,25 +14,33 @@ import {
   ALLOWED_CHAT_FILE_ACCEPT,
   formatFileSize,
   prepareLocalAttachment,
+  validateRemoteChatFile,
 } from '../../chat/chatAttachmentUtils';
-import { ChatAttachment } from '../../chat/chatTypes';
-import { DemoConversation, DemoProvider } from '../../data/sungaMockData';
+import { ChatAttachment, ChatReplyPreview } from '../../chat/chatTypes';
+import { ChatMessage, DemoConversation, DemoProvider } from '../../data/sungaMockData';
 import {
   canSendMessageDraft,
   computeComposerTextareaHeight,
   getMessageDateLabel,
   resolveConversationAvailability,
 } from '../../utils/sungaLogic';
+import { UserDisplayName } from '../UserDisplayName';
 import { ChatCorrespondentPanel } from './ChatCorrespondentPanel';
 import { WebMessageBubble } from './WebMessageBubble';
 
 interface WebChatConversationViewProps {
   conversation: DemoConversation;
+  hasMoreMessages?: boolean;
+  isLoadingOlder?: boolean;
+  externalNotice?: string | null;
+  onLoadOlderMessages?: () => void;
   onBack: () => void;
   onSendMessage: (
     conversationId: string,
     text: string,
     attachments?: readonly ChatAttachment[],
+    replyTo?: ChatReplyPreview | null,
+    rawFiles?: readonly File[],
   ) => void;
   onMarkAsRead: (conversationId: string) => void;
   onToggleArchive: (conversationId: string, archived: boolean) => void;
@@ -40,10 +48,15 @@ interface WebChatConversationViewProps {
   onOpenProviderProfile?: (provider: DemoProvider) => void;
   onOpenMissionDetail?: (missionId: string) => void;
   onRequestMissionQuote?: (provider: DemoProvider) => void;
+  onRequestSignedUrl?: (attachment: ChatAttachment) => void;
 }
 
 export const WebChatConversationView: React.FC<WebChatConversationViewProps> = ({
   conversation,
+  hasMoreMessages = false,
+  isLoadingOlder = false,
+  externalNotice = null,
+  onLoadOlderMessages,
   onBack,
   onSendMessage,
   onMarkAsRead,
@@ -52,9 +65,12 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   onOpenProviderProfile,
   onOpenMissionDetail,
   onRequestMissionQuote,
+  onRequestSignedUrl,
 }) => {
   const [draftMessage, setDraftMessage] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState<readonly ChatAttachment[]>([]);
+  const [pendingRawFiles, setPendingRawFiles] = useState<readonly File[]>([]);
+  const [replyTarget, setReplyTarget] = useState<ChatReplyPreview | null>(null);
   const [showInfoPanel, setShowInfoPanel] = useState(false);
   const [previewImage, setPreviewImage] = useState<ChatAttachment | null>(null);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
@@ -79,11 +95,19 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   useEffect(() => {
     setAvatarFailed(false);
     setPendingAttachments([]);
+    setPendingRawFiles([]);
+    setReplyTarget(null);
   }, [conversation.id]);
 
   useEffect(() => {
     scrollMessagesToBottom();
   }, [conversation.id, messageCount, scrollMessagesToBottom]);
+
+  useEffect(() => {
+    if (externalNotice) {
+      setInlineNotice(externalNotice);
+    }
+  }, [externalNotice]);
 
   useEffect(() => {
     if (!inlineNotice) return;
@@ -133,37 +157,86 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
     el.style.height = `${nextHeight}px`;
   }, [draftMessage]);
 
+  const isRemote = conversation.dataSource === 'supabase_remote';
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
 
     const nextItems: ChatAttachment[] = [];
+    const nextFiles: File[] = [];
     for (const file of Array.from(fileList)) {
+      if (isRemote) {
+        const remoteCheck = validateRemoteChatFile(file);
+        if (!remoteCheck.valid) {
+          setInlineNotice(remoteCheck.error || 'Fichier refusé.');
+          continue;
+        }
+        nextFiles.push(file);
+      }
       const res = await prepareLocalAttachment(file);
-      if (res.error) {
+      if (res.error && !isRemote) {
         setInlineNotice(res.error);
       } else if (res.attachment) {
-        nextItems.push(res.attachment);
+        nextItems.push(
+          isRemote ? { ...res.attachment, uploadStatus: 'pending_upload' } : res.attachment,
+        );
+      } else if (isRemote) {
+        nextItems.push({
+          id: `att-pending-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name,
+          size: file.size,
+          mimeType: file.type || 'application/octet-stream',
+          kind: 'file',
+          persistedLocally: false,
+          uploadStatus: 'pending_upload',
+        });
       }
     }
 
     if (nextItems.length > 0) {
       setPendingAttachments((prev) => [...prev, ...nextItems]);
     }
+    if (nextFiles.length > 0) {
+      setPendingRawFiles((prev) => [...prev, ...nextFiles]);
+    }
     e.target.value = '';
   };
 
   const handleRemovePendingAttachment = (attId: string) => {
+    const idx = pendingAttachments.findIndex((item) => item.id === attId);
     setPendingAttachments((prev) => prev.filter((item) => item.id !== attId));
+    if (isRemote && idx >= 0) {
+      setPendingRawFiles((prev) => prev.filter((_, fileIdx) => fileIdx !== idx));
+    }
+  };
+
+  const handleReplySelect = (msg: ChatMessage) => {
+    const firstAtt = msg.attachments?.[0];
+    setReplyTarget({
+      id: msg.id,
+      senderLabel: msg.sender === 'me' ? 'Vous' : conversation.participantName,
+      text: msg.text.trim() || firstAtt?.name || 'Pièce jointe',
+      attachmentKind: firstAtt?.kind,
+    });
+    textareaRef.current?.focus();
   };
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = draftMessage.trim();
     if (!trimmed && pendingAttachments.length === 0) return;
-    onSendMessage(conversation.id, trimmed, pendingAttachments);
+    onSendMessage(
+      conversation.id,
+      trimmed,
+      pendingAttachments,
+      replyTarget,
+      isRemote ? pendingRawFiles : undefined,
+    );
     setDraftMessage('');
     setPendingAttachments([]);
+    setPendingRawFiles([]);
+    setReplyTarget(null);
     window.requestAnimationFrame(scrollMessagesToBottom);
   };
 
@@ -223,9 +296,12 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
             </div>
 
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-[0.9375rem] leading-tight font-bold text-[#151515] dark:text-[#FFFFFF]">
-                {conversation.participantName}
-              </h2>
+              <UserDisplayName
+                name={conversation.participantName}
+                isVerified={conversation.isVerified === true}
+                size="md"
+                nameClassName="text-[0.9375rem] leading-tight font-bold text-[#151515] dark:text-[#FFFFFF]"
+              />
               {availabilityLabel ? (
                 <p
                   className={`mt-0.5 truncate text-[0.75rem] leading-tight font-medium ${
@@ -266,6 +342,19 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         ref={messagesScrollRef}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#FFFFFF] dark:bg-[#151515] px-3 py-3 sm:px-5"
       >
+        {hasMoreMessages && onLoadOlderMessages ? (
+          <div className="mb-3 flex justify-center">
+            <button
+              type="button"
+              disabled={isLoadingOlder}
+              onClick={onLoadOlderMessages}
+              className="cursor-pointer rounded-full bg-[#F3F3F3] px-3.5 py-1 text-[0.75rem] font-semibold text-[#151515] hover:bg-[#E5E5E5] disabled:opacity-60 dark:bg-[#242424] dark:text-[#FFFFFF]"
+            >
+              {isLoadingOlder ? 'Chargement…' : 'Charger les messages précédents'}
+            </button>
+          </div>
+        ) : null}
+
         {conversation.messages.length === 0 ? (
           <div className="py-12 text-center text-[0.875rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
             Aucun message pour le moment.
@@ -290,6 +379,8 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                   <WebMessageBubble
                     message={msg}
                     onPreviewImage={(att) => setPreviewImage(att)}
+                    onReply={handleReplySelect}
+                    onRequestSignedUrl={onRequestSignedUrl}
                   />
                 </React.Fragment>
               );
@@ -300,6 +391,27 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
 
       {/* Zone de rédaction compacte */}
       <div className="shrink-0 border-t border-[#EFEFEF] dark:border-[#2A2A2A] bg-[#FFFFFF] dark:bg-[#151515] pb-[env(safe-area-inset-bottom)]">
+        {replyTarget ? (
+          <div className="flex items-center justify-between gap-2 border-b border-[#EFEFEF] bg-[#FFF4EB]/60 px-3 py-1.5 sm:px-4 dark:border-[#2A2A2A] dark:bg-[#241B14]">
+            <div className="min-w-0 flex-1 border-s-2 border-[#FF7A00] ps-2.5">
+              <p className="truncate text-[0.75rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                Réponse à {replyTarget.senderLabel}
+              </p>
+              <p className="truncate text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                {replyTarget.text}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReplyTarget(null)}
+              aria-label="Annuler la réponse"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] hover:bg-[#E5E5E5] dark:text-[#FFFFFF] dark:hover:bg-[#333333]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
         {pendingAttachments.length > 0 ? (
           <div
             aria-label="Pièces jointes prêtes à l'envoi"

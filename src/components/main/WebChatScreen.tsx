@@ -8,7 +8,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { ChatAttachment } from '../../chat/chatTypes';
+import { ChatAttachment, ChatReplyPreview } from '../../chat/chatTypes';
 import {
   DEMO_PROVIDERS,
   DemoConversation,
@@ -19,14 +19,21 @@ import {
   filterConversations,
   resolveMessagesScreenState,
 } from '../../utils/sungaLogic';
+import { UserDisplayName } from '../UserDisplayName';
 import { WebChatConversationView } from './WebChatConversationView';
 import { WebConversationItem } from './WebConversationItem';
 
 interface WebChatScreenProps {
   conversations: readonly DemoConversation[];
   activeConversationId: string | null;
+  isRemoteMode?: boolean;
+  availableContacts?: readonly DemoProvider[];
+  hasMoreMessages?: boolean;
+  isLoadingOlder?: boolean;
+  onLoadOlderMessages?: () => void;
   isLoading?: boolean;
   loadError?: string | null;
+  actionError?: string | null;
   onRetryLoad?: () => void;
   onOpenConversation: (conversationId: string) => void;
   onCloseConversation: () => void;
@@ -34,6 +41,8 @@ interface WebChatScreenProps {
     conversationId: string,
     text: string,
     attachments?: readonly ChatAttachment[],
+    replyTo?: ChatReplyPreview | null,
+    rawFiles?: readonly File[],
   ) => void;
   onMarkAsRead: (conversationId: string) => void;
   onToggleArchive: (conversationId: string, archived: boolean) => void;
@@ -43,13 +52,20 @@ interface WebChatScreenProps {
   onOpenProviderProfile?: (provider: DemoProvider) => void;
   onOpenMissionDetail?: (missionId: string) => void;
   onRequestMissionQuote?: (provider: DemoProvider) => void;
+  onRequestSignedUrl?: (attachment: ChatAttachment) => void;
 }
 
 export const WebChatScreen: React.FC<WebChatScreenProps> = ({
   conversations,
   activeConversationId,
+  isRemoteMode = false,
+  availableContacts,
+  hasMoreMessages = false,
+  isLoadingOlder = false,
+  onLoadOlderMessages,
   isLoading = false,
   loadError = null,
+  actionError = null,
   onRetryLoad,
   onOpenConversation,
   onCloseConversation,
@@ -62,7 +78,9 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
   onOpenProviderProfile,
   onOpenMissionDetail,
   onRequestMissionQuote,
+  onRequestSignedUrl,
 }) => {
+  const pickerContacts = availableContacts ?? (isRemoteMode ? [] : DEMO_PROVIDERS);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTab, setFilterTab] = useState<ChatFilterTab>('all');
   const [showNewChatPicker, setShowNewChatPicker] = useState(false);
@@ -102,6 +120,10 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
     return (
       <WebChatConversationView
         conversation={activeConversation}
+        hasMoreMessages={hasMoreMessages}
+        isLoadingOlder={isLoadingOlder}
+        externalNotice={actionError}
+        onLoadOlderMessages={onLoadOlderMessages}
         onBack={onCloseConversation}
         onSendMessage={onSendMessage}
         onMarkAsRead={onMarkAsRead}
@@ -110,6 +132,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         onOpenProviderProfile={onOpenProviderProfile}
         onOpenMissionDetail={onOpenMissionDetail}
         onRequestMissionQuote={onRequestMissionQuote}
+        onRequestSignedUrl={onRequestSignedUrl}
       />
     );
   }
@@ -121,7 +144,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
           Messages
         </h1>
 
-        {onStartChatWithProvider ? (
+        {onStartChatWithProvider && pickerContacts.length > 0 ? (
           <button
             type="button"
             onClick={() => setShowNewChatPicker(true)}
@@ -431,7 +454,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
             </div>
 
             <ul className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E] overflow-y-auto pr-1">
-              {DEMO_PROVIDERS.map((prov) => (
+              {pickerContacts.map((prov) => (
                 <li key={prov.id}>
                   <button
                     type="button"
@@ -445,9 +468,11 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                       {prov.initials}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-                        {prov.fullName}
-                      </p>
+                      <UserDisplayName
+                        name={prov.fullName}
+                        isVerified={prov.isVerified === true}
+                        size="sm"
+                      />
                       <p className="truncate text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
                         {prov.profession} · {prov.commune}
                       </p>

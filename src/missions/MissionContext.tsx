@@ -12,31 +12,20 @@ import {
   NotificationPreferences,
 } from '../utils/settingsPreferences';
 import { localDemoMissionAdapter } from './localMissionAdapter';
-import {
-  acceptCounterOffer,
-  acceptMissionQuote,
-  acceptMissionRequest,
-  cancelMission,
-  confirmMissionCompleted,
-  countActionableMissions,
-  createMissionRecord,
-  declareWorkCompleted,
-  declineCounterOffer,
-  declineMissionQuote,
-  declineMissionRequest,
-  reportMissionDispute,
-  sendCounterOffer,
-  startMissionWork,
-  submitQuoteToMission,
-} from './missionRules';
+import { MissionRealtimeTransportAdapter } from './missionEvents';
+import { countActionableMissions } from './missionRules';
+import { createMissionApplicationService } from './missionService';
 import {
   CancelMissionInput,
   CounterOfferInput,
   CreateMissionInput,
   MissionActorRole,
+  MissionAdapterCapabilities,
+  MissionDataSource,
   MissionNotification,
   MissionOperationResult,
   MissionRecord,
+  MissionServiceAdapter,
   ReportDisputeInput,
   SubmitQuoteInput,
 } from './missionTypes';
@@ -45,8 +34,11 @@ interface MissionContextValue {
   missions: readonly MissionRecord[];
   notifications: readonly MissionNotification[];
   isLoaded: boolean;
-  isDemoMode: true;
-  isSynchronized: false;
+  isDemoMode: boolean;
+  isSynchronized: boolean;
+  dataSourceMode: MissionDataSource;
+  realtimeConnected: boolean;
+  capabilities: MissionAdapterCapabilities;
   activeRole: MissionActorRole;
   setActiveRole: (role: MissionActorRole) => void;
   actionableCountForActiveRole: number;
@@ -94,8 +86,21 @@ function shouldStoreNotification(
 
 export const MissionProvider: React.FC<{
   initialRole?: MissionActorRole;
+  adapter?: MissionServiceAdapter;
+  realtimeAdapter?: MissionRealtimeTransportAdapter;
+  activeUserId?: string;
   children: React.ReactNode;
-}> = ({ initialRole = 'client', children }) => {
+}> = ({
+  initialRole = 'client',
+  adapter = localDemoMissionAdapter,
+  realtimeAdapter,
+  activeUserId,
+  children,
+}) => {
+  const service = useMemo(
+    () => createMissionApplicationService(adapter, realtimeAdapter),
+    [adapter, realtimeAdapter],
+  );
   const [missions, setMissions] = useState<readonly MissionRecord[]>([]);
   const [notifications, setNotifications] = useState<readonly MissionNotification[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
@@ -108,20 +113,24 @@ export const MissionProvider: React.FC<{
   useEffect(() => {
     let active = true;
     Promise.all([
-      localDemoMissionAdapter.loadMissions(),
-      localDemoMissionAdapter.loadNotifications(),
+      service.loadState(),
       loadSavedNotificationPreferences(),
-    ]).then(([loadedMissions, loadedNotifs, prefs]) => {
+    ]).then(([state, prefs]) => {
       if (!active) return;
-      setMissions(loadedMissions);
-      setNotifications(loadedNotifs);
+      setMissions(state.missions);
+      setNotifications(state.notifications);
       setNotifPrefs(prefs);
+      setIsLoaded(true);
+    }).catch(() => {
+      if (!active) return;
+      setMissions([]);
+      setNotifications([]);
       setIsLoaded(true);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [service]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -136,12 +145,12 @@ export const MissionProvider: React.FC<{
       toast?: string,
     ) => {
       setMissions(nextMissions);
-      void localDemoMissionAdapter.saveMissions(nextMissions);
+      void service.saveMissions(nextMissions);
 
       if (nextNotif && shouldStoreNotification(nextNotif, notifPrefs)) {
         setNotifications((prev) => {
           const updated = [nextNotif, ...prev].slice(0, 40);
-          void localDemoMissionAdapter.saveNotifications(updated);
+          void service.saveNotifications(updated);
           return updated;
         });
       }
@@ -150,7 +159,7 @@ export const MissionProvider: React.FC<{
         setToastMessage(toast);
       }
     },
-    [notifPrefs],
+    [service, notifPrefs],
   );
 
   const applyMutation = useCallback(
@@ -161,7 +170,11 @@ export const MissionProvider: React.FC<{
     ): MissionOperationResult => {
       const target = missions.find((m) => m.id === missionId);
       if (!target) {
-        return { success: false, error: 'Mission introuvable dans le stockage local.' };
+        return {
+          success: false,
+          errorCode: 'NOT_FOUND',
+          error: 'Mission introuvable dans la source de données active.',
+        };
       }
       const res = mutator(target);
       if (!res.success || !res.mission) {
@@ -176,7 +189,7 @@ export const MissionProvider: React.FC<{
 
   const createMission = useCallback(
     (input: CreateMissionInput): MissionOperationResult => {
-      const res = createMissionRecord(input);
+      const res = service.createMission(input);
       if (!res.success || !res.mission) return res;
       const nextList = [res.mission, ...missions];
       persistUpdate(
@@ -186,162 +199,168 @@ export const MissionProvider: React.FC<{
       );
       return res;
     },
-    [missions, persistUpdate],
+    [service, missions, persistUpdate],
   );
 
   const submitQuote = useCallback(
     (missionId: string, input: SubmitQuoteInput) =>
       applyMutation(
         missionId,
-        (m) => submitQuoteToMission(m, activeRole, input),
+        (m) => service.submitQuote(m, activeRole, input, activeUserId),
         'Devis enregistré localement.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const acceptQuote = useCallback(
     (missionId: string) =>
       applyMutation(
         missionId,
-        (m) => acceptMissionQuote(m, activeRole),
+        (m) => service.acceptQuote(m, activeRole, activeUserId),
         'Devis accepté. La mission est confirmée localement.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const declineQuote = useCallback(
     (missionId: string, reason?: string) =>
       applyMutation(
         missionId,
-        (m) => declineMissionQuote(m, activeRole, reason),
+        (m) => service.declineQuote(m, activeRole, reason, activeUserId),
         'Devis refusé localement.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const proposeCounterOffer = useCallback(
     (missionId: string, input: CounterOfferInput) =>
       applyMutation(
         missionId,
-        (m) => sendCounterOffer(m, activeRole, input),
+        (m) => service.proposeCounterOffer(m, activeRole, input, activeUserId),
         'Contre-offre envoyée localement.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const acceptOfferCounter = useCallback(
     (missionId: string) =>
       applyMutation(
         missionId,
-        (m) => acceptCounterOffer(m, activeRole),
+        (m) => service.acceptOfferCounter(m, activeRole, activeUserId),
         'Contre-offre acceptée localement.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const declineOfferCounter = useCallback(
     (missionId: string) =>
       applyMutation(
         missionId,
-        (m) => declineCounterOffer(m, activeRole),
+        (m) => service.declineOfferCounter(m, activeRole, activeUserId),
         'Contre-offre refusée localement.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const acceptRequest = useCallback(
     (missionId: string) =>
       applyMutation(
         missionId,
-        (m) => acceptMissionRequest(m, activeRole),
+        (m) => service.acceptRequest(m, activeRole, activeUserId),
         'Mission acceptée localement.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const declineRequest = useCallback(
     (missionId: string, reason: string) =>
       applyMutation(
         missionId,
-        (m) => declineMissionRequest(m, activeRole, reason),
+        (m) => service.declineRequest(m, activeRole, reason, activeUserId),
         'Demande refusée localement.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const startMission = useCallback(
     (missionId: string) =>
       applyMutation(
         missionId,
-        (m) => startMissionWork(m, activeRole),
+        (m) => service.startMission(m, activeRole, activeUserId),
         'Mission démarrée localement.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const declareCompleted = useCallback(
     (missionId: string) =>
       applyMutation(
         missionId,
-        (m) => declareWorkCompleted(m, activeRole),
+        (m) => service.declareCompleted(m, activeRole, activeUserId),
         'Travail déclaré terminé (confirmation client attendue).',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const confirmCompleted = useCallback(
     (missionId: string) =>
       applyMutation(
         missionId,
-        (m) => confirmMissionCompleted(m, activeRole),
+        (m) => service.confirmCompleted(m, activeRole, activeUserId),
         'Mission confirmée terminée.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const cancelMissionById = useCallback(
     (missionId: string, input: CancelMissionInput) =>
       applyMutation(
         missionId,
-        (m) => cancelMission(m, activeRole, input),
+        (m) => service.cancelMission(m, activeRole, input, activeUserId),
         'Mission annulée localement.',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
   const reportDispute = useCallback(
     (missionId: string, input: ReportDisputeInput) =>
       applyMutation(
         missionId,
-        (m) => reportMissionDispute(m, activeRole, input),
+        (m) => service.reportDispute(m, activeRole, input, activeUserId),
         'Problème signalé (en attente de résolution — aucune décision simulée).',
       ),
-    [applyMutation, activeRole],
+    [applyMutation, service, activeRole, activeUserId],
   );
 
-  const markNotificationRead = useCallback((notificationId: string) => {
-    setNotifications((prev) => {
-      const next = prev.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n));
-      void localDemoMissionAdapter.saveNotifications(next);
-      return next;
-    });
-  }, []);
+  const markNotificationRead = useCallback(
+    (notificationId: string) => {
+      setNotifications((prev) => {
+        const next = prev.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n));
+        void service.saveNotifications(next);
+        return next;
+      });
+    },
+    [service],
+  );
 
-  const markAllNotificationsRead = useCallback((role: MissionActorRole) => {
-    setNotifications((prev) => {
-      const next = prev.map((n) => (n.targetRole === role ? { ...n, isRead: true } : n));
-      void localDemoMissionAdapter.saveNotifications(next);
-      return next;
-    });
-  }, []);
+  const markAllNotificationsRead = useCallback(
+    (role: MissionActorRole) => {
+      setNotifications((prev) => {
+        const next = prev.map((n) => (n.targetRole === role ? { ...n, isRead: true } : n));
+        void service.saveNotifications(next);
+        return next;
+      });
+    },
+    [service],
+  );
 
   const resetDemoMissions = useCallback(async () => {
-    if (!localDemoMissionAdapter.resetDemoData) return;
-    const fresh = await localDemoMissionAdapter.resetDemoData();
+    if (!service.resetDemoData) return;
+    const fresh = await service.resetDemoData();
     setMissions(fresh.missions);
     setNotifications(fresh.notifications);
     setToastMessage('Données locales de démonstration réinitialisées.');
-  }, []);
+  }, [service]);
 
   const actionableCountForActiveRole = useMemo(
     () => countActionableMissions(missions, activeRole),
@@ -357,8 +376,11 @@ export const MissionProvider: React.FC<{
     missions,
     notifications,
     isLoaded,
-    isDemoMode: true,
-    isSynchronized: false,
+    isDemoMode: service.isDemoMode,
+    isSynchronized: service.isSynchronized,
+    dataSourceMode: service.mode,
+    realtimeConnected: service.realtimeConnected,
+    capabilities: service.capabilities,
     activeRole,
     setActiveRole,
     actionableCountForActiveRole,

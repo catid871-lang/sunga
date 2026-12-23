@@ -100,6 +100,12 @@ export interface ChatMessage {
   timestamp: string;
   createdAt?: string;
   dateGroupLabel?: string;
+  editedAt?: string | null;
+  deletedAt?: string | null;
+  messageType?: string;
+  senderId?: string;
+  replyTo?: string | null;
+  replyPreview?: import('../chat/chatTypes').ChatReplyPreview;
   deliveryStatus?: import('../chat/chatTypes').ChatDeliveryStatus;
   attachments?: readonly import('../chat/chatTypes').ChatAttachment[];
 }
@@ -107,6 +113,7 @@ export interface ChatMessage {
 export interface DemoConversation {
   id: string;
   providerId?: string;
+  participantUserId?: string;
   participantName: string;
   participantRole: string;
   initials: string;
@@ -120,6 +127,8 @@ export interface DemoConversation {
   isArchived?: boolean;
   muted?: boolean;
   updatedAt?: string;
+  lastReadAt?: string | null;
+  otherMemberLastReadAt?: string | null;
   isDemo?: boolean;
   isVerified?: boolean;
   dataSource?: import('../chat/chatTypes').ChatDataSource;

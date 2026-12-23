@@ -1,8 +1,28 @@
 import { ChatMessage, DemoConversation } from '../data/sungaMockData';
 import { AsyncStorage } from '../utils/asyncStorage';
-import { PersistedChatState, PersistedDemoConversationOverride } from './chatTypes';
+import {
+  ChatAdapterCapabilities,
+  PersistedChatState,
+  PersistedDemoConversationOverride,
+} from './chatTypes';
 
 export const CHAT_STORAGE_KEY = '@sunga_local_chat_session_v1';
+
+export const LOCAL_CHAT_ADAPTER_CAPABILITIES: ChatAdapterCapabilities = {
+  mode: 'local_session',
+  supportsRemotePersistence: false,
+  supportsDirectConversationRpc: false,
+  supportsPagination: false,
+  supportsReplies: true,
+  supportsReadReceipts: false,
+  supportsDeliveryReceipts: false,
+  supportsAttachments: true,
+  supportsSignedUrls: false,
+  supportsMutePersistence: true,
+  supportsArchivePersistence: true,
+  supportsDeletePersistence: true,
+  supportsRealtime: false,
+};
 
 function sanitizeAttachmentForStorage(att: NonNullable<ChatMessage['attachments']>[number]) {
   // Ne jamais persister d'URL blob:// temporaire qui deviendrait invalide après rechargement
@@ -41,6 +61,10 @@ export function extractPersistedChatState(
   const demoOverrides: Record<string, PersistedDemoConversationOverride> = {};
 
   for (const conv of conversations) {
+    // Séparation stricte : ne jamais persister des données distantes Supabase dans localStorage.
+    if (conv.dataSource === 'supabase_remote') {
+      continue;
+    }
     const baseDemo = demoMap.get(conv.id);
     if (!baseDemo) {
       sessionConversations.push({
@@ -143,7 +167,12 @@ export function mergeChatState(
 
   const sessionList: DemoConversation[] = Array.isArray(persisted?.sessionConversations)
     ? persisted!.sessionConversations
-        .filter((item) => item && typeof item.id === 'string')
+        .filter(
+          (item) =>
+            item &&
+            typeof item.id === 'string' &&
+            item.dataSource !== 'supabase_remote',
+        )
         .map((item) => ({
           ...item,
           isDemo: false,

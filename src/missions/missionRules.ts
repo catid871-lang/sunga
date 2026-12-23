@@ -6,9 +6,12 @@ import {
   CreateMissionInput,
   MissionActorRole,
   MissionCurrency,
+  MissionDataSource,
   MissionDisputeReason,
+  MissionErrorCode,
   MissionNotification,
   MissionOperationResult,
+  MissionQuote,
   MissionRecord,
   MissionTimelineEvent,
   MissionWorkflowStage,
@@ -186,6 +189,7 @@ function makeEvent(params: {
   actorName: string;
   label: string;
   detail?: string;
+  statusSnapshot?: MissionWorkflowStage;
   timestamp: string;
 }): MissionTimelineEvent {
   return {
@@ -200,6 +204,7 @@ function makeNotification(params: {
   title: string;
   body: string;
   category: MissionNotification['category'];
+  eventType?: MissionNotification['eventType'];
   timestamp: string;
 }): MissionNotification {
   return {
@@ -210,10 +215,27 @@ function makeNotification(params: {
     title: params.title,
     body: params.body,
     category: params.category,
+    eventType: params.eventType,
     isRead: false,
     createdAt: params.timestamp,
-    isDemo: true,
+    isDemo: params.mission.isDemo,
+    dataSource: params.mission.dataSource,
   };
+}
+
+export function resolveMissionDataSourceLabel(dataSource: MissionDataSource): string {
+  switch (dataSource) {
+    case 'supabase_remote':
+      return 'Synchronisé backend';
+    case 'local_persisted':
+      return 'Enregistré sur cet appareil';
+    case 'local_demo':
+      return 'Démonstration locale';
+  }
+}
+
+export function isRealBackendMission(mission: Pick<MissionRecord, 'isDemo' | 'dataSource'>): boolean {
+  return mission.dataSource === 'supabase_remote' && mission.isDemo === false;
 }
 
 // ---------------------------------------------------------------------------
@@ -230,6 +252,8 @@ export function validateMissionRequestInput(input: {
   description: string;
   clientId: string;
   providerId: string;
+  indicativeBudget?: number | string | null;
+  indicativeBudgetCurrency?: MissionCurrency | null;
 }): ValidationResult {
   const errors: Record<string, string> = {};
   if (!input.clientId || !input.providerId || input.clientId === input.providerId) {
@@ -240,6 +264,22 @@ export function validateMissionRequestInput(input: {
   }
   if (input.description.trim().length < 15) {
     errors.description = 'Décrivez le besoin en au moins 15 caractères.';
+  }
+  if (
+    input.indicativeBudget !== undefined &&
+    input.indicativeBudget !== null &&
+    String(input.indicativeBudget).trim() !== ''
+  ) {
+    const parsedBudget =
+      typeof input.indicativeBudget === 'number'
+        ? input.indicativeBudget
+        : Number(String(input.indicativeBudget).replace(',', '.').trim());
+    if (!Number.isFinite(parsedBudget) || parsedBudget <= 0) {
+      errors.indicativeBudget = 'Le budget indicatif doit être un nombre strictement positif.';
+    }
+    if (input.indicativeBudgetCurrency && input.indicativeBudgetCurrency !== 'USD' && input.indicativeBudgetCurrency !== 'FC') {
+      errors.indicativeBudgetCurrency = 'Devise de budget invalide (USD ou FC).';
+    }
   }
   return { isValid: Object.keys(errors).length === 0, errors };
 }
@@ -333,112 +373,294 @@ export type MissionActionType =
   | 'cancel'
   | 'report_dispute';
 
+export interface MissionTransitionRule {
+  readonly action: MissionActionType;
+  readonly allowedRoles: readonly MissionActorRole[];
+  readonly fromStages: readonly MissionWorkflowStage[];
+  readonly toStage: MissionWorkflowStage | null;
+  readonly backendRpc: string | null;
+  readonly requiresBackendMigration: boolean;
+}
+
+/**
+ * Source centrale et déclarative des transitions autorisées du cycle de vie.
+ * Remarque sécurité : ces contrôles frontend ne remplacent jamais les contrôles SQL/RLS côté serveur.
+ */
+export const MISSION_ALLOWED_TRANSITIONS: Record<MissionActionType, MissionTransitionRule> = {
+  send_quote: {
+    action: 'send_quote',
+    allowedRoles: ['provider'],
+    fromStages: ['requested', 'awaiting_response'],
+    toStage: 'quote_sent',
+    backendRpc: null,
+    requiresBackendMigration: true,
+  },
+  edit_quote: {
+    action: 'edit_quote',
+    allowedRoles: ['provider'],
+    fromStages: ['quote_sent'],
+    toStage: 'quote_sent',
+    backendRpc: null,
+    requiresBackendMigration: true,
+  },
+  accept_quote: {
+    action: 'accept_quote',
+    allowedRoles: ['client'],
+    fromStages: ['quote_sent'],
+    toStage: 'quote_accepted',
+    backendRpc: null,
+    requiresBackendMigration: true,
+  },
+  decline_quote: {
+    action: 'decline_quote',
+    allowedRoles: ['client'],
+    fromStages: ['quote_sent'],
+    toStage: 'awaiting_response',
+    backendRpc: null,
+    requiresBackendMigration: true,
+  },
+  send_counter_offer: {
+    action: 'send_counter_offer',
+    allowedRoles: ['client', 'provider'],
+    fromStages: ['quote_sent'],
+    toStage: 'quote_sent',
+    backendRpc: null,
+    requiresBackendMigration: true,
+  },
+  accept_counter_offer: {
+    action: 'accept_counter_offer',
+    allowedRoles: ['client', 'provider'],
+    fromStages: ['quote_sent'],
+    toStage: 'quote_accepted',
+    backendRpc: null,
+    requiresBackendMigration: true,
+  },
+  decline_counter_offer: {
+    action: 'decline_counter_offer',
+    allowedRoles: ['client', 'provider'],
+    fromStages: ['quote_sent'],
+    toStage: 'quote_sent',
+    backendRpc: null,
+    requiresBackendMigration: true,
+  },
+  accept_request: {
+    action: 'accept_request',
+    allowedRoles: ['provider'],
+    fromStages: ['requested', 'awaiting_response'],
+    toStage: 'accepted',
+    backendRpc: 'accept_mission',
+    requiresBackendMigration: false,
+  },
+  decline_request: {
+    action: 'decline_request',
+    allowedRoles: ['provider'],
+    fromStages: ['requested', 'awaiting_response'],
+    toStage: 'cancelled',
+    backendRpc: 'cancel_mission',
+    requiresBackendMigration: true,
+  },
+  start_mission: {
+    action: 'start_mission',
+    allowedRoles: ['provider'],
+    fromStages: ['quote_accepted', 'accepted'],
+    toStage: 'in_progress',
+    backendRpc: 'start_mission',
+    requiresBackendMigration: false,
+  },
+  declare_completed: {
+    action: 'declare_completed',
+    allowedRoles: ['provider'],
+    fromStages: ['in_progress'],
+    toStage: 'work_declared_completed',
+    backendRpc: null,
+    requiresBackendMigration: true,
+  },
+  confirm_completed: {
+    action: 'confirm_completed',
+    allowedRoles: ['client'],
+    fromStages: ['work_declared_completed'],
+    toStage: 'completed',
+    backendRpc: null,
+    requiresBackendMigration: true,
+  },
+  cancel: {
+    action: 'cancel',
+    allowedRoles: ['client', 'provider'],
+    fromStages: ['requested', 'awaiting_response', 'quote_sent', 'quote_accepted', 'accepted'],
+    toStage: 'cancelled',
+    backendRpc: 'cancel_mission',
+    requiresBackendMigration: false,
+  },
+  report_dispute: {
+    action: 'report_dispute',
+    allowedRoles: ['client', 'provider'],
+    fromStages: ['accepted', 'quote_accepted', 'in_progress', 'work_declared_completed', 'disputed', 'completed'],
+    toStage: null,
+    backendRpc: null,
+    requiresBackendMigration: true,
+  },
+};
+
+export interface MissionActionGuardResult {
+  allowed: boolean;
+  reason?: string;
+  errorCode?: MissionErrorCode;
+}
+
+/**
+ * Vérifie qu'un identifiant utilisateur correspond bien au participant attendu de la mission.
+ */
+export function verifyMissionParticipantAccess(
+  mission: Pick<MissionRecord, 'clientId' | 'providerId'>,
+  role: MissionActorRole,
+  actorUserId?: string,
+): MissionActionGuardResult {
+  if (!actorUserId || !actorUserId.trim()) {
+    return { allowed: true };
+  }
+  const cleanActorId = actorUserId.trim();
+  const expectedOwnerId = role === 'client' ? mission.clientId : mission.providerId;
+  if (cleanActorId !== expectedOwnerId) {
+    return {
+      allowed: false,
+      errorCode: 'UNAUTHORIZED_PARTICIPANT',
+      reason: 'Vous n’êtes pas autorisé à modifier une mission qui ne vous appartient pas.',
+    };
+  }
+  return { allowed: true };
+}
+
 export function canPerformMissionAction(
   mission: MissionRecord,
   role: MissionActorRole,
   action: MissionActionType,
-): { allowed: boolean; reason?: string } {
+  actorUserId?: string,
+): MissionActionGuardResult {
+  const ownership = verifyMissionParticipantAccess(mission, role, actorUserId);
+  if (!ownership.allowed) {
+    return ownership;
+  }
+
+  const rule = MISSION_ALLOWED_TRANSITIONS[action];
   const { stage } = mission;
 
-  if (stage === 'completed') {
-    if (action === 'report_dispute') {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: 'Une mission confirmée terminée ne peut plus être modifiée.' };
+  if (!rule.allowedRoles.includes(role)) {
+    const roleMessages: Partial<Record<MissionActionType, string>> = {
+      send_quote: 'Seul le prestataire peut envoyer un devis.',
+      edit_quote: 'Seul le prestataire peut modifier son devis.',
+      accept_quote: 'Seul le client peut accepter ou refuser un devis.',
+      decline_quote: 'Seul le client peut accepter ou refuser un devis.',
+      accept_request: 'Seul le prestataire assigné peut répondre à la demande.',
+      decline_request: 'Seul le prestataire assigné peut répondre à la demande.',
+      start_mission: 'Seul le prestataire peut démarrer la mission.',
+      declare_completed: 'Seul le prestataire peut déclarer le travail terminé.',
+      confirm_completed: 'Seul le client peut confirmer la fin de la mission.',
+    };
+    return {
+      allowed: false,
+      errorCode: 'UNAUTHORIZED_ROLE',
+      reason: roleMessages[action] ?? 'Action non autorisée pour ce rôle.',
+    };
+  }
+
+  if (stage === 'completed' && action !== 'report_dispute') {
+    return {
+      allowed: false,
+      errorCode: 'INVALID_TRANSITION',
+      reason: 'Une mission confirmée terminée ne peut plus être modifiée.',
+    };
   }
 
   if (stage === 'cancelled') {
-    return { allowed: false, reason: 'Une mission annulée ou refusée ne peut plus évoluer.' };
+    return {
+      allowed: false,
+      errorCode: 'INVALID_TRANSITION',
+      reason: 'Une mission annulée ou refusée ne peut plus évoluer.',
+    };
+  }
+
+  if (!rule.fromStages.includes(stage)) {
+    const stageMessages: Partial<Record<MissionActionType, string>> = {
+      send_quote: 'Un devis initial ne peut être envoyé que sur une demande ouverte.',
+      edit_quote: 'Le devis ne peut plus être modifié après acceptation.',
+      accept_quote: 'Aucun devis en attente de réponse.',
+      decline_quote: 'Aucun devis en attente de réponse.',
+      send_counter_offer: 'Une contre-offre nécessite un devis actif non accepté.',
+      accept_counter_offer: 'Aucune contre-offre en attente.',
+      decline_counter_offer: 'Aucune contre-offre en attente.',
+      accept_request: 'Cette demande a déjà été traitée.',
+      decline_request: 'Cette demande a déjà été traitée.',
+      start_mission: 'La mission doit être acceptée avant de pouvoir démarrer.',
+      declare_completed: 'Une mission ne peut être déclarée terminée que si elle est en cours.',
+      confirm_completed: 'Le prestataire doit d’abord déclarer le travail terminé.',
+      cancel: 'Impossible d’annuler directement une mission déjà en cours ou en litige. Signalez un problème.',
+      report_dispute: 'Le signalement de litige est disponible à partir de l’acceptation de la mission.',
+    };
+    return {
+      allowed: false,
+      errorCode: 'INVALID_TRANSITION',
+      reason: stageMessages[action] ?? 'Transition de statut non autorisée.',
+    };
   }
 
   switch (action) {
-    case 'send_quote':
-      if (role !== 'provider') return { allowed: false, reason: 'Seul le prestataire peut envoyer un devis.' };
-      if (!['requested', 'awaiting_response'].includes(stage)) {
-        return { allowed: false, reason: 'Un devis initial ne peut être envoyé que sur une demande ouverte.' };
-      }
-      return { allowed: true };
-
     case 'edit_quote':
-      if (role !== 'provider') return { allowed: false, reason: 'Seul le prestataire peut modifier son devis.' };
-      if (stage !== 'quote_sent' || !mission.quote || mission.quote.status === 'accepted') {
-        return { allowed: false, reason: 'Le devis ne peut plus être modifié après acceptation.' };
+      if (!mission.quote || mission.quote.status === 'accepted') {
+        return {
+          allowed: false,
+          errorCode: 'INVALID_TRANSITION',
+          reason: 'Le devis ne peut plus être modifié après acceptation.',
+        };
       }
       return { allowed: true };
 
     case 'accept_quote':
     case 'decline_quote':
-      if (role !== 'client') return { allowed: false, reason: 'Seul le client peut accepter ou refuser un devis.' };
-      if (stage !== 'quote_sent' || !mission.quote) {
-        return { allowed: false, reason: 'Aucun devis en attente de réponse.' };
+      if (!mission.quote || mission.quote.status === 'declined' || mission.quote.status === 'accepted') {
+        return {
+          allowed: false,
+          errorCode: 'INVALID_TRANSITION',
+          reason: 'Un devis refusé ou déjà accepté ne peut pas être traité sans nouvelle proposition.',
+        };
       }
       return { allowed: true };
 
     case 'send_counter_offer':
-      if (stage !== 'quote_sent' || !mission.quote) {
-        return { allowed: false, reason: 'Une contre-offre nécessite un devis actif non accepté.' };
+      if (!mission.quote || mission.quote.status === 'declined' || mission.quote.status === 'accepted') {
+        return {
+          allowed: false,
+          errorCode: 'INVALID_TRANSITION',
+          reason: 'Une contre-offre nécessite un devis actif non accepté.',
+        };
       }
       if (mission.counterOffer && mission.counterOffer.status === 'pending') {
-        return { allowed: false, reason: 'Une contre-offre est déjà en attente de réponse.' };
+        return {
+          allowed: false,
+          errorCode: 'INVALID_TRANSITION',
+          reason: 'Une contre-offre est déjà en attente de réponse.',
+        };
       }
       return { allowed: true };
 
     case 'accept_counter_offer':
     case 'decline_counter_offer':
-      if (stage !== 'quote_sent' || !mission.counterOffer || mission.counterOffer.status !== 'pending') {
-        return { allowed: false, reason: 'Aucune contre-offre en attente.' };
+      if (!mission.counterOffer || mission.counterOffer.status !== 'pending') {
+        return {
+          allowed: false,
+          errorCode: 'INVALID_TRANSITION',
+          reason: 'Aucune contre-offre en attente.',
+        };
       }
       if (mission.counterOffer.proposedBy === role) {
-        return { allowed: false, reason: 'Vous ne pouvez pas valider votre propre contre-offre.' };
-      }
-      return { allowed: true };
-
-    case 'accept_request':
-    case 'decline_request':
-      if (role !== 'provider') return { allowed: false, reason: 'Seul le prestataire assigné peut répondre à la demande.' };
-      if (!['requested', 'awaiting_response'].includes(stage)) {
-        return { allowed: false, reason: 'Cette demande a déjà été traitée.' };
-      }
-      return { allowed: true };
-
-    case 'start_mission':
-      if (role !== 'provider') return { allowed: false, reason: 'Seul le prestataire peut démarrer la mission.' };
-      if (!['quote_accepted', 'accepted'].includes(stage)) {
-        return { allowed: false, reason: 'La mission doit être acceptée avant de pouvoir démarrer.' };
-      }
-      return { allowed: true };
-
-    case 'declare_completed':
-      if (role !== 'provider') return { allowed: false, reason: 'Seul le prestataire peut déclarer le travail terminé.' };
-      if (stage !== 'in_progress') {
-        return { allowed: false, reason: 'Une mission ne peut être déclarée terminée que si elle est en cours.' };
-      }
-      return { allowed: true };
-
-    case 'confirm_completed':
-      if (role !== 'client') return { allowed: false, reason: 'Seul le client peut confirmer la fin de la mission.' };
-      if (stage !== 'work_declared_completed') {
-        return { allowed: false, reason: 'Le prestataire doit d’abord déclarer le travail terminé.' };
-      }
-      return { allowed: true };
-
-    case 'cancel':
-      // Aligné sur la règle SQL : annulation directe uniquement avant démarrage effectif
-      if (!['requested', 'awaiting_response', 'quote_sent', 'quote_accepted', 'accepted'].includes(stage)) {
         return {
           allowed: false,
-          reason: 'Impossible d’annuler directement une mission déjà en cours ou en litige. Signalez un problème.',
+          errorCode: 'UNAUTHORIZED_ROLE',
+          reason: 'Vous ne pouvez pas valider votre propre contre-offre.',
         };
       }
       return { allowed: true };
 
-    case 'report_dispute':
-      if (!['accepted', 'quote_accepted', 'in_progress', 'work_declared_completed', 'disputed'].includes(stage)) {
-        return {
-          allowed: false,
-          reason: 'Le signalement de litige est disponible à partir de l’acceptation de la mission.',
-        };
-      }
+    default:
       return { allowed: true };
   }
 }
@@ -450,20 +672,37 @@ export function canPerformMissionAction(
 export function createMissionRecord(
   input: CreateMissionInput,
   timestamp?: string,
+  options?: { dataSource?: MissionDataSource; isDemo?: boolean },
 ): MissionOperationResult {
   const validation = validateMissionRequestInput({
     title: input.title,
     description: input.description,
     clientId: input.client.id,
     providerId: input.provider.id,
+    indicativeBudget: input.indicativeBudget,
+    indicativeBudgetCurrency: input.indicativeBudgetCurrency,
   });
   if (!validation.isValid) {
-    return { success: false, error: Object.values(validation.errors)[0] };
+    return {
+      success: false,
+      errorCode: 'INVALID_INPUT',
+      error: Object.values(validation.errors)[0],
+    };
   }
 
   const ts = nowIso(timestamp);
   const id = buildId('mission');
   const reference = buildLocalReference();
+  const dataSource: MissionDataSource = options?.dataSource ?? 'local_demo';
+  const isDemo = options?.isDemo ?? dataSource === 'local_demo';
+  const parsedBudget =
+    input.indicativeBudget !== undefined &&
+    input.indicativeBudget !== null &&
+    String(input.indicativeBudget).trim() !== ''
+      ? typeof input.indicativeBudget === 'number'
+        ? input.indicativeBudget
+        : Number(String(input.indicativeBudget).replace(',', '.').trim())
+      : null;
 
   const mission: MissionRecord = {
     id,
@@ -474,19 +713,25 @@ export function createMissionRecord(
     stage: 'requested',
     title: input.title.trim(),
     description: input.description.trim(),
+    serviceCategory: input.serviceCategory?.trim() || input.provider.profession?.trim() || null,
+    indicativeBudget: parsedBudget,
+    indicativeBudgetCurrency: parsedBudget !== null ? input.indicativeBudgetCurrency ?? 'USD' : null,
     preferredDate: input.preferredDate?.trim() || null,
     locationLabel: input.locationLabel?.trim() || [input.client.commune, input.client.quartier].filter(Boolean).join(', '),
+    ...(input.attachments && input.attachments.length > 0 ? { attachments: [...input.attachments] } : {}),
     completedAt: null,
     createdAt: ts,
     updatedAt: ts,
-    isDemo: true,
-    dataSource: 'local_demo',
+    isDemo,
+    dataSource,
     client: input.client,
     provider: input.provider,
     agreedAmount: null,
     agreedCurrency: null,
     quote: null,
+    quoteHistory: [],
     counterOffer: null,
+    counterOfferHistory: [],
     disputes: [],
     timeline: [
       makeEvent({
@@ -495,6 +740,7 @@ export function createMissionRecord(
         actorName: input.client.fullName,
         label: 'Demande de mission créée',
         detail: input.title.trim(),
+        statusSnapshot: 'requested',
         timestamp: ts,
       }),
     ],
@@ -509,6 +755,7 @@ export function createMissionRecord(
       title: 'Nouvelle demande de mission',
       body: `${input.client.fullName} a envoyé une demande : « ${mission.title} ».`,
       category: 'request',
+      eventType: 'request_created',
       timestamp: ts,
     }),
   };
@@ -519,14 +766,26 @@ export function submitQuoteToMission(
   actorRole: MissionActorRole,
   input: SubmitQuoteInput,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
   const isRevision = mission.stage === 'quote_sent' && Boolean(mission.quote);
-  const guard = canPerformMissionAction(mission, actorRole, isRevision ? 'edit_quote' : 'send_quote');
-  if (!guard.allowed) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(
+    mission,
+    actorRole,
+    isRevision ? 'edit_quote' : 'send_quote',
+    actorUserId,
+  );
+  if (!guard.allowed) {
+    return { success: false, errorCode: guard.errorCode, error: guard.reason };
+  }
 
   const validation = validateQuoteInput(input);
   if (!validation.isValid) {
-    return { success: false, error: Object.values(validation.errors)[0] };
+    return {
+      success: false,
+      errorCode: 'INVALID_INPUT',
+      error: Object.values(validation.errors)[0],
+    };
   }
 
   const ts = nowIso(timestamp);
@@ -535,6 +794,19 @@ export function submitQuoteToMission(
       ? input.amount
       : Number(String(input.amount).replace(',', '.').trim());
   const nextVersion = (mission.quote?.version ?? 0) + 1;
+  const previousHistory = mission.quoteHistory ?? (mission.quote ? [mission.quote] : []);
+  const nextQuote: MissionQuote = {
+    id: mission.quote?.id && isRevision ? mission.quote.id : buildId('quote'),
+    amount,
+    currency: input.currency,
+    description: input.description.trim(),
+    estimatedDelay: input.estimatedDelay.trim(),
+    conditions: input.conditions?.trim() ?? '',
+    status: isRevision ? 'revised' : 'sent',
+    version: nextVersion,
+    createdAt: isRevision && mission.quote ? mission.quote.createdAt : ts,
+    updatedAt: ts,
+  };
 
   const updated: MissionRecord = {
     ...mission,
@@ -542,18 +814,8 @@ export function submitQuoteToMission(
     sqlStatus: mapWorkflowToSqlStatus('quote_sent'),
     updatedAt: ts,
     counterOffer: null,
-    quote: {
-      id: mission.quote?.id ?? buildId('quote'),
-      amount,
-      currency: input.currency,
-      description: input.description.trim(),
-      estimatedDelay: input.estimatedDelay.trim(),
-      conditions: input.conditions?.trim() ?? '',
-      status: isRevision ? 'revised' : 'sent',
-      version: nextVersion,
-      createdAt: mission.quote?.createdAt ?? ts,
-      updatedAt: ts,
-    },
+    quote: nextQuote,
+    quoteHistory: [...previousHistory, nextQuote],
     timeline: [
       ...mission.timeline,
       makeEvent({
@@ -562,6 +824,7 @@ export function submitQuoteToMission(
         actorName: mission.provider.fullName,
         label: isRevision ? `Devis modifié (v${nextVersion})` : 'Devis envoyé',
         detail: `${formatMissionAmount(amount, input.currency)} · Délai : ${input.estimatedDelay.trim()}`,
+        statusSnapshot: 'quote_sent',
         timestamp: ts,
       }),
     ],
@@ -576,6 +839,7 @@ export function submitQuoteToMission(
       title: isRevision ? 'Devis mis à jour' : 'Nouveau devis reçu',
       body: `${mission.provider.fullName} propose ${formatMissionAmount(amount, input.currency)} pour « ${mission.title} ».`,
       category: 'quote',
+      eventType: isRevision ? 'quote_revised' : 'quote_sent',
       timestamp: ts,
     }),
   };
@@ -585,11 +849,21 @@ export function acceptMissionQuote(
   mission: MissionRecord,
   actorRole: MissionActorRole,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'accept_quote');
-  if (!guard.allowed || !mission.quote) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'accept_quote', actorUserId);
+  if (!guard.allowed || !mission.quote) {
+    return { success: false, errorCode: guard.errorCode, error: guard.reason };
+  }
 
   const ts = nowIso(timestamp);
+  const acceptedQuote: MissionQuote = { ...mission.quote, status: 'accepted', updatedAt: ts };
+  const previousQuoteHistory = mission.quoteHistory ?? [mission.quote];
+  const declinedCounter = mission.counterOffer
+    ? { ...mission.counterOffer, status: 'declined' as const }
+    : null;
+  const previousCounterHistory = mission.counterOfferHistory ?? [];
+
   const updated: MissionRecord = {
     ...mission,
     stage: 'quote_accepted',
@@ -598,10 +872,12 @@ export function acceptMissionQuote(
     agreedCurrency: mission.quote.currency,
     acceptedAt: ts,
     updatedAt: ts,
-    quote: { ...mission.quote, status: 'accepted', updatedAt: ts },
-    counterOffer: mission.counterOffer
-      ? { ...mission.counterOffer, status: 'declined' }
-      : null,
+    quote: acceptedQuote,
+    quoteHistory: [...previousQuoteHistory, acceptedQuote],
+    counterOffer: declinedCounter,
+    ...(declinedCounter
+      ? { counterOfferHistory: [...previousCounterHistory, declinedCounter] }
+      : {}),
     timeline: [
       ...mission.timeline,
       makeEvent({
@@ -610,6 +886,7 @@ export function acceptMissionQuote(
         actorName: mission.client.fullName,
         label: 'Devis accepté — Mission confirmée',
         detail: formatMissionAmount(mission.quote.amount, mission.quote.currency),
+        statusSnapshot: 'quote_accepted',
         timestamp: ts,
       }),
     ],
@@ -624,6 +901,7 @@ export function acceptMissionQuote(
       title: 'Devis accepté',
       body: `${mission.client.fullName} a accepté votre devis de ${formatMissionAmount(mission.quote.amount, mission.quote.currency)}.`,
       category: 'status',
+      eventType: 'quote_accepted',
       timestamp: ts,
     }),
   };
@@ -634,18 +912,25 @@ export function declineMissionQuote(
   actorRole: MissionActorRole,
   reason = '',
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'decline_quote');
-  if (!guard.allowed || !mission.quote) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'decline_quote', actorUserId);
+  if (!guard.allowed || !mission.quote) {
+    return { success: false, errorCode: guard.errorCode, error: guard.reason };
+  }
 
   const ts = nowIso(timestamp);
   const cleanReason = reason.trim();
+  const declinedQuote: MissionQuote = { ...mission.quote, status: 'declined', updatedAt: ts };
+  const previousQuoteHistory = mission.quoteHistory ?? [mission.quote];
+
   const updated: MissionRecord = {
     ...mission,
     stage: 'awaiting_response',
     sqlStatus: mapWorkflowToSqlStatus('awaiting_response'),
     updatedAt: ts,
-    quote: { ...mission.quote, status: 'declined', updatedAt: ts },
+    quote: declinedQuote,
+    quoteHistory: [...previousQuoteHistory, declinedQuote],
     counterOffer: null,
     timeline: [
       ...mission.timeline,
@@ -655,6 +940,7 @@ export function declineMissionQuote(
         actorName: mission.client.fullName,
         label: 'Devis refusé',
         detail: cleanReason || 'Le client a demandé une nouvelle proposition.',
+        statusSnapshot: 'awaiting_response',
         timestamp: ts,
       }),
     ],
@@ -669,6 +955,7 @@ export function declineMissionQuote(
       title: 'Devis refusé',
       body: `${mission.client.fullName} a refusé votre devis pour « ${mission.title} ».`,
       category: 'quote',
+      eventType: 'quote_declined',
       timestamp: ts,
     }),
   };
@@ -679,13 +966,20 @@ export function sendCounterOffer(
   actorRole: MissionActorRole,
   input: CounterOfferInput,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'send_counter_offer');
-  if (!guard.allowed || !mission.quote) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'send_counter_offer', actorUserId);
+  if (!guard.allowed || !mission.quote) {
+    return { success: false, errorCode: guard.errorCode, error: guard.reason };
+  }
 
   const validation = validateCounterOfferInput(input);
   if (!validation.isValid) {
-    return { success: false, error: Object.values(validation.errors)[0] };
+    return {
+      success: false,
+      errorCode: 'INVALID_INPUT',
+      error: Object.values(validation.errors)[0],
+    };
   }
 
   const ts = nowIso(timestamp);
@@ -695,21 +989,24 @@ export function sendCounterOffer(
       : Number(String(input.amount).replace(',', '.').trim());
   const actorName = actorRole === 'client' ? mission.client.fullName : mission.provider.fullName;
   const targetRole: MissionActorRole = actorRole === 'client' ? 'provider' : 'client';
+  const counterOffer = {
+    id: buildId('co'),
+    proposedBy: actorRole,
+    amount,
+    currency: input.currency,
+    estimatedDelay: input.estimatedDelay.trim(),
+    note: input.note.trim(),
+    status: 'pending' as const,
+    createdAt: ts,
+  };
+  const previousCounterHistory = mission.counterOfferHistory ?? [];
 
   const updated: MissionRecord = {
     ...mission,
     updatedAt: ts,
     quote: { ...mission.quote, status: 'counter_offered', updatedAt: ts },
-    counterOffer: {
-      id: buildId('co'),
-      proposedBy: actorRole,
-      amount,
-      currency: input.currency,
-      estimatedDelay: input.estimatedDelay.trim(),
-      note: input.note.trim(),
-      status: 'pending',
-      createdAt: ts,
-    },
+    counterOffer,
+    counterOfferHistory: [...previousCounterHistory, counterOffer],
     timeline: [
       ...mission.timeline,
       makeEvent({
@@ -718,6 +1015,7 @@ export function sendCounterOffer(
         actorName,
         label: 'Contre-offre envoyée',
         detail: `${formatMissionAmount(amount, input.currency)} · Délai : ${input.estimatedDelay.trim()}`,
+        statusSnapshot: 'quote_sent',
         timestamp: ts,
       }),
     ],
@@ -732,6 +1030,7 @@ export function sendCounterOffer(
       title: 'Contre-offre reçue',
       body: `${actorName} propose ${formatMissionAmount(amount, input.currency)} pour « ${mission.title} ».`,
       category: 'quote',
+      eventType: 'counter_offer_sent',
       timestamp: ts,
     }),
   };
@@ -741,13 +1040,29 @@ export function acceptCounterOffer(
   mission: MissionRecord,
   actorRole: MissionActorRole,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'accept_counter_offer');
-  if (!guard.allowed || !mission.counterOffer) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'accept_counter_offer', actorUserId);
+  if (!guard.allowed || !mission.counterOffer) {
+    return { success: false, errorCode: guard.errorCode, error: guard.reason };
+  }
 
   const ts = nowIso(timestamp);
   const actorName = actorRole === 'client' ? mission.client.fullName : mission.provider.fullName;
   const targetRole: MissionActorRole = actorRole === 'client' ? 'provider' : 'client';
+  const acceptedCounter = { ...mission.counterOffer, status: 'accepted' as const };
+  const previousCounterHistory = mission.counterOfferHistory ?? [mission.counterOffer];
+  const acceptedQuote: MissionQuote | null = mission.quote
+    ? {
+        ...mission.quote,
+        amount: mission.counterOffer.amount,
+        currency: mission.counterOffer.currency,
+        estimatedDelay: mission.counterOffer.estimatedDelay,
+        status: 'accepted',
+        updatedAt: ts,
+      }
+    : null;
+  const previousQuoteHistory = mission.quoteHistory ?? (mission.quote ? [mission.quote] : []);
 
   const updated: MissionRecord = {
     ...mission,
@@ -757,17 +1072,10 @@ export function acceptCounterOffer(
     agreedCurrency: mission.counterOffer.currency,
     acceptedAt: ts,
     updatedAt: ts,
-    quote: mission.quote
-      ? {
-          ...mission.quote,
-          amount: mission.counterOffer.amount,
-          currency: mission.counterOffer.currency,
-          estimatedDelay: mission.counterOffer.estimatedDelay,
-          status: 'accepted',
-          updatedAt: ts,
-        }
-      : null,
-    counterOffer: { ...mission.counterOffer, status: 'accepted' },
+    quote: acceptedQuote,
+    ...(acceptedQuote ? { quoteHistory: [...previousQuoteHistory, acceptedQuote] } : {}),
+    counterOffer: acceptedCounter,
+    counterOfferHistory: [...previousCounterHistory, acceptedCounter],
     timeline: [
       ...mission.timeline,
       makeEvent({
@@ -776,6 +1084,7 @@ export function acceptCounterOffer(
         actorName,
         label: 'Contre-offre acceptée',
         detail: formatMissionAmount(mission.counterOffer.amount, mission.counterOffer.currency),
+        statusSnapshot: 'quote_accepted',
         timestamp: ts,
       }),
     ],
@@ -790,6 +1099,7 @@ export function acceptCounterOffer(
       title: 'Contre-offre acceptée',
       body: `${actorName} a accepté votre contre-offre pour « ${mission.title} ».`,
       category: 'status',
+      eventType: 'counter_offer_accepted',
       timestamp: ts,
     }),
   };
@@ -799,19 +1109,25 @@ export function declineCounterOffer(
   mission: MissionRecord,
   actorRole: MissionActorRole,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'decline_counter_offer');
-  if (!guard.allowed || !mission.counterOffer) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'decline_counter_offer', actorUserId);
+  if (!guard.allowed || !mission.counterOffer) {
+    return { success: false, errorCode: guard.errorCode, error: guard.reason };
+  }
 
   const ts = nowIso(timestamp);
   const actorName = actorRole === 'client' ? mission.client.fullName : mission.provider.fullName;
   const targetRole: MissionActorRole = actorRole === 'client' ? 'provider' : 'client';
+  const declinedCounter = { ...mission.counterOffer, status: 'declined' as const };
+  const previousCounterHistory = mission.counterOfferHistory ?? [mission.counterOffer];
 
   const updated: MissionRecord = {
     ...mission,
     updatedAt: ts,
     quote: mission.quote ? { ...mission.quote, status: 'sent', updatedAt: ts } : null,
-    counterOffer: { ...mission.counterOffer, status: 'declined' },
+    counterOffer: declinedCounter,
+    counterOfferHistory: [...previousCounterHistory, declinedCounter],
     timeline: [
       ...mission.timeline,
       makeEvent({
@@ -820,6 +1136,7 @@ export function declineCounterOffer(
         actorName,
         label: 'Contre-offre refusée',
         detail: 'Le devis précédent reste consultable.',
+        statusSnapshot: 'quote_sent',
         timestamp: ts,
       }),
     ],
@@ -834,6 +1151,7 @@ export function declineCounterOffer(
       title: 'Contre-offre refusée',
       body: `${actorName} a refusé la contre-offre pour « ${mission.title} ».`,
       category: 'quote',
+      eventType: 'counter_offer_declined',
       timestamp: ts,
     }),
   };
@@ -843,9 +1161,10 @@ export function acceptMissionRequest(
   mission: MissionRecord,
   actorRole: MissionActorRole,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'accept_request');
-  if (!guard.allowed) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'accept_request', actorUserId);
+  if (!guard.allowed) return { success: false, errorCode: guard.errorCode, error: guard.reason };
 
   const ts = nowIso(timestamp);
   const updated: MissionRecord = {
@@ -862,6 +1181,7 @@ export function acceptMissionRequest(
         actorName: mission.provider.fullName,
         label: 'Mission acceptée',
         detail: 'En attente de démarrage de l’intervention.',
+        statusSnapshot: 'accepted',
         timestamp: ts,
       }),
     ],
@@ -876,6 +1196,7 @@ export function acceptMissionRequest(
       title: 'Mission acceptée',
       body: `${mission.provider.fullName} a accepté votre demande « ${mission.title} ».`,
       category: 'status',
+      eventType: 'mission_accepted',
       timestamp: ts,
     }),
   };
@@ -886,13 +1207,14 @@ export function declineMissionRequest(
   actorRole: MissionActorRole,
   reason: string,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'decline_request');
-  if (!guard.allowed) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'decline_request', actorUserId);
+  if (!guard.allowed) return { success: false, errorCode: guard.errorCode, error: guard.reason };
 
   const validation = validateCancelInput({ reason });
   if (!validation.isValid) {
-    return { success: false, error: validation.errors.reason };
+    return { success: false, errorCode: 'INVALID_INPUT', error: validation.errors.reason };
   }
 
   const ts = nowIso(timestamp);
@@ -912,6 +1234,7 @@ export function declineMissionRequest(
         actorName: mission.provider.fullName,
         label: 'Demande refusée par le prestataire',
         detail: reason.trim(),
+        statusSnapshot: 'cancelled',
         timestamp: ts,
       }),
     ],
@@ -926,6 +1249,7 @@ export function declineMissionRequest(
       title: 'Demande refusée',
       body: `${mission.provider.fullName} a refusé la demande « ${mission.title} ».`,
       category: 'status',
+      eventType: 'mission_declined',
       timestamp: ts,
     }),
   };
@@ -935,9 +1259,10 @@ export function startMissionWork(
   mission: MissionRecord,
   actorRole: MissionActorRole,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'start_mission');
-  if (!guard.allowed) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'start_mission', actorUserId);
+  if (!guard.allowed) return { success: false, errorCode: guard.errorCode, error: guard.reason };
 
   const ts = nowIso(timestamp);
   const updated: MissionRecord = {
@@ -954,6 +1279,7 @@ export function startMissionWork(
         actorName: mission.provider.fullName,
         label: 'Mission démarrée',
         detail: 'L’intervention est désormais en cours.',
+        statusSnapshot: 'in_progress',
         timestamp: ts,
       }),
     ],
@@ -968,6 +1294,7 @@ export function startMissionWork(
       title: 'Intervention démarrée',
       body: `${mission.provider.fullName} a démarré la mission « ${mission.title} ».`,
       category: 'status',
+      eventType: 'mission_started',
       timestamp: ts,
     }),
   };
@@ -977,9 +1304,10 @@ export function declareWorkCompleted(
   mission: MissionRecord,
   actorRole: MissionActorRole,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'declare_completed');
-  if (!guard.allowed) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'declare_completed', actorUserId);
+  if (!guard.allowed) return { success: false, errorCode: guard.errorCode, error: guard.reason };
 
   const ts = nowIso(timestamp);
   const updated: MissionRecord = {
@@ -996,6 +1324,7 @@ export function declareWorkCompleted(
         actorName: mission.provider.fullName,
         label: 'Travail déclaré terminé',
         detail: 'En attente de confirmation finale du client.',
+        statusSnapshot: 'work_declared_completed',
         timestamp: ts,
       }),
     ],
@@ -1010,6 +1339,7 @@ export function declareWorkCompleted(
       title: 'Travail déclaré terminé',
       body: `Confirmez la bonne exécution de « ${mission.title} ».`,
       category: 'completion',
+      eventType: 'work_declared_completed',
       timestamp: ts,
     }),
   };
@@ -1019,9 +1349,10 @@ export function confirmMissionCompleted(
   mission: MissionRecord,
   actorRole: MissionActorRole,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'confirm_completed');
-  if (!guard.allowed) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'confirm_completed', actorUserId);
+  if (!guard.allowed) return { success: false, errorCode: guard.errorCode, error: guard.reason };
 
   const ts = nowIso(timestamp);
   const updated: MissionRecord = {
@@ -1038,6 +1369,7 @@ export function confirmMissionCompleted(
         actorName: mission.client.fullName,
         label: 'Mission confirmée terminée',
         detail: 'Mission clôturée avec accord du client.',
+        statusSnapshot: 'completed',
         timestamp: ts,
       }),
     ],
@@ -1052,6 +1384,7 @@ export function confirmMissionCompleted(
       title: 'Mission confirmée terminée',
       body: `${mission.client.fullName} a confirmé la clôture de « ${mission.title} ».`,
       category: 'completion',
+      eventType: 'mission_confirmed_completed',
       timestamp: ts,
     }),
   };
@@ -1062,13 +1395,14 @@ export function cancelMission(
   actorRole: MissionActorRole,
   input: CancelMissionInput,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'cancel');
-  if (!guard.allowed) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'cancel', actorUserId);
+  if (!guard.allowed) return { success: false, errorCode: guard.errorCode, error: guard.reason };
 
   const validation = validateCancelInput(input);
   if (!validation.isValid) {
-    return { success: false, error: validation.errors.reason };
+    return { success: false, errorCode: 'INVALID_INPUT', error: validation.errors.reason };
   }
 
   const ts = nowIso(timestamp);
@@ -1090,6 +1424,7 @@ export function cancelMission(
         actorName,
         label: 'Mission annulée',
         detail: input.reason.trim(),
+        statusSnapshot: 'cancelled',
         timestamp: ts,
       }),
     ],
@@ -1104,6 +1439,7 @@ export function cancelMission(
       title: 'Mission annulée',
       body: `${actorName} a annulé « ${mission.title} » (${input.reason.trim()}).`,
       category: 'status',
+      eventType: 'mission_cancelled',
       timestamp: ts,
     }),
   };
@@ -1114,13 +1450,18 @@ export function reportMissionDispute(
   actorRole: MissionActorRole,
   input: ReportDisputeInput,
   timestamp?: string,
+  actorUserId?: string,
 ): MissionOperationResult {
-  const guard = canPerformMissionAction(mission, actorRole, 'report_dispute');
-  if (!guard.allowed) return { success: false, error: guard.reason };
+  const guard = canPerformMissionAction(mission, actorRole, 'report_dispute', actorUserId);
+  if (!guard.allowed) return { success: false, errorCode: guard.errorCode, error: guard.reason };
 
   const validation = validateDisputeInput(input);
   if (!validation.isValid) {
-    return { success: false, error: Object.values(validation.errors)[0] };
+    return {
+      success: false,
+      errorCode: 'INVALID_INPUT',
+      error: Object.values(validation.errors)[0],
+    };
   }
 
   const ts = nowIso(timestamp);
@@ -1157,6 +1498,7 @@ export function reportMissionDispute(
         actorName,
         label: 'Problème signalé — En attente de résolution',
         detail: `${reasonLabel} : ${input.description.trim()}`,
+        statusSnapshot: nextStage,
         timestamp: ts,
       }),
     ],
@@ -1171,6 +1513,7 @@ export function reportMissionDispute(
       title: 'Problème signalé sur une mission',
       body: `${actorName} a signalé un problème sur « ${mission.title} » (en attente de résolution).`,
       category: 'dispute',
+      eventType: 'dispute_opened',
       timestamp: ts,
     }),
   };

@@ -18,6 +18,7 @@ import { DemoConversation, DemoProvider, DEMO_PROVIDERS } from '../../data/sunga
 import { useMissions } from '../../missions/MissionContext';
 import { formatMissionDualAmount } from '../../missions/missionRules';
 import { MissionStatusBadge } from '../missions/MissionStatusBadge';
+import { UserDisplayName } from '../UserDisplayName';
 
 interface ChatCorrespondentPanelProps {
   isOpen: boolean;
@@ -45,15 +46,20 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
   const { missions } = useMissions();
   const [imgFailed, setImgFailed] = useState(false);
 
+  const isRemote = conversation.dataSource === 'supabase_remote';
+
   const matchedProvider: DemoProvider | null = useMemo(() => {
-    if (conversation.providerId) {
-      const found = DEMO_PROVIDERS.find((p) => p.id === conversation.providerId);
-      if (found) return found;
+    // Séparation stricte : ne jamais mélanger DEMO_PROVIDERS dans une conversation Supabase réelle.
+    if (!isRemote) {
+      if (conversation.providerId) {
+        const found = DEMO_PROVIDERS.find((p) => p.id === conversation.providerId);
+        if (found) return found;
+      }
+      const byName = DEMO_PROVIDERS.find(
+        (p) => p.fullName.toLowerCase() === conversation.participantName.toLowerCase(),
+      );
+      if (byName) return byName;
     }
-    const byName = DEMO_PROVIDERS.find(
-      (p) => p.fullName.toLowerCase() === conversation.participantName.toLowerCase(),
-    );
-    if (byName) return byName;
 
     return {
       id: conversation.providerId || conversation.id,
@@ -89,7 +95,7 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
       yearsExperienceKnown: false,
       categoryKnown: false,
     };
-  }, [conversation]);
+  }, [conversation, isRemote]);
 
   const linkedMissions = useMemo(() => {
     const nameLower = conversation.participantName.toLowerCase();
@@ -147,13 +153,18 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
             </div>
 
             <div className="min-w-0 flex-1">
-              <h3 className="truncate text-[1.0625rem] font-extrabold text-[#151515]">
-                {conversation.participantName}
-              </h3>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[0.875rem] font-semibold text-[#FF7A00]">
-                <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{conversation.participantRole}</span>
-              </p>
+              <UserDisplayName
+                name={conversation.participantName}
+                isVerified={conversation.isVerified === true}
+                size="md"
+                nameClassName="font-extrabold text-[#151515]"
+              />
+              {conversation.participantRole ? (
+                <p className="mt-0.5 flex items-center gap-1.5 text-[0.875rem] font-semibold text-[#FF7A00]">
+                  <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{conversation.participantRole}</span>
+                </p>
+              ) : null}
               {conversation.locationLabel ? (
                 <p className="mt-1 flex items-center gap-1.5 text-[0.8125rem] text-[#4A4A4A]">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-[#6E6E6E]" aria-hidden="true" />
@@ -296,21 +307,23 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
               <span>{isMuted ? 'Réactiver les sons' : 'Couper les sons'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                onToggleArchive(conversation.id, !isArchived);
-                onClose();
-              }}
-              className="flex min-h-[42px] w-full cursor-pointer items-center gap-2.5 rounded-xl border border-[#E5E5E5] bg-[#FFFFFF] px-3.5 text-[0.875rem] font-semibold text-[#151515] hover:border-[#FF7A00]"
-            >
-              {isArchived ? (
-                <ArchiveRestore className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
-              ) : (
-                <Archive className="h-4 w-4 text-[#4A4A4A]" aria-hidden="true" />
-              )}
-              <span>{isArchived ? 'Désarchiver la discussion' : 'Archiver la discussion'}</span>
-            </button>
+            {!isRemote ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleArchive(conversation.id, !isArchived);
+                  onClose();
+                }}
+                className="flex min-h-[42px] w-full cursor-pointer items-center gap-2.5 rounded-xl border border-[#E5E5E5] bg-[#FFFFFF] px-3.5 text-[0.875rem] font-semibold text-[#151515] hover:border-[#FF7A00]"
+              >
+                {isArchived ? (
+                  <ArchiveRestore className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
+                ) : (
+                  <Archive className="h-4 w-4 text-[#4A4A4A]" aria-hidden="true" />
+                )}
+                <span>{isArchived ? 'Désarchiver la discussion' : 'Archiver la discussion'}</span>
+              </button>
+            ) : null}
           </section>
         </div>
       </aside>

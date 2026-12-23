@@ -21,6 +21,8 @@ import {
   AUTH_CALLBACK_PATH,
   getActiveSupabaseSession,
   getAuthCallbackRedirectUrl,
+  getSupabaseClient,
+  isSupabaseConfigured,
   resendSignupConfirmationEmail,
   signInWithEmailPassword,
   signOutSupabase,
@@ -47,8 +49,20 @@ import {
   toggleConversationMute,
   toggleFavoriteProviderId,
 } from './utils/sungaLogic';
-import { ChatAttachment } from './chat/chatTypes';
-import { localDemoChatAdapter } from './chat/localChatAdapter';
+import {
+  applyRealtimeChatEventToConversations,
+  CHAT_REALTIME_PUBLICATION_CONFIRMED,
+  ChatAttachment,
+  ChatRealtimeClientLike,
+  ChatReplyPreview,
+  createChatApplicationService,
+  createSupabaseChatAdapter,
+  createSupabaseChatRealtimeAdapter,
+  isValidChatAttachmentObjectPath,
+  localDemoChatAdapter,
+  mergePaginatedMessages,
+  SupabaseChatClientLike,
+} from './chat';
 import { WebAuthCallbackScreen } from './components/auth/WebAuthCallbackScreen';
 import { WebAuthInput } from './components/WebAuthInput';
 import { WebBackgroundEffects } from './components/WebBackgroundEffects';
@@ -322,10 +336,31 @@ function AppContent() {
   const [searchFilters, setSearchFilters] = useState<ProviderSearchFilters>(
     INITIAL_SEARCH_FILTERS,
   );
-  const [conversations, setConversations] = useState<readonly DemoConversation[]>(
-    DEMO_CONVERSATIONS,
+  const isRemoteChatMode = isSupabaseConfigured() && Boolean(profile.authUserId);
+  const remoteChatService = useMemo(() => {
+    const adapter = createSupabaseChatAdapter(() => {
+      const client = getSupabaseClient();
+      return client ? (client as unknown as SupabaseChatClientLike) : null;
+    });
+    const realtimeAdapter = createSupabaseChatRealtimeAdapter(
+      () => {
+        const client = getSupabaseClient();
+        return client ? (client as unknown as ChatRealtimeClientLike) : null;
+      },
+      { isPublicationVerified: CHAT_REALTIME_PUBLICATION_CONFIRMED },
+    );
+    return createChatApplicationService(adapter, realtimeAdapter);
+  }, []);
+
+  const [conversations, setConversations] = useState<readonly DemoConversation[]>(() =>
+    isRemoteChatMode ? [] : DEMO_CONVERSATIONS,
   );
   const [chatLoaded, setChatLoaded] = useState(false);
+  const [chatLoadError, setChatLoadError] = useState<string | null>(null);
+  const [chatActionError, setChatActionError] = useState<string | null>(null);
+  const [chatPaginationByConv, setChatPaginationByConv] = useState<
+    Record<string, { hasMore: boolean; nextCursor: string | null; isLoading: boolean }>
+  >({});
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
     null,
   );
@@ -357,22 +392,161 @@ function AppContent() {
     }
   }, [clientReviews]);
 
+  const reloadConversations = async () => {
+    setChatLoaded(false);
+    setChatLoadError(null);
+    if (isRemoteChatMode && profile.authUserId) {
+      const res = await remoteChatService.loadConversations({
+        currentUserId: profile.authUserId,
+      });
+      if (res.success && res.data) {
+        setConversations(res.data);
+      } else {
+        setConversations([]);
+        setChatLoadError(res.error || 'Impossible de charger vos conversations.');
+      }
+      setChatLoaded(true);
+      return;
+    }
+
+    const loaded = await localDemoChatAdapter.loadConversations(DEMO_CONVERSATIONS);
+    setConversations(loaded);
+    setChatLoaded(true);
+  };
+
   useEffect(() => {
     let active = true;
-    void localDemoChatAdapter.loadConversations(DEMO_CONVERSATIONS).then((loaded) => {
-      if (!active) return;
-      setConversations(loaded);
-      setChatLoaded(true);
-    });
+    setChatLoaded(false);
+    setChatLoadError(null);
+
+    if (isRemoteChatMode && profile.authUserId) {
+      void remoteChatService
+        .loadConversations({ currentUserId: profile.authUserId })
+        .then((res) => {
+          if (!active) return;
+          if (res.success && res.data) {
+            setConversations(res.data);
+          } else {
+            // Aucun fallback silencieux vers DEMO_CONVERSATIONS en mode Supabase.
+            setConversations([]);
+            setChatLoadError(res.error || 'Impossible de charger vos conversations.');
+          }
+          setChatLoaded(true);
+        });
+    } else {
+      void localDemoChatAdapter.loadConversations(DEMO_CONVERSATIONS).then((loaded) => {
+        if (!active) return;
+        setConversations(loaded);
+        setChatLoaded(true);
+      });
+    }
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [isRemoteChatMode, profile.authUserId, remoteChatService]);
 
   useEffect(() => {
-    if (!chatLoaded) return;
+    if (!chatLoaded || isRemoteChatMode) return;
     void localDemoChatAdapter.saveConversations(conversations, DEMO_CONVERSATIONS);
-  }, [conversations, chatLoaded]);
+  }, [conversations, chatLoaded, isRemoteChatMode]);
+
+  useEffect(() => {
+    const currentUserId = profile.authUserId;
+    if (!isRemoteChatMode || !currentUserId || !activeConversationId) {
+      return;
+    }
+
+    let disposed = false;
+    const handle = remoteChatService.subscribeToConversation({
+      conversationId: activeConversationId,
+      onStatusChange: (status, detail) => {
+        if (disposed) return;
+        if (status === 'error') {
+          setChatActionError(
+            detail || 'Connexion temps réel interrompue avec Supabase Realtime.',
+          );
+        }
+      },
+      onEvent: (event) => {
+        if (disposed) return;
+        setConversations((prev) =>
+          applyRealtimeChatEventToConversations(prev, event, currentUserId),
+        );
+
+        if (
+          event.table === 'messages' &&
+          event.eventType === 'INSERT' &&
+          event.record.sender_id !== currentUserId &&
+          !event.record.deleted_at
+        ) {
+          void remoteChatService
+            .markConversationAsRead({
+              conversationId: activeConversationId,
+              userId: currentUserId,
+            })
+            .then((res) => {
+              if (disposed || !res.success || !res.data) return;
+              const readAt = res.data.lastReadAt;
+              setConversations((prev) =>
+                prev.map((c) =>
+                  c.id === activeConversationId
+                    ? { ...c, unreadCount: 0, lastReadAt: readAt }
+                    : c,
+                ),
+              );
+            });
+        }
+
+        if (
+          event.table === 'message_attachments' &&
+          (event.eventType === 'INSERT' || event.eventType === 'UPDATE') &&
+          isValidChatAttachmentObjectPath(
+            event.record.object_path,
+            activeConversationId,
+          )
+        ) {
+          const attId = event.record.id;
+          void remoteChatService
+            .getAttachmentSignedUrl({
+              objectPath: event.record.object_path,
+              conversationId: activeConversationId,
+            })
+            .then((res) => {
+              if (disposed || !res.success || !res.data) return;
+              const { signedUrl, expiresAt } = res.data;
+              setConversations((prev) =>
+                prev.map((conv) =>
+                  conv.id !== activeConversationId
+                    ? conv
+                    : {
+                        ...conv,
+                        messages: conv.messages.map((msg) => ({
+                          ...msg,
+                          attachments: msg.attachments?.map((att) =>
+                            att.id === attId
+                              ? {
+                                  ...att,
+                                  signedUrl,
+                                  signedUrlExpiresAt: expiresAt,
+                                  previewUrl: signedUrl,
+                                }
+                              : att,
+                          ),
+                        })),
+                      },
+                ),
+              );
+            });
+        }
+      },
+    });
+
+    return () => {
+      disposed = true;
+      handle.unsubscribe();
+    };
+  }, [isRemoteChatMode, profile.authUserId, activeConversationId, remoteChatService]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -597,7 +771,199 @@ function AppContent() {
     setActiveTab('search');
   };
 
+  const loadRemoteMessagesPage = async (
+    conversationId: string,
+    beforeCreatedAt?: string | null,
+  ) => {
+    if (!isRemoteChatMode || !profile.authUserId) return;
+    const conv = conversations.find((c) => c.id === conversationId);
+    setChatPaginationByConv((prev) => ({
+      ...prev,
+      [conversationId]: {
+        hasMore: prev[conversationId]?.hasMore ?? false,
+        nextCursor: prev[conversationId]?.nextCursor ?? null,
+        isLoading: true,
+      },
+    }));
+
+    const res = await remoteChatService.loadMessagesPage({
+      conversationId,
+      currentUserId: profile.authUserId,
+      otherMemberLastReadAt: conv?.otherMemberLastReadAt ?? null,
+      beforeCreatedAt: beforeCreatedAt ?? null,
+    });
+
+    if (res.success && res.data) {
+      const pageData = res.data;
+      setConversations((prev) =>
+        prev.map((item) =>
+          item.id === conversationId
+            ? {
+                ...item,
+                messages: mergePaginatedMessages(item.messages, pageData.messages),
+              }
+            : item,
+        ),
+      );
+      setChatPaginationByConv((prev) => ({
+        ...prev,
+        [conversationId]: {
+          hasMore: pageData.hasMore,
+          nextCursor: pageData.nextCursor,
+          isLoading: false,
+        },
+      }));
+    } else {
+      setChatLoadError(res.error || 'Impossible de charger les messages.');
+      setChatPaginationByConv((prev) => ({
+        ...prev,
+        [conversationId]: {
+          hasMore: prev[conversationId]?.hasMore ?? false,
+          nextCursor: prev[conversationId]?.nextCursor ?? null,
+          isLoading: false,
+        },
+      }));
+    }
+  };
+
+  const handleOpenConversation = (id: string) => {
+    setChatActionError(null);
+    setActiveConversationId(id);
+    if (isRemoteChatMode && profile.authUserId) {
+      void loadRemoteMessagesPage(id, null);
+      void remoteChatService
+        .markConversationAsRead({
+          conversationId: id,
+          userId: profile.authUserId,
+        })
+        .then((res) => {
+          if (res.success && res.data) {
+            const readAt = res.data.lastReadAt;
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.id === id ? { ...c, unreadCount: 0, lastReadAt: readAt } : c,
+              ),
+            );
+          } else if (!res.success && res.error) {
+            setChatActionError(res.error);
+          }
+        });
+      return;
+    }
+    setConversations((prev) => markConversationAsRead(prev, id));
+  };
+
+  const handleSendMessage = (
+    conversationId: string,
+    text: string,
+    attachments?: readonly ChatAttachment[],
+    replyTo?: ChatReplyPreview | null,
+    rawFiles?: readonly File[],
+  ) => {
+    if (isRemoteChatMode && profile.authUserId) {
+      setChatActionError(null);
+      void remoteChatService
+        .sendMessage({
+          conversationId,
+          senderId: profile.authUserId,
+          body: text,
+          replyTo: replyTo?.id ?? null,
+          replyPreview: replyTo ?? null,
+          files: rawFiles,
+        })
+        .then((res) => {
+          if (res.success && res.data) {
+            const savedMsg = res.data;
+            const summary =
+              savedMsg.text.trim() ||
+              (savedMsg.attachments && savedMsg.attachments.length === 1
+                ? `Pièce jointe : ${savedMsg.attachments[0].name}`
+                : savedMsg.attachments && savedMsg.attachments.length > 1
+                  ? `${savedMsg.attachments.length} pièces jointes`
+                  : '');
+            setConversations((prev) =>
+              prev.map((c) =>
+                c.id === conversationId
+                  ? {
+                      ...c,
+                      lastMessage: summary,
+                      lastTime: savedMsg.timestamp,
+                      updatedAt: savedMsg.createdAt,
+                      messages: mergePaginatedMessages(c.messages, [savedMsg]),
+                    }
+                  : c,
+              ),
+            );
+          } else {
+            const errMsg = res.error || 'Échec de l’envoi du message.';
+            setChatLoadError(errMsg);
+            setChatActionError(errMsg);
+          }
+        });
+      return;
+    }
+
+    setConversations((prev) =>
+      appendDemoMessage(prev, conversationId, text, undefined, attachments, replyTo),
+    );
+  };
+
+  const handleRequestAttachmentSignedUrl = (attachment: ChatAttachment) => {
+    if (!isRemoteChatMode || !attachment.objectPath) return;
+    setChatActionError(null);
+    void remoteChatService
+      .getAttachmentSignedUrl({
+        objectPath: attachment.objectPath,
+        conversationId: attachment.conversationId,
+      })
+      .then((res) => {
+        if (!res.success || !res.data) {
+          const errMsg =
+            res.error || 'Impossible de générer le lien sécurisé pour cette pièce jointe.';
+          setChatLoadError(errMsg);
+          setChatActionError(errMsg);
+          return;
+        }
+        const { signedUrl, expiresAt } = res.data;
+        setConversations((prev) =>
+          prev.map((conv) => ({
+            ...conv,
+            messages: conv.messages.map((msg) => ({
+              ...msg,
+              attachments: msg.attachments?.map((att) =>
+                att.id === attachment.id
+                  ? { ...att, signedUrl, signedUrlExpiresAt: expiresAt, previewUrl: signedUrl }
+                  : att,
+              ),
+            })),
+          })),
+        );
+      });
+  };
+
   const handleStartChatWithProvider = (provider: DemoProvider) => {
+    if (isRemoteChatMode && profile.authUserId) {
+      void remoteChatService
+        .openOrCreateDirectConversation({
+          currentUserId: profile.authUserId,
+          otherUserId: provider.id,
+        })
+        .then(async (res) => {
+          if (!res.success || !res.data) {
+            setChatLoadError(
+              res.error || 'Impossible d’ouvrir cette conversation sur Supabase.',
+            );
+            setActiveTab('chat');
+            return;
+          }
+          await reloadConversations();
+          setSelectedProvider(null);
+          setActiveTab('chat');
+          handleOpenConversation(res.data.conversationId);
+        });
+      return;
+    }
+
     const result = openOrCreateProviderConversation(conversations, provider);
     setConversations(result.conversations);
     setActiveConversationId(result.conversationId);
@@ -689,21 +1055,65 @@ function AppContent() {
             <WebChatScreen
               conversations={conversations}
               activeConversationId={activeConversationId}
+              isRemoteMode={isRemoteChatMode}
+              hasMoreMessages={
+                activeConversationId
+                  ? Boolean(chatPaginationByConv[activeConversationId]?.hasMore)
+                  : false
+              }
+              isLoadingOlder={
+                activeConversationId
+                  ? Boolean(chatPaginationByConv[activeConversationId]?.isLoading)
+                  : false
+              }
+              onLoadOlderMessages={
+                activeConversationId && isRemoteChatMode
+                  ? () => {
+                      const cursor =
+                        chatPaginationByConv[activeConversationId]?.nextCursor ?? null;
+                      if (cursor) {
+                        void loadRemoteMessagesPage(activeConversationId, cursor);
+                      }
+                    }
+                  : undefined
+              }
               isLoading={!chatLoaded}
-              onOpenConversation={(id) => {
-                setConversations((prev) => markConversationAsRead(prev, id));
-                setActiveConversationId(id);
+              loadError={chatLoadError}
+              actionError={chatActionError}
+              onRetryLoad={() => void reloadConversations()}
+              onOpenConversation={handleOpenConversation}
+              onCloseConversation={() => {
+                setChatActionError(null);
+                setActiveConversationId(null);
               }}
-              onCloseConversation={() => setActiveConversationId(null)}
-              onSendMessage={(id, text, attachments?: readonly ChatAttachment[]) =>
-                setConversations((prev) =>
-                  appendDemoMessage(prev, id, text, undefined, attachments),
-                )
-              }
-              onMarkAsRead={(id) =>
-                setConversations((prev) => markConversationAsRead(prev, id))
-              }
+              onSendMessage={handleSendMessage}
+              onMarkAsRead={(id) => {
+                if (isRemoteChatMode && profile.authUserId) {
+                  void remoteChatService
+                    .markConversationAsRead({
+                      conversationId: id,
+                      userId: profile.authUserId,
+                    })
+                    .then((res) => {
+                      if (res.success && res.data) {
+                        const readAt = res.data.lastReadAt;
+                        setConversations((prev) =>
+                          prev.map((c) =>
+                            c.id === id
+                              ? { ...c, unreadCount: 0, lastReadAt: readAt }
+                              : c,
+                          ),
+                        );
+                      } else if (!res.success && res.error) {
+                        setChatActionError(res.error);
+                      }
+                    });
+                  return;
+                }
+                setConversations((prev) => markConversationAsRead(prev, id));
+              }}
               onToggleArchive={(id, archived) => {
+                if (isRemoteChatMode) return;
                 setConversations((prev) =>
                   archiveConversation(prev, id, archived),
                 );
@@ -711,21 +1121,50 @@ function AppContent() {
                   setActiveConversationId(null);
                 }
               }}
-              onDeleteConversation={(id) => {
-                setConversations((prev) => deleteConversation(prev, id));
-                if (activeConversationId === id) {
-                  setActiveConversationId(null);
-                }
-              }}
-              onToggleMute={(id) =>
-                setConversations((prev) => toggleConversationMute(prev, id))
+              onDeleteConversation={
+                isRemoteChatMode
+                  ? undefined
+                  : (id) => {
+                      setConversations((prev) => deleteConversation(prev, id));
+                      if (activeConversationId === id) {
+                        setActiveConversationId(null);
+                      }
+                    }
               }
+              onToggleMute={(id) => {
+                if (isRemoteChatMode && profile.authUserId) {
+                  const target = conversations.find((c) => c.id === id);
+                  const nextMuted = !target?.muted;
+                  void remoteChatService
+                    .setConversationMuted({
+                      conversationId: id,
+                      userId: profile.authUserId,
+                      isMuted: nextMuted,
+                    })
+                    .then((res) => {
+                      if (res.success && res.data) {
+                        setConversations((prev) =>
+                          prev.map((c) =>
+                            c.id === id ? { ...c, muted: res.data!.isMuted } : c,
+                          ),
+                        );
+                      } else if (!res.success && res.error) {
+                        setChatActionError(res.error);
+                      }
+                    });
+                  return;
+                }
+                setConversations((prev) => toggleConversationMute(prev, id));
+              }}
               onStartChatWithProvider={handleStartChatWithProvider}
               onOpenProviderProfile={(prov) => setSelectedProvider(prov)}
               onOpenMissionDetail={(missionId) =>
                 openMissionsInSettings({ missionId })
               }
               onRequestMissionQuote={(prov) => setMissionRequestProvider(prov)}
+              onRequestSignedUrl={
+                isRemoteChatMode ? handleRequestAttachmentSignedUrl : undefined
+              }
             />
           ) : null}
 

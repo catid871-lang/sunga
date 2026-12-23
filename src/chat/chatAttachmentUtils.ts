@@ -1,10 +1,44 @@
 import { ChatAttachment, ChatAttachmentKind } from './chatTypes';
 
+export const CHAT_STORAGE_BUCKET = 'sunga-chat-files';
 export const MAX_CHAT_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 Mo en session locale
+export const MAX_REMOTE_CHAT_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 Mo (limite bucket privé sunga-chat-files)
 export const MAX_PERSISTED_DATA_URL_BYTES = 350 * 1024; // 350 Ko pour préserver le quota localStorage
+export const CHAT_SIGNED_URL_TTL_SECONDS = 3600; // 1 heure
 
 export const ALLOWED_CHAT_FILE_ACCEPT =
-  'image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.odt,.rtf';
+  'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm,.pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.odt,.rtf';
+
+/**
+ * Liste blanche stricte des types MIME acceptés pour l'upload distant
+ * vers le bucket privé `sunga-chat-files` (exclut HTML, SVG, scripts et exécutables).
+ */
+export const ALLOWED_REMOTE_CHAT_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/ogg',
+  'audio/wav',
+  'audio/webm',
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.oasis.opendocument.text',
+  'application/rtf',
+  'text/plain',
+  'text/csv',
+]);
 
 const FORBIDDEN_EXTENSIONS = new Set([
   'exe',
@@ -18,7 +52,17 @@ const FORBIDDEN_EXTENSIONS = new Set([
   'js',
   'mjs',
   'cjs',
+  'ts',
+  'html',
+  'htm',
+  'svg',
+  'php',
+  'py',
+  'ps1',
+  'jar',
 ]);
+
+const SAFE_SEGMENT_PATTERN = /^[a-zA-Z0-9_-]{8,128}$/;
 
 function getFileExtension(fileName: string): string {
   const parts = fileName.trim().toLowerCase().split('.');
@@ -32,13 +76,13 @@ export function classifyAttachmentKind(
   const mime = mimeType.trim().toLowerCase();
   const ext = getFileExtension(fileName);
 
-  if (mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
+  if (mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
     return 'image';
   }
   if (mime.startsWith('video/') || ['mp4', 'webm', 'mov', 'm4v'].includes(ext)) {
     return 'video';
   }
-  if (mime.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'webm'].includes(ext)) {
+  if (mime.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'aac'].includes(ext)) {
     return 'audio';
   }
   if (mime === 'application/pdf' || ext === 'pdf') {
@@ -80,6 +124,141 @@ export function validateChatFileSelection(file: {
     };
   }
   return { valid: true };
+}
+
+/**
+ * Validation stricte avant upload vers le bucket privé `sunga-chat-files` (limite 50 Mo).
+ */
+export function validateRemoteChatFile(file: {
+  name: string;
+  size: number;
+  type: string;
+}): { valid: boolean; normalizedMimeType?: string; error?: string } {
+  const trimmedName = file.name.trim();
+  if (!trimmedName) {
+    return { valid: false, error: 'Nom de fichier manquant.' };
+  }
+  const ext = getFileExtension(trimmedName);
+  if (FORBIDDEN_EXTENSIONS.has(ext)) {
+    return {
+      valid: false,
+      error: `Format interdit pour « ${trimmedName} ».`,
+    };
+  }
+  if (!Number.isFinite(file.size) || file.size <= 0) {
+    return {
+      valid: false,
+      error: `Le fichier « ${trimmedName} » est vide.`,
+    };
+  }
+  if (file.size > MAX_REMOTE_CHAT_FILE_SIZE_BYTES) {
+    return {
+      valid: false,
+      error: `Le fichier « ${trimmedName} » dépasse la limite de 50 Mo.`,
+    };
+  }
+  const mime = file.type.trim().toLowerCase();
+  if (!mime || !ALLOWED_REMOTE_CHAT_MIME_TYPES.has(mime)) {
+    return {
+      valid: false,
+      error: `Type MIME non autorisé (${mime || 'inconnu'}) pour « ${trimmedName} ».`,
+    };
+  }
+  return { valid: true, normalizedMimeType: mime };
+}
+
+export function sanitizeChatStorageFileName(fileName: string): string {
+  const base = fileName.trim().split(/[/\\]/).pop() ?? 'fichier';
+  const dotIdx = base.lastIndexOf('.');
+  const rawStem = dotIdx > 0 ? base.slice(0, dotIdx) : base;
+  const rawExt = dotIdx > 0 ? base.slice(dotIdx + 1) : '';
+
+  const cleanStem =
+    rawStem
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 64) || 'fichier';
+
+  const cleanExt = rawExt
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 12);
+
+  if (cleanExt && FORBIDDEN_EXTENSIONS.has(cleanExt)) {
+    return `${cleanStem}.bin`;
+  }
+  return cleanExt ? `${cleanStem}.${cleanExt}` : cleanStem;
+}
+
+/**
+ * Construit le chemin privé conforme à la convention :
+ * `{conversation_id}/{user_id}/{filename}`
+ */
+export function buildChatAttachmentObjectPath(
+  conversationId: string,
+  userId: string,
+  fileName: string,
+  uniqueSuffix?: string,
+): { objectPath?: string; error?: string } {
+  const cleanConvId = conversationId.trim();
+  const cleanUserId = userId.trim();
+  if (!SAFE_SEGMENT_PATTERN.test(cleanConvId) || !SAFE_SEGMENT_PATTERN.test(cleanUserId)) {
+    return {
+      error: 'Identifiant de conversation ou d’utilisateur invalide pour le chemin Storage.',
+    };
+  }
+  const safeName = sanitizeChatStorageFileName(fileName);
+  const suffix = (uniqueSuffix ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 32);
+  const finalName = suffix ? `${suffix}_${safeName}` : safeName;
+  return {
+    objectPath: `${cleanConvId}/${cleanUserId}/${finalName}`,
+  };
+}
+
+export function isForbiddenChatPublicUrl(value: string): boolean {
+  const lower = value.trim().toLowerCase();
+  return (
+    lower.includes(`/storage/v1/object/public/${CHAT_STORAGE_BUCKET}`) ||
+    lower.includes('javascript:') ||
+    lower.includes('data:text/html')
+  );
+}
+
+/**
+ * Vérifie strictement qu'un `object_path` respecte `{conversation_id}/{user_id}/{filename}`
+ * sans traversée de répertoire, ni préfixe public, ni segment vide.
+ */
+export function isValidChatAttachmentObjectPath(
+  objectPath: string,
+  expectedConversationId?: string,
+  expectedUserId?: string,
+): boolean {
+  const trimmed = objectPath.trim();
+  if (!trimmed || trimmed.length > 512) return false;
+  if (isForbiddenChatPublicUrl(trimmed)) return false;
+  if (trimmed.startsWith('/') || trimmed.includes('\\') || trimmed.includes('..') || trimmed.includes('\0')) {
+    return false;
+  }
+  const segments = trimmed.split('/');
+  if (segments.length !== 3) return false;
+  const [convSeg, userSeg, fileSeg] = segments;
+  if (!SAFE_SEGMENT_PATTERN.test(convSeg) || !SAFE_SEGMENT_PATTERN.test(userSeg)) {
+    return false;
+  }
+  if (!fileSeg || fileSeg === '.' || fileSeg === '..' || fileSeg.includes(' ')) {
+    return false;
+  }
+  if (expectedConversationId && convSeg !== expectedConversationId.trim()) {
+    return false;
+  }
+  if (expectedUserId && userSeg !== expectedUserId.trim()) {
+    return false;
+  }
+  return true;
 }
 
 export function formatFileSize(bytes: number): string {
@@ -160,6 +339,7 @@ export async function prepareLocalAttachment(
       kind,
       previewUrl,
       persistedLocally,
+      uploadStatus: 'local_only',
     },
   };
 }

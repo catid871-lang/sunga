@@ -233,6 +233,7 @@ export function appendDemoMessage(
   rawText: string,
   timestamp?: string,
   attachments: readonly import('../chat/chatTypes').ChatAttachment[] = [],
+  replyTo?: import('../chat/chatTypes').ChatReplyPreview | null,
 ): DemoConversation[] {
   const trimmed = rawText.trim();
   if (!trimmed && attachments.length === 0) {
@@ -259,6 +260,7 @@ export function appendDemoMessage(
       createdAt: now.toISOString(),
       dateGroupLabel: "Aujourd'hui",
       deliveryStatus: 'sent_local',
+      ...(replyTo ? { replyTo: replyTo.id, replyPreview: replyTo } : {}),
       ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
     };
     return {

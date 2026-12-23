@@ -1,41 +1,60 @@
 import React from 'react';
 import {
+  AlertCircle,
   Check,
   CheckCheck,
+  Clock,
   Download,
   File,
   FileAudio,
   FileText,
   Film,
   Image as ImageIcon,
+  Reply,
 } from 'lucide-react';
-import { formatFileSize, getAttachmentKindLabel } from '../../chat/chatAttachmentUtils';
+import {
+  formatFileSize,
+  getAttachmentKindLabel,
+  isForbiddenChatPublicUrl,
+} from '../../chat/chatAttachmentUtils';
+import { formatDeliveryStatusLabel } from '../../chat/chatRules';
 import { ChatAttachment } from '../../chat/chatTypes';
 import { ChatMessage } from '../../data/sungaMockData';
 
 interface WebMessageBubbleProps {
   message: ChatMessage;
   onPreviewImage?: (attachment: ChatAttachment) => void;
+  onReply?: (message: ChatMessage) => void;
+  onRequestSignedUrl?: (attachment: ChatAttachment) => void;
 }
 
 export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
   message,
   onPreviewImage,
+  onReply,
+  onRequestSignedUrl,
 }) => {
   const isMe = message.sender === 'me';
   const attachments = message.attachments ?? [];
 
   const renderDeliveryIcon = () => {
     if (!isMe) return null;
-    const isRead = message.deliveryStatus === 'read_local';
+    const status = message.deliveryStatus;
+    if (!status) return null;
+
+    const label = formatDeliveryStatusLabel(status);
     return (
       <span
         className="inline-flex items-center"
-        title={isRead ? 'Lu (local)' : 'Envoyé (local)'}
-        aria-label={isRead ? 'Lu localement' : 'Envoyé localement'}
+        title={label}
+        aria-label={label}
       >
-        {isRead ? (
+        {status === 'read_local' || status === 'read_by_peer' ? (
           <CheckCheck className="h-3 w-3" aria-hidden="true" />
+        ) : status === 'sending' ? (
+          <Clock className="h-3 w-3" aria-hidden="true" />
+        ) : status === 'failed' ? (
+          <AlertCircle className="h-3 w-3" aria-hidden="true" />
         ) : (
           <Check className="h-3 w-3" aria-hidden="true" />
         )}
@@ -44,7 +63,18 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
   };
 
   return (
-    <div className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+    <div className={`group flex items-end gap-1.5 ${isMe ? 'justify-end' : 'justify-start'}`}>
+      {isMe && onReply && !message.deletedAt ? (
+        <button
+          type="button"
+          onClick={() => onReply(message)}
+          aria-label="Répondre à ce message"
+          className="mb-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6E6E6E] opacity-0 transition-opacity hover:bg-[#F3F3F3] hover:text-[#FF7A00] focus:opacity-100 group-hover:opacity-100 dark:text-[#A3A3A3] dark:hover:bg-[#242424]"
+        >
+          <Reply className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      ) : null}
+
       <div
         className={`w-fit max-w-[80%] rounded-[18px] px-3 py-1.5 sm:max-w-[70%] lg:max-w-[65%] ${
           isMe
@@ -52,6 +82,19 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
             : 'rounded-es-[5px] bg-[#F3F3F3] dark:bg-[#242424] text-[#151515] dark:text-[#FFFFFF]'
         }`}
       >
+        {message.replyPreview ? (
+          <div
+            className={`mb-1.5 rounded-xl border-s-2 px-2.5 py-1 text-[0.75rem] ${
+              isMe
+                ? 'border-[#FFFFFF]/80 bg-[#151515]/15 text-[#FFFFFF]/95'
+                : 'border-[#FF7A00] bg-[#FFFFFF]/80 text-[#4A4A4A] dark:bg-[#1B1B1B] dark:text-[#D4D4D4]'
+            }`}
+          >
+            <p className="font-bold">{message.replyPreview.senderLabel}</p>
+            <p className="truncate opacity-90">{message.replyPreview.text}</p>
+          </div>
+        ) : null}
+
         {attachments.length > 0 ? (
           <div className={message.text ? 'mb-1.5 space-y-1.5' : 'space-y-1.5'}>
             {attachments.map((att) => (
@@ -60,6 +103,7 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
                 attachment={att}
                 isMe={isMe}
                 onPreviewImage={onPreviewImage}
+                onRequestSignedUrl={onRequestSignedUrl}
               />
             ))}
           </div>
@@ -67,7 +111,7 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
 
         {message.text ? (
           <div className="flow-root whitespace-pre-wrap break-words text-[1rem] leading-[1.375]">
-            <span>{message.text}</span>
+            <span className={message.deletedAt ? 'italic opacity-75' : ''}>{message.text}</span>
             <span
               className={`float-end ms-2.5 mt-[6px] inline-flex items-center gap-1 text-[0.6875rem] leading-none font-medium select-none ${
                 isMe ? 'text-[#FFFFFF]/95' : 'text-[#595959] dark:text-[#A3A3A3]'
@@ -88,6 +132,17 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
           </div>
         )}
       </div>
+
+      {!isMe && onReply && !message.deletedAt ? (
+        <button
+          type="button"
+          onClick={() => onReply(message)}
+          aria-label="Répondre à ce message"
+          className="mb-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6E6E6E] opacity-0 transition-opacity hover:bg-[#F3F3F3] hover:text-[#FF7A00] focus:opacity-100 group-hover:opacity-100 dark:text-[#A3A3A3] dark:hover:bg-[#242424]"
+        >
+          <Reply className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   );
 };
@@ -96,22 +151,27 @@ const AttachmentBubbleCard: React.FC<{
   attachment: ChatAttachment;
   isMe: boolean;
   onPreviewImage?: (attachment: ChatAttachment) => void;
-}> = ({ attachment, isMe, onPreviewImage }) => {
+  onRequestSignedUrl?: (attachment: ChatAttachment) => void;
+}> = ({ attachment, isMe, onPreviewImage, onRequestSignedUrl }) => {
   const cardSurface = isMe
     ? 'border-[#FFFFFF]/25 bg-[#151515]/15 text-[#FFFFFF]'
     : 'border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#1B1B1B] text-[#151515] dark:text-[#FFFFFF]';
 
-  if (attachment.kind === 'image' && attachment.previewUrl) {
+  const rawUrl = attachment.signedUrl ?? attachment.previewUrl;
+  const safeUrl = rawUrl && !isForbiddenChatPublicUrl(rawUrl) ? rawUrl : undefined;
+  const canRequestPrivateUrl = Boolean(attachment.objectPath && onRequestSignedUrl);
+
+  if (attachment.kind === 'image' && safeUrl) {
     return (
       <div className={`overflow-hidden rounded-xl border ${cardSurface}`}>
         <button
           type="button"
-          onClick={() => onPreviewImage?.(attachment)}
+          onClick={() => onPreviewImage?.({ ...attachment, previewUrl: safeUrl })}
           aria-label={`Agrandir la photo ${attachment.name}`}
           className="block w-full cursor-pointer"
         >
           <img
-            src={attachment.previewUrl}
+            src={safeUrl}
             alt={attachment.name}
             className="max-h-56 w-full object-cover"
           />
@@ -124,11 +184,11 @@ const AttachmentBubbleCard: React.FC<{
     );
   }
 
-  if (attachment.kind === 'video' && attachment.previewUrl) {
+  if (attachment.kind === 'video' && safeUrl) {
     return (
       <div className={`overflow-hidden rounded-xl border ${cardSurface}`}>
         <video
-          src={attachment.previewUrl}
+          src={safeUrl}
           controls
           playsInline
           preload="metadata"
@@ -142,14 +202,14 @@ const AttachmentBubbleCard: React.FC<{
     );
   }
 
-  if (attachment.kind === 'audio' && attachment.previewUrl) {
+  if (attachment.kind === 'audio' && safeUrl) {
     return (
       <div className={`space-y-1.5 rounded-xl border p-2 ${cardSurface}`}>
         <div className="flex items-center gap-2 text-[0.8125rem] font-semibold">
           <FileAudio className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="truncate">{attachment.name}</span>
         </div>
-        <audio src={attachment.previewUrl} controls className="w-full max-w-[260px]" />
+        <audio src={safeUrl} controls className="w-full max-w-[260px]" />
         <p className="text-[0.6875rem] opacity-80">
           {getAttachmentKindLabel(attachment.kind)} · {formatFileSize(attachment.size)}
         </p>
@@ -182,14 +242,15 @@ const AttachmentBubbleCard: React.FC<{
           <p className="truncate text-[0.8125rem] font-semibold">{attachment.name}</p>
           <p className="truncate text-[0.6875rem] opacity-85">
             {getAttachmentKindLabel(attachment.kind)} · {formatFileSize(attachment.size)}
-            {!attachment.previewUrl ? ' · Session locale expirée' : ''}
+            {!safeUrl && !attachment.objectPath ? ' · Session locale expirée' : ''}
+            {!safeUrl && attachment.objectPath ? ' · Lien privé sécurisé' : ''}
           </p>
         </div>
       </div>
 
-      {attachment.previewUrl ? (
+      {safeUrl ? (
         <a
-          href={attachment.previewUrl}
+          href={safeUrl}
           download={attachment.name}
           aria-label={`Télécharger ${attachment.name}`}
           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${
@@ -200,7 +261,21 @@ const AttachmentBubbleCard: React.FC<{
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
+      ) : canRequestPrivateUrl ? (
+        <button
+          type="button"
+          onClick={() => onRequestSignedUrl?.(attachment)}
+          aria-label={`Charger le lien sécurisé pour ${attachment.name}`}
+          className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border ${
+            isMe
+              ? 'border-[#FFFFFF]/35 bg-[#FFFFFF]/15 text-[#FFFFFF] hover:bg-[#FFFFFF]/25'
+              : 'border-[#E5E5E5] dark:border-[#333333] bg-[#F6F6F6] dark:bg-[#242424] text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00]'
+          }`}
+        >
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
       ) : null}
     </div>
   );
 };
+
