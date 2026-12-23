@@ -1,34 +1,47 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
-  Banknote,
-  Briefcase,
   Check,
-  Clock,
+  ChevronDown,
+  ChevronRight,
   Info,
-  Mail,
-  MapPin,
-  Navigation,
   RefreshCw,
+  Search,
   ShieldCheck,
   User,
+  X,
 } from 'lucide-react';
 import { KINSHASA_COMMUNES } from '../../data/kinshasaCommunes';
 import { RegisterFlowCopy } from '../../i18n/registerLocales';
 import { SupabaseCategoryOption } from '../../services/registrationService';
 import {
   isProviderRegisterSubmittable,
+  PASSWORD_MIN_LENGTH,
   PROVIDER_BIO_MAX_LENGTH,
+  PROVIDER_MAX_YEARS_EXPERIENCE,
   ProviderRegisterFormInput,
   ProviderRegisterValidationErrors,
+  validateEmailInput,
+  validatePasswordConfirmation,
+  validatePasswordInput,
   validateProviderRegisterFields,
 } from '../../utils/authValidation';
+import {
+  CommuneDuotoneIcon,
+  DistrictDuotoneIcon,
+  ExperienceDuotoneIcon,
+  JobDuotoneIcon,
+  PriceDuotoneIcon,
+} from '../icons/AuthDuotoneIcons';
 import { WebAuthInput, WebSelectOption } from '../WebAuthInput';
 import { WebPrimaryButton } from '../WebPrimaryButton';
 import { LegalConsentModal } from './LegalConsentModal';
 import { SelectedAvatarAsset, WebAvatarPickerCropper } from './WebAvatarPickerCropper';
 
+export type ProviderProfileSubStep = 'you' | 'job' | 'zone';
+
 interface WebProviderRegistrationFormProps {
+  subStep: ProviderProfileSubStep;
   copy: RegisterFlowCopy;
   value: ProviderRegisterFormInput;
   avatar: SelectedAvatarAsset | null;
@@ -40,6 +53,7 @@ interface WebProviderRegistrationFormProps {
   onRetryCategories: () => void;
   onChangeValue: (next: ProviderRegisterFormInput) => void;
   onChangeAvatar: (next: SelectedAvatarAsset | null) => void;
+  onNextSubStep: () => void;
   onSubmit: (parsed: {
     normalizedEmail: string;
     yearsExperience: number | null;
@@ -51,6 +65,7 @@ interface WebProviderRegistrationFormProps {
 export const WebProviderRegistrationForm: React.FC<
   WebProviderRegistrationFormProps
 > = ({
+  subStep,
   copy,
   value,
   avatar,
@@ -62,15 +77,24 @@ export const WebProviderRegistrationForm: React.FC<
   onRetryCategories,
   onChangeValue,
   onChangeAvatar,
+  onNextSubStep,
   onSubmit,
 }) => {
   const [errors, setErrors] = useState<ProviderRegisterValidationErrors>({});
   const [legalDoc, setLegalDoc] = useState<'cgu' | 'privacy' | null>(null);
+  const [isZonesModalOpen, setIsZonesModalOpen] = useState(false);
+  const [zoneQuery, setZoneQuery] = useState('');
 
   const communeOptions = useMemo<readonly WebSelectOption[]>(
     () => KINSHASA_COMMUNES.map((c) => ({ id: c.id, label: c.name })),
     [],
   );
+
+  const filteredCommunes = useMemo(() => {
+    const q = zoneQuery.trim().toLowerCase();
+    if (!q) return KINSHASA_COMMUNES;
+    return KINSHASA_COMMUNES.filter((c) => c.name.toLowerCase().includes(q));
+  }, [zoneQuery]);
 
   const clearError = (field: keyof ProviderRegisterValidationErrors) => {
     if (errors[field]) {
@@ -86,8 +110,97 @@ export const WebProviderRegistrationForm: React.FC<
     onChangeValue({ ...value, serviceAreas: nextAreas });
   };
 
+  const canContinueYou =
+    value.firstName.trim().length > 0 &&
+    value.lastName.trim().length > 0 &&
+    value.email.trim().length > 0 &&
+    value.password.length >= PASSWORD_MIN_LENGTH &&
+    value.confirmPassword.length > 0;
+
+  const canContinueJob =
+    value.displayName.trim().length > 0 && value.categoryId.trim().length > 0;
+
+  const handleContinueYou = () => {
+    const nextErrors: ProviderRegisterValidationErrors = {};
+    const emailCheck = validateEmailInput(value.email);
+    const passwordCheck = validatePasswordInput(value.password);
+    const confirmCheck = validatePasswordConfirmation(
+      value.password,
+      value.confirmPassword,
+    );
+
+    if (value.firstName.trim().length < 2) {
+      nextErrors.firstName = 'Veuillez saisir votre prénom (2 caractères minimum).';
+    }
+    if (value.lastName.trim().length < 2) {
+      nextErrors.lastName = 'Veuillez saisir votre nom (2 caractères minimum).';
+    }
+    if (!emailCheck.isValid) {
+      nextErrors.email = emailCheck.error;
+    }
+    if (!passwordCheck.isValid) {
+      nextErrors.password = passwordCheck.error;
+    }
+    if (!confirmCheck.isValid) {
+      nextErrors.confirmPassword = confirmCheck.error;
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors((prev) => ({ ...prev, ...nextErrors }));
+      return;
+    }
+
+    onChangeValue({ ...value, email: emailCheck.normalizedEmail });
+    setErrors({});
+    onNextSubStep();
+  };
+
+  const handleContinueJob = () => {
+    const nextErrors: ProviderRegisterValidationErrors = {};
+
+    if (value.displayName.trim().length < 2) {
+      nextErrors.displayName =
+        "Veuillez saisir votre nom professionnel ou d'affichage (2 caractères minimum).";
+    }
+    if (!value.categoryId.trim()) {
+      nextErrors.categoryId = 'Veuillez sélectionner votre catégorie professionnelle.';
+    }
+    if (value.bio.trim().length > PROVIDER_BIO_MAX_LENGTH) {
+      nextErrors.bio = `La description ne doit pas dépasser ${PROVIDER_BIO_MAX_LENGTH} caractères.`;
+    }
+    const rawYears = value.yearsExperience.trim();
+    if (rawYears.length > 0) {
+      if (!/^\d+$/.test(rawYears)) {
+        nextErrors.yearsExperience =
+          "Indiquez un nombre entier d'années d'expérience (0 à 80).";
+      } else {
+        const num = Number.parseInt(rawYears, 10);
+        if (num < 0 || num > PROVIDER_MAX_YEARS_EXPERIENCE) {
+          nextErrors.yearsExperience = `Les années d'expérience doivent être comprises entre 0 et ${PROVIDER_MAX_YEARS_EXPERIENCE}.`;
+        }
+      }
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors((prev) => ({ ...prev, ...nextErrors }));
+      return;
+    }
+
+    setErrors({});
+    onNextSubStep();
+  };
+
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (subStep === 'you') {
+      handleContinueYou();
+      return;
+    }
+    if (subStep === 'job') {
+      handleContinueJob();
+      return;
+    }
+
     const check = validateProviderRegisterFields(value);
     if (!check.isValid) {
       setErrors(check.errors);
@@ -105,410 +218,569 @@ export const WebProviderRegistrationForm: React.FC<
   const canSubmit = isProviderRegisterSubmittable(value);
 
   return (
-    <form onSubmit={handleFormSubmit} noValidate>
-      <div className="mb-5 text-center">
-        <h2 className="text-[1.625rem] font-bold leading-tight text-[#000000] dark:text-[#FFFFFF]">
-          {copy.providerFormTitle}
-        </h2>
-        <p className="mx-auto mt-1.5 max-w-[440px] text-[0.9375rem] leading-6 text-[#4D4D4D] dark:text-[#CBD5E1]">
-          {copy.providerFormSubtitle}
-        </p>
-      </div>
-
-      {/* 1. Photo de profil (facultative, fortement recommandée) */}
-      <WebAvatarPickerCropper
-        value={avatar}
-        onChange={onChangeAvatar}
-        recommended={true}
-      />
-
-      {/* 2. Prénom & 3. Nom */}
-      <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
-        <WebAuthInput
-          label="Prénom *"
-          leftIcon={<User className="h-5 w-5" />}
-          value={value.firstName}
-          onChange={(firstName) => {
-            onChangeValue({ ...value, firstName });
-            clearError('firstName');
-          }}
-          placeholder="Ex. Patrick"
-          autoComplete="given-name"
-          error={errors.firstName}
-          entranceDelay={0.04}
-        />
-
-        <WebAuthInput
-          label="Nom *"
-          leftIcon={<User className="h-5 w-5" />}
-          value={value.lastName}
-          onChange={(lastName) => {
-            onChangeValue({ ...value, lastName });
-            clearError('lastName');
-          }}
-          placeholder="Ex. Nzuzi"
-          autoComplete="family-name"
-          error={errors.lastName}
-          entranceDelay={0.06}
-        />
-      </div>
-
-      {/* 4. Nom professionnel ou nom d'affichage */}
-      <WebAuthInput
-        label="Nom professionnel ou d'affichage *"
-        leftIcon={<Briefcase className="h-5 w-5" />}
-        value={value.displayName}
-        onChange={(displayName) => {
-          onChangeValue({ ...value, displayName });
-          clearError('displayName');
-        }}
-        placeholder="Ex. Atelier Nzuzi Plomberie"
-        error={errors.displayName}
-        entranceDelay={0.08}
-      />
-
-      {/* 5. Adresse email */}
-      <WebAuthInput
-        label="Adresse e-mail *"
-        isEmail
-        leftIcon={<Mail className="h-5 w-5" />}
-        value={value.email}
-        onChange={(email) => {
-          onChangeValue({ ...value, email });
-          clearError('email');
-        }}
-        placeholder="exemple@domaine.com"
-        autoComplete="email"
-        error={errors.email}
-        entranceDelay={0.1}
-      />
-
-      {/* 5b. Mot de passe & confirmation */}
-      <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
-        <WebAuthInput
-          label="Mot de passe *"
-          isPassword
-          value={value.password}
-          onChange={(password) => {
-            onChangeValue({ ...value, password });
-            clearError('password');
-            clearError('confirmPassword');
-          }}
-          placeholder="8 caractères minimum"
-          autoComplete="new-password"
-          error={errors.password}
-          entranceDelay={0.105}
-        />
-
-        <WebAuthInput
-          label="Confirmer le mot de passe *"
-          isPassword
-          value={value.confirmPassword}
-          onChange={(confirmPassword) => {
-            onChangeValue({ ...value, confirmPassword });
-            clearError('confirmPassword');
-          }}
-          placeholder="Retapez le mot de passe"
-          autoComplete="new-password"
-          error={errors.confirmPassword}
-          entranceDelay={0.11}
-        />
-      </div>
-
-      {/* 6. Catégorie professionnelle (chargée depuis public.categories) */}
-      <div className="mb-4">
-        <label
-          htmlFor="provider-category-select"
-          className="mb-2 block pl-0.5 text-[0.9375rem] font-medium text-[#000000] dark:text-[#FFFFFF]"
-        >
-          Catégorie professionnelle *
-        </label>
-
-        {categoriesLoading ? (
-          <div className="flex min-h-[54px] items-center gap-2 rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2] dark:bg-[#1E293B] px-4 text-[0.9375rem] text-[#4D4D4D] dark:text-[#CBD5E1]">
-            <RefreshCw className="h-4 w-4 animate-spin text-[#FF7900]" aria-hidden="true" />
-            <span>Chargement des catégories actives depuis Supabase...</span>
-          </div>
-        ) : categories.length > 0 ? (
-          <div
-            className={`flex min-h-[54px] items-center rounded-2xl border-[1.5px] px-3.5 ${
-              errors.categoryId
-                ? 'border-[#C62828] bg-[#FEF2F2] dark:bg-[#450A0A]/40'
-                : 'border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C]'
-            }`}
-          >
-            <Briefcase
-              className="mr-2.5 h-5 w-5 shrink-0 text-[#4D4D4D] dark:text-[#94A3B8]"
-              aria-hidden="true"
-            />
-            <select
-              id="provider-category-select"
-              value={value.categoryId}
-              onChange={(e) => {
-                onChangeValue({ ...value, categoryId: e.target.value });
-                clearError('categoryId');
-              }}
-              aria-invalid={Boolean(errors.categoryId)}
-              className={`min-h-[48px] w-full cursor-pointer bg-transparent text-[1rem] focus:outline-none ${
-                value.categoryId
-                  ? 'text-[#000000] dark:text-[#FFFFFF]'
-                  : 'text-[#737373] dark:text-[#94A3B8]'
-              }`}
-            >
-              <option value="" className="bg-[#FFFFFF] text-[#737373]">
-                Sélectionner votre métier principal
-              </option>
-              {categories.map((cat) => (
-                <option
-                  key={cat.id}
-                  value={cat.id}
-                  className="bg-[#FFFFFF] text-[#000000]"
-                >
-                  {cat.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <div className="rounded-2xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] p-3.5 text-[0.875rem] leading-5 text-[#000000] dark:text-[#FFFFFF]">
-            <p className="font-medium">
-              {categoriesError ||
-                'Catégorie indisponible : impossible de charger les catégories actives (public.categories).'}
-            </p>
-            <button
-              type="button"
-              onClick={onRetryCategories}
-              className="mt-2 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#FF7900] bg-[#FFFFFF] dark:bg-[#121829] px-3 py-1.5 text-[0.8125rem] font-bold text-[#FF7900] hover:bg-[#FF7900] hover:text-[#FFFFFF]"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Recharger les catégories</span>
-            </button>
-          </div>
-        )}
-
-        {errors.categoryId ? (
-          <p
-            role="alert"
-            className="mt-1.5 flex items-center gap-1.5 pl-0.5 text-[0.875rem] font-medium text-[#C62828] dark:text-[#FCA5A5]"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{errors.categoryId}</span>
+    <form
+      onSubmit={handleFormSubmit}
+      noValidate
+      className="flex flex-1 flex-col font-['Manrope',sans-serif]"
+    >
+      {subStep === 'you' ? (
+        <>
+          <h2 className="text-[24px] font-bold leading-tight text-[#151515] dark:text-[#FFFFFF]">
+            Vous
+          </h2>
+          <p className="mt-1.5 mb-6 text-[15px] leading-6 text-[#6E6E6E] dark:text-[#9CA3AF]">
+            Présentez-vous pour créer votre compte pro.
           </p>
-        ) : null}
-      </div>
 
-      {/* 7. Description professionnelle (facultative) */}
-      <div className="mb-4">
-        <div className="mb-1.5 flex items-center justify-between gap-2 pl-0.5">
-          <label
-            htmlFor="provider-bio-textarea"
-            className="text-[0.9375rem] font-medium text-[#000000] dark:text-[#FFFFFF]"
-          >
-            Description professionnelle (facultative)
-          </label>
-          <span className="text-[0.75rem] font-medium tabular-nums text-[#737373] dark:text-[#94A3B8]">
-            {value.bio.length} / {PROVIDER_BIO_MAX_LENGTH}
-          </span>
-        </div>
-        <textarea
-          id="provider-bio-textarea"
-          rows={3}
-          maxLength={PROVIDER_BIO_MAX_LENGTH}
-          value={value.bio}
-          onChange={(e) => {
-            onChangeValue({ ...value, bio: e.target.value });
-            clearError('bio');
-          }}
-          placeholder="Décrivez brièvement vos spécialités, votre façon de travailler et les besoins couverts..."
-          className="w-full rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C] px-3.5 py-3 text-[0.9375rem] leading-6 text-[#000000] dark:text-[#FFFFFF] placeholder:text-[#737373] dark:placeholder:text-[#94A3B8] focus:border-[#FF7900] focus:outline-none"
-        />
-        {errors.bio ? (
-          <p className="mt-1 text-[0.875rem] font-medium text-[#C62828] dark:text-[#FCA5A5]">
-            {errors.bio}
-          </p>
-        ) : null}
-      </div>
-
-      {/* 8. Années d'expérience (0 à 80) */}
-      <WebAuthInput
-        label="Années d'expérience (0 à 80, facultatif)"
-        leftIcon={<Clock className="h-5 w-5" />}
-        value={value.yearsExperience}
-        onChange={(yearsExperience) => {
-          onChangeValue({
-            ...value,
-            yearsExperience: yearsExperience.replace(/\D/g, '').slice(0, 2),
-          });
-          clearError('yearsExperience');
-        }}
-        placeholder="Ex. 5"
-        error={errors.yearsExperience}
-        entranceDelay={0.12}
-      />
-
-      {/* 9. Commune & 10. Quartier (obligatoires) */}
-      <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
-        <WebAuthInput
-          label="Commune principale *"
-          leftIcon={<MapPin className="h-5 w-5" />}
-          value={value.commune}
-          onChange={(commune) => {
-            onChangeValue({ ...value, commune });
-            clearError('commune');
-          }}
-          placeholder="Choisir une commune"
-          selectOptions={communeOptions}
-          error={errors.commune}
-          entranceDelay={0.14}
-        />
-
-        <WebAuthInput
-          label="Quartier *"
-          leftIcon={<Navigation className="h-5 w-5" />}
-          value={value.quartier}
-          onChange={(quartier) => {
-            onChangeValue({ ...value, quartier });
-            clearError('quartier');
-          }}
-          placeholder="Ex. Matonge"
-          error={errors.quartier}
-          entranceDelay={0.16}
-        />
-      </div>
-
-      {/* 11. Fourchette de prix en CDF (facultative) */}
-      <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
-        <WebAuthInput
-          label="Prix minimum (CDF, facultatif)"
-          leftIcon={<Banknote className="h-5 w-5" />}
-          value={value.minPrice}
-          onChange={(minPrice) => {
-            onChangeValue({ ...value, minPrice: minPrice.replace(/\D/g, '') });
-            clearError('minPrice');
-            clearError('maxPrice');
-          }}
-          placeholder="Ex. 15000"
-          error={errors.minPrice}
-          entranceDelay={0.18}
-        />
-
-        <WebAuthInput
-          label="Prix maximum (CDF, facultatif)"
-          leftIcon={<Banknote className="h-5 w-5" />}
-          value={value.maxPrice}
-          onChange={(maxPrice) => {
-            onChangeValue({ ...value, maxPrice: maxPrice.replace(/\D/g, '') });
-            clearError('maxPrice');
-          }}
-          placeholder="Ex. 60000"
-          error={errors.maxPrice}
-          entranceDelay={0.2}
-        />
-      </div>
-
-      {/* 12. Zone d'intervention (public.service_areas) */}
-      <div className="mb-4 rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2]/60 dark:bg-[#1E293B]/60 p-3.5">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <p className="text-[0.9375rem] font-medium text-[#000000] dark:text-[#FFFFFF]">
-            Zones d&apos;intervention à Kinshasa (facultatif)
-          </p>
-          <span className="text-[0.75rem] font-bold text-[#FF7900] tabular-nums">
-            {value.serviceAreas.length} sélectionnée(s)
-          </span>
-        </div>
-        <p className="mb-3 text-[0.8125rem] leading-5 text-[#4D4D4D] dark:text-[#CBD5E1]">
-          Sélectionnez les communes où vous intervenez régulièrement.
-        </p>
-        <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto pr-1">
-          {KINSHASA_COMMUNES.map((c) => {
-            const active = value.serviceAreas.includes(c.name);
-            return (
-              <button
-                key={c.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggleServiceArea(c.name)}
-                className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-xl border px-3 py-1 text-[0.8125rem] font-medium transition-colors ${
-                  active
-                    ? 'border-[#FF7900] bg-[#FF7900] font-bold text-[#FFFFFF]'
-                    : 'border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C] text-[#000000] dark:text-[#E2E8F0] hover:border-[#FF7900]'
-                }`}
-              >
-                {active ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
-                <span>{c.name}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Note rassurante : pas de pièces d'identité demandées à l'inscription initiale */}
-      <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C] p-3.5 text-[0.8125rem] leading-5 text-[#4D4D4D] dark:text-[#CBD5E1]">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7900]" aria-hidden="true" />
-        <span>{copy.providerVerificationReassurance}</span>
-      </div>
-
-      {/* 13. Conditions d'utilisation & confidentialité */}
-      <div className="mb-5 rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2]/70 dark:bg-[#1E293B]/60 p-3.5">
-        <label className="flex min-h-[44px] cursor-pointer items-start gap-3">
-          <input
-            type="checkbox"
-            checked={value.acceptedTerms}
-            onChange={(e) => {
-              onChangeValue({ ...value, acceptedTerms: e.target.checked });
-              clearError('acceptedTerms');
-            }}
-            className="mt-1 h-5 w-5 shrink-0 cursor-pointer accent-[#FF7900]"
+          <WebAvatarPickerCropper
+            value={avatar}
+            onChange={onChangeAvatar}
+            recommended={true}
           />
-          <span className="text-[0.875rem] leading-5 text-[#000000] dark:text-[#E2E8F0]">
-            J&apos;accepte les{' '}
-            <button
-              type="button"
-              onClick={() => setLegalDoc('cgu')}
-              className="cursor-pointer font-bold text-[#FF7900] underline underline-offset-2"
-            >
-              Conditions d&apos;utilisation
-            </button>{' '}
-            et je consens à la{' '}
-            <button
-              type="button"
-              onClick={() => setLegalDoc('privacy')}
-              className="cursor-pointer font-bold text-[#FF7900] underline underline-offset-2"
-            >
-              Politique de confidentialité
-            </button>{' '}
-            de SUNGA. *
-          </span>
-        </label>
 
-        {errors.acceptedTerms ? (
-          <p
-            role="alert"
-            className="mt-2 flex items-center gap-1.5 text-[0.8125rem] font-medium text-[#C62828] dark:text-[#FCA5A5]"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{errors.acceptedTerms}</span>
-          </p>
-        ) : null}
-      </div>
+          <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+            <WebAuthInput
+              label="Prénom"
+              leftIcon={
+                <User className="h-[22px] w-[22px] text-[#1C2229] dark:text-[#F3F4F6]" />
+              }
+              value={value.firstName}
+              onChange={(firstName) => {
+                onChangeValue({ ...value, firstName });
+                clearError('firstName');
+              }}
+              placeholder="Ex. Patrick"
+              autoComplete="given-name"
+              error={errors.firstName}
+            />
 
-      {noticeMessage ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="mb-4 flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] px-3.5 py-3 text-[0.9375rem] leading-5 text-[#000000] dark:text-[#FFFFFF]"
-        >
-          <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7900]" aria-hidden="true" />
-          <span>{noticeMessage}</span>
-        </div>
+            <WebAuthInput
+              label="Nom"
+              leftIcon={
+                <User className="h-[22px] w-[22px] text-[#1C2229] dark:text-[#F3F4F6]" />
+              }
+              value={value.lastName}
+              onChange={(lastName) => {
+                onChangeValue({ ...value, lastName });
+                clearError('lastName');
+              }}
+              placeholder="Ex. Nzuzi"
+              autoComplete="family-name"
+              error={errors.lastName}
+            />
+          </div>
+
+          <WebAuthInput
+            label="Adresse e-mail"
+            isEmail
+            value={value.email}
+            onChange={(email) => {
+              onChangeValue({ ...value, email });
+              clearError('email');
+            }}
+            placeholder="exemple@domaine.com"
+            autoComplete="email"
+            error={errors.email}
+          />
+
+          <WebAuthInput
+            label="Mot de passe"
+            isPassword
+            value={value.password}
+            onChange={(password) => {
+              onChangeValue({ ...value, password });
+              clearError('password');
+              clearError('confirmPassword');
+            }}
+            placeholder="8 caractères minimum"
+            autoComplete="new-password"
+            error={errors.password}
+          />
+
+          <WebAuthInput
+            label="Confirmer le mot de passe"
+            isPassword
+            value={value.confirmPassword}
+            onChange={(confirmPassword) => {
+              onChangeValue({ ...value, confirmPassword });
+              clearError('confirmPassword');
+            }}
+            placeholder="Retapez le mot de passe"
+            autoComplete="new-password"
+            error={errors.confirmPassword}
+          />
+
+          <div className="mt-auto pt-6">
+            <WebPrimaryButton
+              type="submit"
+              label={copy.continueLabel}
+              disabled={!canContinueYou}
+            />
+          </div>
+        </>
       ) : null}
 
-      <WebPrimaryButton
-        label={copy.providerSubmitLabel}
-        disabled={!canSubmit}
-        loading={isLoading}
-        entranceDelay={0.22}
-      />
+      {subStep === 'job' ? (
+        <>
+          <h2 className="text-[24px] font-bold leading-tight text-[#151515] dark:text-[#FFFFFF]">
+            Votre métier
+          </h2>
+          <p className="mt-1.5 mb-6 text-[15px] leading-6 text-[#6E6E6E] dark:text-[#9CA3AF]">
+            Dites aux clients ce que vous proposez.
+          </p>
+
+          <WebAuthInput
+            label="Nom professionnel"
+            leftIcon={<JobDuotoneIcon className="h-[22px] w-[22px]" />}
+            value={value.displayName}
+            onChange={(displayName) => {
+              onChangeValue({ ...value, displayName });
+              clearError('displayName');
+            }}
+            placeholder="Ex. Atelier Nzuzi Plomberie"
+            error={errors.displayName}
+          />
+
+          {/* Catégorie professionnelle (chargée depuis public.categories) */}
+          <div className="mb-4">
+            <label
+              htmlFor="provider-category-select"
+              className="mb-1.5 block text-[14px] font-semibold leading-5 text-[#151515] dark:text-[#F5F5F5]"
+            >
+              Catégorie
+            </label>
+
+            {categoriesLoading ? (
+              <div className="flex min-h-[54px] items-center gap-2.5 rounded-2xl bg-[#F5F5F7] dark:bg-[#1E1E20] px-3.5 text-[15px] text-[#6E6E6E] dark:text-[#9CA3AF]">
+                <RefreshCw className="h-4 w-4 animate-spin text-[#FF7A00]" aria-hidden="true" />
+                <span>Chargement des métiers...</span>
+              </div>
+            ) : categories.length > 0 ? (
+              <div
+                className={`relative flex min-h-[54px] items-center rounded-2xl border-2 px-3.5 transition-colors focus-within:border-[#FF7A00] focus-within:bg-[#FFFFFF] dark:focus-within:bg-[#18181A] ${
+                  errors.categoryId
+                    ? 'border-[#C62828] bg-[#FEF2F2] dark:bg-[#450A0A]/40'
+                    : 'border-transparent bg-[#F5F5F7] dark:bg-[#1E1E20]'
+                }`}
+              >
+                <span className="me-3 flex shrink-0 items-center justify-center" aria-hidden="true">
+                  <JobDuotoneIcon className="h-[22px] w-[22px]" />
+                </span>
+                <select
+                  id="provider-category-select"
+                  value={value.categoryId}
+                  onChange={(e) => {
+                    onChangeValue({ ...value, categoryId: e.target.value });
+                    clearError('categoryId');
+                  }}
+                  aria-invalid={Boolean(errors.categoryId)}
+                  className={`min-h-[50px] w-full cursor-pointer appearance-none bg-transparent pe-7 text-[16px] focus:outline-none ${
+                    value.categoryId
+                      ? 'text-[#151515] dark:text-[#FFFFFF]'
+                      : 'text-[#8E8E93] dark:text-[#9CA3AF]'
+                  }`}
+                >
+                  <option value="" className="bg-[#FFFFFF] text-[#8E8E93]">
+                    Choisir votre métier
+                  </option>
+                  {categories.map((cat) => (
+                    <option
+                      key={cat.id}
+                      value={cat.id}
+                      className="bg-[#FFFFFF] text-[#151515]"
+                    >
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute end-3.5 h-[18px] w-[18px] text-[#8E8E93] dark:text-[#9CA3AF]"
+                />
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-[#FFF8F2] dark:bg-[#241B14] p-3.5 text-[14px] leading-5 text-[#151515] dark:text-[#FFFFFF]">
+                <p className="font-medium">
+                  {categoriesError ||
+                    'Impossible de charger les catégories actives (public.categories).'}
+                </p>
+                <button
+                  type="button"
+                  onClick={onRetryCategories}
+                  className="mt-2 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF7A00] px-3.5 py-1.5 text-[13px] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Réessayer</span>
+                </button>
+              </div>
+            )}
+
+            {errors.categoryId ? (
+              <p
+                role="alert"
+                className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-[#C62828] dark:text-[#FCA5A5]"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{errors.categoryId}</span>
+              </p>
+            ) : null}
+          </div>
+
+          <WebAuthInput
+            label="Expérience (années)"
+            optional
+            inputMode="numeric"
+            leftIcon={<ExperienceDuotoneIcon className="h-[22px] w-[22px]" />}
+            value={value.yearsExperience}
+            onChange={(yearsExperience) => {
+              onChangeValue({
+                ...value,
+                yearsExperience: yearsExperience.replace(/\D/g, '').slice(0, 2),
+              });
+              clearError('yearsExperience');
+            }}
+            placeholder="Ex. 5"
+            error={errors.yearsExperience}
+          />
+
+          <div className="mb-4">
+            <div className="mb-1.5 flex items-baseline justify-between gap-2">
+              <label
+                htmlFor="provider-bio-textarea"
+                className="flex items-baseline gap-1.5 text-[14px] font-semibold leading-5 text-[#151515] dark:text-[#F5F5F5]"
+              >
+                <span>Description</span>
+                <span className="text-[13px] font-normal text-[#8E8E93] dark:text-[#9CA3AF]">
+                  facultatif
+                </span>
+              </label>
+              <span className="text-[12px] font-medium tabular-nums text-[#8E8E93] dark:text-[#9CA3AF]">
+                {value.bio.length} / {PROVIDER_BIO_MAX_LENGTH}
+              </span>
+            </div>
+            <textarea
+              id="provider-bio-textarea"
+              rows={4}
+              maxLength={PROVIDER_BIO_MAX_LENGTH}
+              value={value.bio}
+              onChange={(e) => {
+                onChangeValue({ ...value, bio: e.target.value });
+                clearError('bio');
+              }}
+              placeholder="Vos spécialités et services..."
+              className="w-full rounded-2xl border-2 border-transparent bg-[#F5F5F7] dark:bg-[#1E1E20] px-3.5 py-3 text-[16px] leading-6 text-[#151515] dark:text-[#FFFFFF] placeholder:text-[#8E8E93] dark:placeholder:text-[#737378] focus:border-[#FF7A00] focus:bg-[#FFFFFF] dark:focus:bg-[#18181A] focus:outline-none"
+            />
+            {errors.bio ? (
+              <p className="mt-1 text-[13px] font-medium text-[#C62828] dark:text-[#FCA5A5]">
+                {errors.bio}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="mt-auto pt-6">
+            <WebPrimaryButton
+              type="submit"
+              label={copy.continueLabel}
+              disabled={!canContinueJob}
+            />
+          </div>
+        </>
+      ) : null}
+
+      {subStep === 'zone' ? (
+        <>
+          <h2 className="text-[24px] font-bold leading-tight text-[#151515] dark:text-[#FFFFFF]">
+            Votre zone
+          </h2>
+          <p className="mt-1.5 mb-6 text-[15px] leading-6 text-[#6E6E6E] dark:text-[#9CA3AF]">
+            Indiquez où vous travaillez et vos tarifs.
+          </p>
+
+          <WebAuthInput
+            label="Commune principale"
+            leftIcon={<CommuneDuotoneIcon className="h-[22px] w-[22px]" />}
+            value={value.commune}
+            onChange={(commune) => {
+              onChangeValue({ ...value, commune });
+              clearError('commune');
+            }}
+            placeholder="Choisir une commune"
+            selectOptions={communeOptions}
+            error={errors.commune}
+          />
+
+          <WebAuthInput
+            label="Quartier"
+            leftIcon={<DistrictDuotoneIcon className="h-[22px] w-[22px]" />}
+            value={value.quartier}
+            onChange={(quartier) => {
+              onChangeValue({ ...value, quartier });
+              clearError('quartier');
+            }}
+            placeholder="Ex. Matonge"
+            error={errors.quartier}
+          />
+
+          <div className="grid grid-cols-2 gap-x-3">
+            <WebAuthInput
+              label="Prix min (CDF)"
+              optional
+              inputMode="numeric"
+              leftIcon={<PriceDuotoneIcon className="h-[22px] w-[22px]" />}
+              value={value.minPrice}
+              onChange={(minPrice) => {
+                onChangeValue({ ...value, minPrice: minPrice.replace(/\D/g, '') });
+                clearError('minPrice');
+                clearError('maxPrice');
+              }}
+              placeholder="15000"
+              error={errors.minPrice}
+            />
+
+            <WebAuthInput
+              label="Prix max (CDF)"
+              optional
+              inputMode="numeric"
+              leftIcon={<PriceDuotoneIcon className="h-[22px] w-[22px]" />}
+              value={value.maxPrice}
+              onChange={(maxPrice) => {
+                onChangeValue({ ...value, maxPrice: maxPrice.replace(/\D/g, '') });
+                clearError('maxPrice');
+              }}
+              placeholder="60000"
+              error={errors.maxPrice}
+            />
+          </div>
+
+          {/* Zones d'intervention : ouvre une liste avec recherche */}
+          <div className="mb-4">
+            <div className="mb-1.5 flex items-baseline gap-1.5">
+              <span className="text-[14px] font-semibold leading-5 text-[#151515] dark:text-[#F5F5F5]">
+                Zones d&apos;intervention
+              </span>
+              <span className="text-[13px] font-normal text-[#8E8E93] dark:text-[#9CA3AF]">
+                facultatif
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setZoneQuery('');
+                setIsZonesModalOpen(true);
+              }}
+              className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[#F5F5F7] dark:bg-[#1E1E20] px-3.5 text-start transition-colors hover:bg-[#ECECEF] dark:hover:bg-[#2A2A2D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <CommuneDuotoneIcon className="h-[22px] w-[22px]" />
+                <span
+                  className={`truncate text-[16px] ${
+                    value.serviceAreas.length > 0
+                      ? 'font-medium text-[#151515] dark:text-[#FFFFFF]'
+                      : 'text-[#8E8E93] dark:text-[#9CA3AF]'
+                  }`}
+                >
+                  {value.serviceAreas.length > 0
+                    ? `${value.serviceAreas.length} commune(s) sélectionnée(s)`
+                    : 'Ajouter des communes'}
+                </span>
+              </div>
+              <ChevronRight
+                className="h-[18px] w-[18px] shrink-0 text-[#8E8E93] dark:text-[#9CA3AF] rtl:rotate-180"
+                aria-hidden="true"
+              />
+            </button>
+
+            {value.serviceAreas.length > 0 ? (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {value.serviceAreas.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => toggleServiceArea(name)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FFF4EB] dark:bg-[#2E231B] px-3 py-1 text-[13px] font-semibold text-[#FF7A00]"
+                    aria-label={`Retirer ${name}`}
+                  >
+                    <span>{name}</span>
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <p className="mb-4 flex items-start gap-2 text-[13px] leading-5 text-[#6E6E6E] dark:text-[#9CA3AF]">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
+            <span>{copy.providerVerificationReassurance}</span>
+          </p>
+
+          <div className="mb-5">
+            <label className="flex min-h-[44px] cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={value.acceptedTerms}
+                onChange={(e) => {
+                  onChangeValue({ ...value, acceptedTerms: e.target.checked });
+                  clearError('acceptedTerms');
+                }}
+                className="mt-1 h-5 w-5 shrink-0 cursor-pointer accent-[#FF7A00]"
+              />
+              <span className="text-[14px] leading-5 text-[#4A4A4A] dark:text-[#D1D5DB]">
+                J&apos;accepte les{' '}
+                <button
+                  type="button"
+                  onClick={() => setLegalDoc('cgu')}
+                  className="cursor-pointer font-semibold text-[#FF7A00] underline underline-offset-2"
+                >
+                  Conditions d&apos;utilisation
+                </button>{' '}
+                et la{' '}
+                <button
+                  type="button"
+                  onClick={() => setLegalDoc('privacy')}
+                  className="cursor-pointer font-semibold text-[#FF7A00] underline underline-offset-2"
+                >
+                  Politique de confidentialité
+                </button>{' '}
+                de SUNGA.
+              </span>
+            </label>
+
+            {errors.acceptedTerms ? (
+              <p
+                role="alert"
+                className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-[#C62828] dark:text-[#FCA5A5]"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{errors.acceptedTerms}</span>
+              </p>
+            ) : null}
+          </div>
+
+          {noticeMessage ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mb-4 flex items-start gap-2.5 rounded-xl bg-[#FFF8F2] dark:bg-[#241B14] px-3.5 py-3 text-[14px] leading-5 text-[#151515] dark:text-[#FFFFFF]"
+            >
+              <Info className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#FF7A00]" aria-hidden="true" />
+              <span>{noticeMessage}</span>
+            </div>
+          ) : null}
+
+          <div className="mt-auto pt-6">
+            <WebPrimaryButton
+              label={copy.providerSubmitLabel}
+              disabled={!canSubmit}
+              loading={isLoading}
+              loadingLabel="Création..."
+            />
+          </div>
+        </>
+      ) : null}
+
+      {/* Modal de recherche des communes d'intervention */}
+      {isZonesModalOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ajouter des communes"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#151515]/50 sm:items-center sm:p-4"
+          onClick={() => setIsZonesModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[82dvh] w-full max-w-[460px] flex-col rounded-t-[24px] bg-[#FFFFFF] dark:bg-[#1C1C1E] text-[#151515] dark:text-[#FFFFFF] sm:rounded-[24px]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 pt-3 pb-3">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E5E5] dark:bg-[#3A3A3D] sm:hidden" />
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[18px] font-bold">Ajouter des communes</h3>
+                <button
+                  type="button"
+                  aria-label="Fermer"
+                  onClick={() => setIsZonesModalOpen(false)}
+                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[#6E6E6E] hover:bg-[#F5F5F7] dark:hover:bg-[#2A2A2D]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="mt-3 flex min-h-[46px] items-center gap-2.5 rounded-2xl bg-[#F5F5F7] dark:bg-[#2A2A2D] px-3.5 focus-within:ring-2 focus-within:ring-[#FF7A00]">
+                <Search className="h-[18px] w-[18px] shrink-0 text-[#8E8E93]" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={zoneQuery}
+                  onChange={(e) => setZoneQuery(e.target.value)}
+                  placeholder="Rechercher"
+                  className="w-full bg-transparent text-[16px] text-[#151515] dark:text-[#FFFFFF] placeholder:text-[#8E8E93] focus:outline-none"
+                />
+                {zoneQuery ? (
+                  <button
+                    type="button"
+                    aria-label="Effacer la recherche"
+                    onClick={() => setZoneQuery('')}
+                    className="cursor-pointer text-[#8E8E93] hover:text-[#151515] dark:hover:text-[#FFFFFF]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4">
+              {filteredCommunes.length > 0 ? (
+                filteredCommunes.map((c, idx) => {
+                  const active = value.serviceAreas.includes(c.name);
+                  const isLast = idx === filteredCommunes.length - 1;
+                  return (
+                    <div key={c.id} className="relative">
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleServiceArea(c.name)}
+                        className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-start active:bg-[#F5F5F7] dark:active:bg-[#262628]"
+                      >
+                        <span
+                          className={`text-[16px] ${
+                            active
+                              ? 'font-semibold text-[#FF7A00]'
+                              : 'font-normal text-[#151515] dark:text-[#FFFFFF]'
+                          }`}
+                        >
+                          {c.name}
+                        </span>
+                        {active ? (
+                          <Check className="h-5 w-5 shrink-0 stroke-[2.5] text-[#FF7A00]" aria-hidden="true" />
+                        ) : null}
+                      </button>
+                      {!isLast ? (
+                        <div className="h-px bg-[#ECECEC] dark:bg-[#2E2E30]" aria-hidden="true" />
+                      ) : null}
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="py-10 text-center text-[15px] text-[#8E8E93]">
+                  Aucune commune trouvée.
+                </p>
+              )}
+            </div>
+
+            <div className="p-4">
+              <WebPrimaryButton
+                type="button"
+                label={
+                  value.serviceAreas.length > 0
+                    ? `Valider (${value.serviceAreas.length})`
+                    : 'Fermer'
+                }
+                onClick={() => setIsZonesModalOpen(false)}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <LegalConsentModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
     </form>

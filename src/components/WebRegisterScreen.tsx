@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Loader2,
-  RefreshCw,
 } from 'lucide-react';
 import { getRegisterFlowCopy } from '../i18n/registerLocales';
 import { useSungaI18n } from '../i18n';
@@ -29,13 +28,18 @@ import {
   RegistrationLanguageCode,
 } from '../utils/authValidation';
 import { SelectedAvatarAsset } from './auth/WebAvatarPickerCropper';
-import { WebClientRegistrationForm } from './auth/WebClientRegistrationForm';
-import { WebProviderRegistrationForm } from './auth/WebProviderRegistrationForm';
+import {
+  ClientProfileSubStep,
+  WebClientRegistrationForm,
+} from './auth/WebClientRegistrationForm';
+import {
+  ProviderProfileSubStep,
+  WebProviderRegistrationForm,
+} from './auth/WebProviderRegistrationForm';
 import { WebRegistrationLanguageStep } from './auth/WebRegistrationLanguageStep';
 import { WebRegistrationRoleStep } from './auth/WebRegistrationRoleStep';
 import { WebVerifyEmailPendingCard } from './auth/WebVerifyEmailPendingCard';
-import { WebBrandHeader } from './WebBrandHeader';
-import { WebGlassCard } from './WebGlassCard';
+import { WebPrimaryButton } from './WebPrimaryButton';
 
 export interface RegisterSuccessSeed {
   authUserId: string;
@@ -72,13 +76,7 @@ type RegisterStep =
   | 'verify_email'
   | 'finalizing';
 
-const STEP_ORDER: readonly RegisterStep[] = [
-  'language',
-  'account_type',
-  'details',
-  'verify_email',
-  'finalizing',
-];
+type ProfileSubStep = ClientProfileSubStep | ProviderProfileSubStep;
 
 export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
   onNavigateToLogin,
@@ -87,6 +85,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
   const { language, setLanguage } = useSungaI18n();
 
   const [step, setStep] = useState<RegisterStep>('language');
+  const [profileSubStep, setProfileSubStep] = useState<ProfileSubStep>('you');
   const [preferredLanguage, setPreferredLanguage] =
     useState<RegistrationLanguageCode>(() =>
       isRegistrationLanguageCode(language) ? language : 'fr',
@@ -466,10 +465,19 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
       return;
     }
     if (step === 'details') {
+      if (profileSubStep === 'zone') {
+        setProfileSubStep(accountType === 'provider' ? 'job' : 'you');
+        return;
+      }
+      if (profileSubStep === 'job') {
+        setProfileSubStep('you');
+        return;
+      }
       setStep('account_type');
       return;
     }
     if (step === 'verify_email') {
+      setProfileSubStep('you');
       setStep('details');
       return;
     }
@@ -478,53 +486,47 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
     }
   };
 
-  const currentStepNumber = STEP_ORDER.indexOf(step) + 1;
-  const totalSteps = 5;
-  const progressPercent = Math.round((currentStepNumber / totalSteps) * 100);
+  const progressSteps =
+    accountType === 'provider'
+      ? ['language', 'account_type', 'you', 'job', 'zone', 'verify_email', 'finalizing']
+      : ['language', 'account_type', 'you', 'zone', 'verify_email', 'finalizing'];
 
-  const cardWidthClass =
-    step === 'account_type' || (step === 'details' && accountType === 'provider')
-      ? 'max-w-[680px]'
-      : 'max-w-[540px]';
+  const activeProgressKey = step === 'details' ? profileSubStep : step;
+  const activeProgressIndex = Math.max(0, progressSteps.indexOf(activeProgressKey));
+  const progressPercent = Math.round(((activeProgressIndex + 1) / progressSteps.length) * 100);
 
   return (
-    <main className={`relative z-10 mx-auto flex w-full ${cardWidthClass} flex-col items-center`}>
-      {/* Barre supérieure retour + indicateur de progression */}
-      <div className="mb-3 flex w-full items-center justify-between gap-3">
-        {step !== 'finalizing' || !verifiedUserId ? (
-          <button
-            type="button"
-            onClick={handleBackNavigation}
-            className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-4 py-2 text-[0.9375rem] font-medium text-[#000000] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7900] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
-          >
-            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-            <span>
-              {step === 'verify_email' ? copy.editEmailButton : copy.backLabel}
-            </span>
-          </button>
-        ) : (
-          <div />
-        )}
+    <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[460px] flex-col bg-[#FFFFFF] dark:bg-[#151515] font-['Manrope',sans-serif]">
+      {/* En-tête minimal : flèche retour seule + barre de progression fine */}
+      <div className="sticky top-0 z-20 bg-[#FFFFFF] dark:bg-[#151515]">
+        <div className="flex min-h-[52px] items-center px-2">
+          {step !== 'finalizing' || !verifiedUserId ? (
+            <button
+              type="button"
+              onClick={handleBackNavigation}
+              aria-label={copy.backLabel}
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-[#151515] dark:text-[#FFFFFF] transition-colors hover:bg-[#F5F5F7] dark:hover:bg-[#222224] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+            >
+              <ArrowLeft className="h-[22px] w-[22px] rtl:rotate-180" aria-hidden="true" />
+            </button>
+          ) : (
+            <div className="h-11 w-11" />
+          )}
+        </div>
 
-        <span className="text-[0.875rem] font-bold text-[#737373] dark:text-[#CBD5E1] tabular-nums">
-          {copy.stepIndicator(currentStepNumber, totalSteps)}
-        </span>
-      </div>
-
-      <WebBrandHeader showTagline={false} />
-
-      <WebGlassCard maxWidthClass={cardWidthClass}>
-        {/* Barre de progression visuelle */}
         <div
           aria-hidden="true"
-          className="mb-6 h-1.5 w-full overflow-hidden rounded-full bg-[#F2F2F2] dark:bg-[#1E293B]"
+          className="h-[3px] w-full bg-[#ECECEC] dark:bg-[#2E2E30]"
         >
           <div
-            className="h-full rounded-full bg-[#FF7900] transition-all duration-300"
+            className="h-full bg-[#FF7A00] transition-all duration-300"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
+      </div>
 
+      {/* Contenu des étapes */}
+      <div className="flex flex-1 flex-col px-4 pt-6 pb-8">
         {/* Étape 1 : Choix de la langue */}
         {step === 'language' ? (
           <WebRegistrationLanguageStep
@@ -543,14 +545,18 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             copy={copy}
             onSelectRole={(role) => setAccountType(role)}
             onContinue={() => {
-              if (accountType) setStep('details');
+              if (accountType) {
+                setProfileSubStep('you');
+                setStep('details');
+              }
             }}
           />
         ) : null}
 
-        {/* Étape 3A : Formulaire Client */}
+        {/* Étape 3A : Formulaire Client (Vous -> Votre zone) */}
         {step === 'details' && accountType === 'client' ? (
           <WebClientRegistrationForm
+            subStep={profileSubStep === 'zone' ? 'zone' : 'you'}
             copy={copy}
             value={clientForm}
             avatar={avatar}
@@ -558,6 +564,10 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             noticeMessage={noticeMessage}
             onChangeValue={setClientForm}
             onChangeAvatar={setAvatar}
+            onNextSubStep={() => {
+              setProfileSubStep('zone');
+              if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onSubmit={(normalizedEmail) => {
               setClientForm((prev) => ({ ...prev, email: normalizedEmail }));
               void handleSignUpAndSendConfirmationLink(
@@ -568,9 +578,10 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
           />
         ) : null}
 
-        {/* Étape 3B : Formulaire Prestataire */}
+        {/* Étape 3B : Formulaire Prestataire (Vous -> Votre métier -> Votre zone) */}
         {step === 'details' && accountType === 'provider' ? (
           <WebProviderRegistrationForm
+            subStep={profileSubStep}
             copy={copy}
             value={providerForm}
             avatar={avatar}
@@ -582,6 +593,10 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             onRetryCategories={() => void loadCategoriesFromSupabase()}
             onChangeValue={setProviderForm}
             onChangeAvatar={setAvatar}
+            onNextSubStep={() => {
+              setProfileSubStep((curr) => (curr === 'you' ? 'job' : 'zone'));
+              if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onSubmit={({
               normalizedEmail,
               yearsExperience,
@@ -611,6 +626,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             errorMessage={verifyErrorMessage}
             onResendEmail={() => void handleResendConfirmationLink()}
             onEditEmail={() => {
+              setProfileSubStep('you');
               setStep('details');
               setVerifyStatusMessage(null);
               setVerifyErrorMessage(null);
@@ -621,49 +637,49 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
 
         {/* Étape 5 : Finalisation et reprise idempotente en cas d'erreur */}
         {step === 'finalizing' ? (
-          <div className="py-4 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
             {!finalizationError ? (
               <>
-                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FF7900]/12 text-[#FF7900]">
-                  <Loader2 className="h-7 w-7 animate-spin" aria-hidden="true" />
-                </div>
-                <h2 className="text-[1.375rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+                <Loader2
+                  className="mb-5 h-10 w-10 animate-spin text-[#FF7A00]"
+                  aria-hidden="true"
+                />
+                <h2 className="text-[24px] font-bold text-[#151515] dark:text-[#FFFFFF]">
                   {copy.finalizingTitle}
                 </h2>
-                <p className="mt-2 text-[0.9375rem] leading-6 text-[#4D4D4D] dark:text-[#CBD5E1]">
+                <p className="mt-2 max-w-[320px] text-[15px] leading-6 text-[#6E6E6E] dark:text-[#9CA3AF]">
                   {copy.finalizingSubtitle}
                 </p>
               </>
             ) : (
-              <>
-                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FEF2F2] text-[#C62828]">
+              <div className="flex w-full flex-1 flex-col pt-6">
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#FEF2F2] text-[#C62828]">
                   <AlertCircle className="h-7 w-7" aria-hidden="true" />
                 </div>
-                <h2 className="text-[1.375rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+                <h2 className="text-[24px] font-bold text-[#151515] dark:text-[#FFFFFF]">
                   Finalisation interrompue
                 </h2>
-                <p className="mt-2 text-[0.9375rem] leading-6 text-[#4D4D4D] dark:text-[#CBD5E1]">
+                <p className="mt-2 text-[15px] leading-6 text-[#6E6E6E] dark:text-[#9CA3AF]">
                   {finalizationError.message}
                 </p>
-                <p className="mt-2 text-[0.8125rem] font-medium text-[#737373] dark:text-[#94A3B8]">
+                <p className="mt-2 text-[13px] text-[#8E8E93] dark:text-[#9CA3AF]">
                   Votre e-mail est déjà confirmé et votre session reste active :
                   aucun deuxième compte ne sera créé.
                 </p>
 
-                <div className="mt-5 space-y-2.5">
-                  <button
+                <div className="mt-auto space-y-3 pt-10">
+                  <WebPrimaryButton
                     type="button"
-                    disabled={isLoading || !verifiedUserId}
+                    label={copy.retryFinalizationButton}
+                    disabled={!verifiedUserId}
+                    loading={isLoading}
+                    loadingLabel="Reprise..."
                     onClick={() => {
                       if (verifiedUserId) {
                         void runFinalization(verifiedUserId, pendingEmail, false);
                       }
                     }}
-                    className="flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#FF7900] px-5 font-bold text-[#FFFFFF] hover:bg-[#FF922E] disabled:opacity-60"
-                  >
-                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                    <span>{copy.retryFinalizationButton}</span>
-                  </button>
+                  />
 
                   {finalizationError.stage === 'avatar' ? (
                     <button
@@ -674,17 +690,17 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
                           void runFinalization(verifiedUserId, pendingEmail, true);
                         }
                       }}
-                      className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C] px-5 font-bold text-[#000000] dark:text-[#FFFFFF] hover:border-[#FF7900]"
+                      className="flex min-h-[48px] w-full cursor-pointer items-center justify-center text-[15px] font-semibold text-[#6E6E6E] dark:text-[#9CA3AF] hover:text-[#151515] dark:hover:text-[#FFFFFF]"
                     >
                       {copy.continueWithoutPhotoButton}
                     </button>
                   ) : null}
                 </div>
-              </>
+              </div>
             )}
           </div>
         ) : null}
-      </WebGlassCard>
+      </div>
     </main>
   );
 };

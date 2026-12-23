@@ -1,17 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, Compass, RefreshCw, Search, X } from 'lucide-react';
 import { useSungaI18n } from '../../i18n';
 import {
   DemoProvider,
   ProviderPromotion,
   ServiceCategoryId,
 } from '../../data/sungaMockData';
-import { fetchActiveProviders } from '../../services/providerService';
-import { fetchActivePromotions } from '../../services/promotionService';
+import { fetchActiveProvidersResult } from '../../services/providerService';
+import { fetchActivePromotionsResult } from '../../services/promotionService';
 import {
   filterPromotedShowcase,
   getActivePromotedShowcase,
   paginateShowcaseItems,
+  resolveHomeFeedState,
   ShowcaseMediaFilter,
 } from '../../utils/sungaLogic';
 import {
@@ -47,18 +48,49 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
   const [providers, setProviders] = useState<DemoProvider[]>([]);
   const [promotions, setPromotions] = useState<ProviderPromotion[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadHomeData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const [provRes, promoRes] = await Promise.all([
+        fetchActiveProvidersResult(),
+        fetchActivePromotionsResult(),
+      ]);
+      setProviders(provRes.providers);
+      setPromotions(promoRes.promotions);
+      const errMsg = provRes.error ?? promoRes.error ?? null;
+      setLoadError(errMsg);
+    } catch {
+      setLoadError('Impossible de charger le fil pour le moment.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchActiveProviders(), fetchActivePromotions()]).then(([provs, promos]) => {
-      if (!active) return;
-      setProviders(provs);
-      setPromotions(promos);
-      setIsLoading(false);
-    }).catch(() => {
-      if (!active) return;
-      setIsLoading(false);
-    });
+    const run = async () => {
+      setIsLoading(true);
+      setLoadError(null);
+      try {
+        const [provRes, promoRes] = await Promise.all([
+          fetchActiveProvidersResult(),
+          fetchActivePromotionsResult(),
+        ]);
+        if (!active) return;
+        setProviders(provRes.providers);
+        setPromotions(promoRes.promotions);
+        setLoadError(provRes.error ?? promoRes.error ?? null);
+      } catch {
+        if (!active) return;
+        setLoadError('Impossible de charger le fil pour le moment.');
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    void run();
     return () => {
       active = false;
     };
@@ -73,6 +105,18 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
   const filteredItems = useMemo(
     () => filterPromotedShowcase(activePromotedItems, mediaFilter, searchQuery),
     [activePromotedItems, mediaFilter, searchQuery],
+  );
+
+  const homeState = useMemo(
+    () =>
+      resolveHomeFeedState({
+        isLoading,
+        loadError,
+        searchQuery,
+        mediaFilter,
+        filteredItemsCount: filteredItems.length,
+      }),
+    [isLoading, loadError, searchQuery, mediaFilter, filteredItems.length],
   );
 
   // Réinitialise la pagination progressive lors d'un changement de filtre ou de recherche
@@ -141,53 +185,57 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
     { id: 'videos', label: t.home.filterVideos },
   ];
 
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    setMediaFilter('all');
+  };
+
   return (
     <div className="mx-auto w-full max-w-2xl space-y-3 pb-4">
-      {/* En-tête épuré : marque SUNGA + barre de recherche + 3 filtres */}
-      <header className="-mx-2 border-b border-[#D9D9D9] dark:border-[#1F293D] bg-[#FFFFFF]/90 dark:bg-[#0A0E1A]/90 px-2 sm:mx-0 sm:px-0 transition-colors">
-        <div className="flex items-center gap-2 pb-2.5">
-          {/* Logo compact SUNGA */}
-          <div
-            className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#000000] px-2.5"
-            aria-label="SUNGA"
-          >
+      <header className="bg-[#FFFFFF] dark:bg-[#151515] transition-colors">
+        {/* Identité SUNGA unique et sobre */}
+        <div className="flex items-center justify-between pb-2">
+          <div className="flex items-center gap-2" aria-label="SUNGA">
             <span
               aria-hidden="true"
-              className="h-3 w-3 rounded-full border-2 border-[#FF7900]"
+              className="h-2.5 w-2.5 rounded-full bg-[#FF7A00]"
             />
-            <span className="text-[0.75rem] font-bold tracking-[0.16em] text-[#FFFFFF]">
+            <span className="text-[1.0625rem] font-bold tracking-[0.14em] text-[#151515] dark:text-[#FFFFFF]">
               SUNGA
             </span>
           </div>
-
-          {/* Barre de recherche avec icône et bouton effacer */}
-          <div className="flex min-h-[44px] flex-1 items-center gap-2 rounded-full border border-[#D9D9D9] dark:border-[#2A374F] bg-[#F2F2F2] dark:bg-[#121A2C] pl-3.5 pr-1.5 focus-within:border-[#FF7900] focus-within:bg-[#FFFFFF] dark:focus-within:bg-[#18233C]">
-            <Search className="h-4 w-4 shrink-0 text-[#737373] dark:text-[#8C9AA8]" aria-hidden="true" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t.home.searchPlaceholder}
-              aria-label={t.home.searchPlaceholder}
-              className="min-h-[40px] w-full flex-1 bg-transparent text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] placeholder:text-[#737373] dark:placeholder:text-[#8C9AA8] focus:outline-none"
-            />
-            {searchQuery.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label={t.home.clearSearch}
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#D9D9D9]/70 dark:bg-[#2A374F] text-[#000000] dark:text-[#FFFFFF] transition-colors hover:bg-[#FF7900] hover:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF7900]"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
         </div>
 
-        {/* Trois filtres : Tous, Photos, Vidéos */}
+        {/* Barre de recherche pleine largeur sans troncature */}
+        <div className="flex min-h-[44px] w-full min-w-0 items-center gap-2.5 rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#1E1E1E] pl-3.5 pr-1.5 transition-colors focus-within:border-[#FF7A00] focus-within:bg-[#FFFFFF] dark:focus-within:bg-[#242424]">
+          <Search
+            className="h-4 w-4 shrink-0 text-[#6E6E6E] dark:text-[#A3A3A3]"
+            aria-hidden="true"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t.home.searchPlaceholder}
+            aria-label={t.home.searchPlaceholder}
+            className="min-h-[40px] min-w-0 flex-1 bg-transparent text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF] placeholder:text-[#6E6E6E] dark:placeholder:text-[#A3A3A3] focus:outline-none"
+          />
+          {searchQuery.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label={t.home.clearSearch}
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] dark:text-[#FFFFFF] transition-colors hover:bg-[#E5E5E5] dark:hover:bg-[#2E2E2E] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF7A00]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+
+        {/* Onglets Tous / Photos / Vidéos épurés */}
         <nav
           aria-label="Filtrer la galerie par format"
-          className="grid grid-cols-3 items-center"
+          className="mt-1.5 grid grid-cols-3 items-center border-b border-[#E5E5E5]/70 dark:border-[#2E2E2E]"
         >
           {mediaFilterTabs.map((tab) => {
             const isActive = mediaFilter === tab.id;
@@ -197,17 +245,17 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
                 type="button"
                 onClick={() => setMediaFilter(tab.id)}
                 aria-pressed={isActive}
-                className={`relative flex min-h-[44px] cursor-pointer items-center justify-center text-[0.9375rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7900] ${
+                className={`relative flex min-h-[38px] cursor-pointer items-center justify-center text-[0.875rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00] ${
                   isActive
-                    ? 'font-bold text-[#000000] dark:text-[#FFFFFF]'
-                    : 'font-medium text-[#737373] dark:text-[#8C9AA8] hover:text-[#000000] dark:hover:text-[#FFFFFF]'
+                    ? 'font-bold text-[#FF7A00]'
+                    : 'font-medium text-[#151515] dark:text-[#FFFFFF] hover:text-[#FF7A00]'
                 }`}
               >
                 <span>{tab.label}</span>
                 {isActive ? (
                   <span
                     aria-hidden="true"
-                    className="absolute bottom-0 h-[3px] w-12 rounded-full bg-[#FF7900]"
+                    className="absolute bottom-0 h-[2px] w-10 rounded-full bg-[#FF7A00]"
                   />
                 ) : null}
               </button>
@@ -216,29 +264,88 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
         </nav>
       </header>
 
-      {/* Grille 2 colonnes à défilement continu (exclusivement prestataires mis en avant actifs) */}
-      {visibleItems.length === 0 ? (
-        <div className="rounded-2xl border border-[#D9D9D9] dark:border-[#1F293D] bg-[#F2F2F2] dark:bg-[#121829] px-5 py-10 text-center">
-          <p className="text-[1rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+      {homeState === 'loading' ? (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="home-state-loading"
+          className="flex flex-col items-center justify-center px-4 py-16 text-center"
+        >
+          <RefreshCw
+            className="h-5 w-5 animate-spin text-[#FF7A00]"
+            aria-hidden="true"
+          />
+          <p className="mt-2.5 text-[0.875rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
+            {t.common.loading}
+          </p>
+        </div>
+      ) : null}
+
+      {homeState === 'error' ? (
+        <div
+          role="alert"
+          data-testid="home-state-error"
+          className="flex flex-col items-center justify-center px-4 py-16 text-center"
+        >
+          <AlertCircle className="h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
+          <p className="mt-2.5 text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+            {loadError}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadHomeData()}
+            className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Réessayer</span>
+          </button>
+        </div>
+      ) : null}
+
+      {homeState === 'initial_empty' ? (
+        <div
+          data-testid="home-state-initial"
+          className="flex flex-col items-center justify-center px-4 py-16 text-center"
+        >
+          <Compass
+            className="h-6 w-6 text-[#FF7A00]"
+            aria-hidden="true"
+          />
+          <p className="mt-2.5 text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+            {t.home.title}
+          </p>
+          <p className="mt-1 max-w-xs text-[0.8125rem] leading-5 text-[#6E6E6E] dark:text-[#A3A3A3]">
+            Les publications à la une apparaîtront ici dès que le service est actif.
+          </p>
+        </div>
+      ) : null}
+
+      {homeState === 'empty_search' ? (
+        <div
+          data-testid="home-state-empty-search"
+          className="flex flex-col items-center justify-center px-4 py-14 text-center"
+        >
+          <Search
+            className="h-6 w-6 text-[#6E6E6E] dark:text-[#A3A3A3]"
+            aria-hidden="true"
+          />
+          <p className="mt-2.5 text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
             {t.home.noResults}
           </p>
-          <p className="mt-1 text-[0.9375rem] text-[#737373] dark:text-[#A6B2C8]">
-            {t.search.noProvidersFound}
+          <p className="mt-1 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+            Essayez une autre recherche.
           </p>
-          {searchQuery || mediaFilter !== 'all' ? (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setMediaFilter('all');
-              }}
-              className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl bg-[#FF7900] px-5 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#FF922E]"
-            >
-              {t.common.reset}
-            </button>
-          ) : null}
+          <button
+            type="button"
+            onClick={handleClearSearch}
+            className="mt-3.5 inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] px-4 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00]"
+          >
+            {t.home.clearSearch}
+          </button>
         </div>
-      ) : (
+      ) : null}
+
+      {homeState === 'results' ? (
         <section
           aria-label="Galerie des prestataires mis en avant"
           data-testid="discovery-grid"
@@ -256,16 +363,15 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setVisibleCount((prev) => prev + BATCH_INCREMENT)}
-                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#D9D9D9] dark:border-[#1F293D] bg-[#FFFFFF] dark:bg-[#121829] px-5 text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7900] hover:text-[#FF7900]"
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-5 text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00] hover:text-[#FF7A00]"
               >
                 {t.home.loadMore} ({remainingCount})
               </button>
             </div>
           ) : null}
         </section>
-      )}
+      ) : null}
 
-      {/* Lecteur vidéo vertical plein écran */}
       <WebFullscreenVideoModal
         target={fullscreenVideo}
         onClose={() => setFullscreenVideo(null)}

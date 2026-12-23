@@ -1,80 +1,206 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CheckCircle2, MapPin, Sparkles, X } from 'lucide-react';
+import {
+  Activity,
+  AlertCircle,
+  Briefcase,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardList,
+  Clock,
+  CreditCard,
+  Heart,
+  Layers,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  User,
+  X,
+} from 'lucide-react';
 import { KINSHASA_COMMUNES } from '../../data/kinshasaCommunes';
-import { UserProfileState } from '../../data/sungaMockData';
+import {
+  DEMO_PROVIDERS,
+  DemoProvider,
+  UserProfileState,
+} from '../../data/sungaMockData';
+import { useMissions } from '../../missions/MissionContext';
 import { formatPhoneDisplay, sanitizePhoneDigits } from '../../utils/authValidation';
 import {
-  maskPhoneNumber,
+  LocalClientReview,
   ProfileEditValidationErrors,
+  resolveProfileScreenState,
   validateProfileEdit,
 } from '../../utils/sungaLogic';
-import { S1Badge } from '../S1Badge';
-import { S1Logo } from '../S1Logo';
-import { VerifiedBlueBadge } from '../VerifiedBlueBadge';
-import { WebProviderImage } from '../media/WebProviderMedia';
-import { WebProfileHeader } from './WebProfileHeader';
 import { S1ScreenId, WebS1CenterScreen } from './S1CenterComponents';
+import { SungaOneBrand } from '../SungaOneBrand';
+import { WebProfileHeader } from './WebProfileHeader';
+import {
+  ClientFavoritesSubPage,
+  ClientHistorySubPage,
+  ClientReviewsSubPage,
+  PersonalInfoSubPage,
+  ProfileSubPageId,
+  ProProfileSubPage,
+  ProviderActivitySubPage,
+  ProviderServicesSubPage,
+  ProviderVerificationSubPage,
+} from './WebProfileSubpages';
 
 interface WebProfileScreenProps {
   profile: UserProfileState;
+  isLoading?: boolean;
+  loadError?: string | null;
+  onRetryLoad?: () => void;
   onUpdateProfile: (next: UserProfileState) => void;
   onSignOutToLogin: () => void;
+  onNavigateToLogin?: () => void;
+  onNavigateToRegister?: () => void;
+  onOpenMissions?: (role?: 'client' | 'provider') => void;
+  onOpenMissionDetail?: (missionId: string) => void;
+  pendingMissionsCount?: number;
+  favoriteProviderIds?: readonly string[];
+  onToggleFavoriteProvider?: (providerId: string) => void;
+  onSelectProvider?: (provider: DemoProvider) => void;
+  onExploreSearch?: () => void;
+  clientReviews?: readonly LocalClientReview[];
+  onAddClientReview?: (input: {
+    missionId: string;
+    providerId: string;
+    providerName: string;
+    providerProfession: string;
+    rating: number;
+    comment: string;
+  }) => { error?: string };
 }
+
+interface ProfileNavRowProps {
+  icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  customIcon?: React.ReactNode;
+  iconAccent?: boolean;
+  title: string;
+  subtitle?: string;
+  badgeText?: string;
+  badgeOrange?: boolean;
+  onClick: () => void;
+}
+
+const ProfileNavRow: React.FC<ProfileNavRowProps> = ({
+  icon: Icon,
+  customIcon,
+  iconAccent = false,
+  title,
+  subtitle,
+  badgeText,
+  badgeOrange = false,
+  onClick,
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#F6F6F6]/70 dark:hover:bg-[#1E1E1E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+  >
+    <div className="flex min-w-0 flex-1 items-center gap-3">
+      {customIcon ? (
+        <div className="shrink-0">{customIcon}</div>
+      ) : Icon ? (
+        <Icon
+          className={`h-5 w-5 shrink-0 ${
+            iconAccent ? 'text-[#FF7A00]' : 'text-[#151515] dark:text-[#FFFFFF]'
+          }`}
+          aria-hidden={true}
+        />
+      ) : null}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+          {title}
+        </p>
+        {subtitle ? (
+          <p className="truncate text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+            {subtitle}
+          </p>
+        ) : null}
+      </div>
+    </div>
+
+    <div className="flex shrink-0 items-center gap-2">
+      {badgeText ? (
+        <span
+          className={
+            badgeOrange
+              ? 'inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#FF7A00] px-1.5 text-[0.75rem] font-bold leading-none text-[#FFFFFF]'
+              : 'text-[0.8125rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]'
+          }
+        >
+          {badgeText}
+        </span>
+      ) : null}
+      <ChevronRight
+        className="h-4 w-4 text-[#6E6E6E] dark:text-[#A3A3A3]"
+        aria-hidden="true"
+      />
+    </div>
+  </button>
+);
 
 export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   profile,
+  isLoading = false,
+  loadError = null,
+  onRetryLoad,
   onUpdateProfile,
   onSignOutToLogin,
+  onNavigateToLogin,
+  onNavigateToRegister,
+  onOpenMissions,
+  onOpenMissionDetail,
+  pendingMissionsCount = 0,
+  favoriteProviderIds = [],
+  onToggleFavoriteProvider,
+  onSelectProvider,
+  onExploreSearch,
+  clientReviews = [],
+  onAddClientReview,
 }) => {
+  const { missions } = useMissions();
+  const [activeSubPage, setActiveSubPage] = useState<ProfileSubPageId | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [showS1Center, setShowS1Center] = useState(false);
-  const [s1InitialScreen, setS1InitialScreen] = useState<S1ScreenId>('discovery');
+  const [s1InitialScreen, setS1InitialScreen] = useState<S1ScreenId>('apercu_home');
+
   const [draft, setDraft] = useState<UserProfileState>(profile);
   const [errors, setErrors] = useState<ProfileEditValidationErrors>({});
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
   const [isPublishingOpen, setIsPublishingOpen] = useState(false);
   const [pubTitle, setPubTitle] = useState('');
-  const [pubCategory, setPubCategory] = useState(profile.providerDetails.mainProfession || 'Plomberie');
+  const [pubCategory, setPubCategory] = useState(
+    profile.providerDetails.mainProfession || 'Plomberie',
+  );
   const [pubDescription, setPubDescription] = useState('');
   const [pubPrice, setPubPrice] = useState('');
   const [pubCommune, setPubCommune] = useState(profile.commune || 'Gombe');
   const [pubError, setPubError] = useState<string | null>(null);
 
-  const handlePublishService = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!pubTitle.trim() || !pubDescription.trim() || !pubPrice.trim()) {
-      setPubError('Veuillez renseigner le titre, la description et le tarif de la prestation.');
-      return;
-    }
-    const newService = {
-      id: `svc-${Date.now()}`,
-      title: pubTitle.trim(),
-      category: pubCategory.trim(),
-      description: pubDescription.trim(),
-      price: pubPrice.trim(),
-      commune: pubCommune.trim(),
-      date: new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }),
-    };
-    const existingServices = profile.providerDetails.publishedServices ?? [];
-    const nextServices = [newService, ...existingServices];
-    const nextPortfolio = [newService.title, ...profile.providerDetails.portfolioLabels];
+  const screenState = resolveProfileScreenState({
+    isLoading,
+    loadError,
+    profile,
+  });
 
-    const nextProfile: UserProfileState = {
-      ...profile,
-      providerDetails: {
-        ...profile.providerDetails,
-        publishedServices: nextServices,
-        portfolioLabels: nextPortfolio,
-      },
-    };
-    onUpdateProfile(nextProfile);
-    setIsPublishingOpen(false);
-    setPubTitle('');
-    setPubDescription('');
-    setPubPrice('');
-    setSavedBanner(`Prestation « ${newService.title} » publiée avec succès sur SUNGA !`);
-  };
+  useEffect(() => {
+    if (screenState === 'visitor' || screenState === 'client') {
+      if (
+        activeSubPage === 'pro_profile' ||
+        activeSubPage === 'verification' ||
+        activeSubPage === 'activity' ||
+        activeSubPage === 'services'
+      ) {
+        setActiveSubPage(null);
+      }
+    }
+  }, [activeSubPage, screenState]);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -102,354 +228,333 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
     }
     onUpdateProfile(draft);
     setIsEditing(false);
-    setSavedBanner('Profil mis à jour localement (démonstration en mémoire).');
+    setSavedBanner('Profil mis à jour localement.');
   };
 
-  const isProvider = profile.accountType === 'provider';
+  const handlePublishService = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pubTitle.trim() || !pubDescription.trim() || !pubPrice.trim()) {
+      setPubError('Veuillez renseigner le titre, la description et le tarif.');
+      return;
+    }
+    const newService = {
+      id: `svc-${Date.now()}`,
+      title: pubTitle.trim(),
+      category: pubCategory.trim(),
+      description: pubDescription.trim(),
+      price: pubPrice.trim(),
+      commune: pubCommune.trim(),
+      date: new Date().toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+    };
+    const existingServices = profile.providerDetails.publishedServices ?? [];
+    onUpdateProfile({
+      ...profile,
+      providerDetails: {
+        ...profile.providerDetails,
+        publishedServices: [newService, ...existingServices],
+        portfolioLabels: [newService.title, ...profile.providerDetails.portfolioLabels],
+      },
+    });
+    setIsPublishingOpen(false);
+    setPubTitle('');
+    setPubDescription('');
+    setPubPrice('');
+    setSavedBanner(`Prestation « ${newService.title} » publiée.`);
+  };
+
+  const openS1 = (screen: S1ScreenId) => {
+    setS1InitialScreen(screen);
+    setShowS1Center(true);
+  };
+
+  if (screenState === 'loading') {
+    return (
+      <div className="mx-auto w-full max-w-4xl space-y-4 pb-6" role="status" aria-live="polite">
+        <div className="flex items-center gap-3.5 border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-4">
+          <div className="h-14 w-14 animate-pulse rounded-full bg-[#F2F2F2] dark:bg-[#242424]" />
+          <div className="space-y-2">
+            <div className="h-4 w-44 animate-pulse rounded bg-[#F2F2F2] dark:bg-[#242424]" />
+            <div className="h-3 w-24 animate-pulse rounded bg-[#F6F6F6] dark:bg-[#1E1E1E]" />
+          </div>
+        </div>
+        <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="h-14 animate-pulse py-3" />
+          ))}
+        </div>
+        <span className="sr-only">Chargement du profil...</span>
+      </div>
+    );
+  }
+
+  if (screenState === 'error') {
+    return (
+      <div className="mx-auto flex w-full max-w-4xl flex-col items-center px-4 py-14 text-center">
+        <AlertCircle className="mb-2.5 h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
+        <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+          Impossible d’afficher le profil
+        </p>
+        <p className="mt-1 max-w-xs text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+          {loadError}
+        </p>
+        {onRetryLoad ? (
+          <button
+            type="button"
+            onClick={onRetryLoad}
+            className="mt-4 inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Réessayer</span>
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (screenState === 'visitor') {
+    return (
+      <div className="mx-auto w-full max-w-4xl space-y-6 pb-8">
+        <WebProfileHeader profile={profile} />
+
+        <div className="flex flex-col items-start space-y-4 pt-2">
+          <p className="max-w-md text-[0.9375rem] leading-relaxed text-[#4A4A4A] dark:text-[#B5B5B5]">
+            Connectez-vous ou créez un compte pour suivre vos missions, gérer vos favoris et accéder à votre espace personnel SUNGA.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onNavigateToLogin ?? onSignOutToLogin}
+              className="min-h-[42px] cursor-pointer rounded-full bg-[#FF7A00] px-5 py-2 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E86E00]"
+            >
+              Se connecter
+            </button>
+            {onNavigateToRegister ? (
+              <button
+                type="button"
+                onClick={onNavigateToRegister}
+                className="min-h-[42px] cursor-pointer rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-5 py-2 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00]"
+              >
+                Créer un compte
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isProvider = screenState === 'provider';
+  const details = profile.providerDetails;
+  const isVerified =
+    Boolean(details.isVerifiedDemo) &&
+    details.verificationBadgeStatus !== 'unverified';
+  const publishedCount = details.publishedServices?.length ?? 0;
 
   return (
-    <div className="space-y-4 pb-6">
-      <WebProfileHeader profile={profile} />
-
+    <div className="mx-auto w-full max-w-4xl space-y-4 pb-8">
       {savedBanner ? (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-2xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] px-4 py-3.5 text-[0.9375rem] font-medium text-[#000000]"
+          className="flex items-center justify-between gap-2.5 rounded-xl border border-[#FF7A00]/50 bg-[#FFF4EB] dark:bg-[#241B14] px-3.5 py-2.5 text-[0.8125rem] font-medium text-[#151515] dark:text-[#FFFFFF]"
         >
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#FF7900]" aria-hidden="true" />
-          <span>{savedBanner}</span>
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
+            <span>{savedBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSavedBanner(null)}
+            aria-label="Fermer la confirmation"
+            className="cursor-pointer rounded-full p-1 hover:bg-[#FFFFFF]/60"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Informations personnelles */}
-        <section className="rounded-[22px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5">
-          <h2 className="mb-3 text-[1.125rem] font-bold text-[#000000]">
-            Informations personnelles
-          </h2>
-          <dl className="divide-y divide-[#D9D9D9]">
-            <InfoRow label="Nom" value={profile.lastName} />
-            <InfoRow label="Postnom" value={profile.middleName || 'Non renseigné'} />
-            <InfoRow label="Prénom" value={profile.firstName} />
-            <InfoRow label="Email" value={profile.email || 'Non connecté'} />
-            <InfoRow
-              label="Langue préférée"
-              value={(profile.preferredLanguage || 'fr').toUpperCase()}
-            />
-            <InfoRow
-              label="Téléphone (optionnel)"
-              value={maskPhoneNumber(profile.dialCode, profile.phoneDigits)}
-            />
-            <InfoRow label="Commune" value={profile.commune || 'Non renseignée'} />
-            <InfoRow label="Quartier" value={profile.quartier || 'Non renseigné'} />
-          </dl>
-        </section>
+      {activeSubPage === 'personal_info' ? (
+        <PersonalInfoSubPage
+          profile={profile}
+          onBack={() => setActiveSubPage(null)}
+          onEdit={openEditor}
+        />
+      ) : activeSubPage === 'pro_profile' && isProvider ? (
+        <ProProfileSubPage
+          profile={profile}
+          onBack={() => setActiveSubPage(null)}
+          onEdit={openEditor}
+          onOpenVerification={() => setActiveSubPage('verification')}
+          onOpenServices={() => setActiveSubPage('services')}
+        />
+      ) : activeSubPage === 'favorites' && !isProvider ? (
+        <ClientFavoritesSubPage
+          providers={DEMO_PROVIDERS}
+          favoriteIds={favoriteProviderIds}
+          onBack={() => setActiveSubPage(null)}
+          onRemoveFavorite={(id) => onToggleFavoriteProvider?.(id)}
+          onSelectProvider={onSelectProvider}
+          onExploreSearch={onExploreSearch}
+        />
+      ) : activeSubPage === 'reviews' && !isProvider ? (
+        <ClientReviewsSubPage
+          reviews={clientReviews}
+          missions={missions}
+          onBack={() => setActiveSubPage(null)}
+          onAddReview={(input) =>
+            onAddClientReview
+              ? onAddClientReview(input)
+              : { error: 'Action indisponible.' }
+          }
+        />
+      ) : activeSubPage === 'history' && !isProvider ? (
+        <ClientHistorySubPage
+          missions={missions}
+          onBack={() => setActiveSubPage(null)}
+          onOpenMissionDetail={(missionId) => {
+            if (onOpenMissionDetail) {
+              onOpenMissionDetail(missionId);
+            } else {
+              onOpenMissions?.('client');
+            }
+          }}
+        />
+      ) : activeSubPage === 'verification' && isProvider ? (
+        <ProviderVerificationSubPage
+          profile={profile}
+          onBack={() => setActiveSubPage(null)}
+          onOpenS1Screen={openS1}
+        />
+      ) : activeSubPage === 'activity' && isProvider ? (
+        <ProviderActivitySubPage
+          profile={profile}
+          onBack={() => setActiveSubPage(null)}
+          onOpenS1Screen={openS1}
+        />
+      ) : activeSubPage === 'services' && isProvider ? (
+        <ProviderServicesSubPage
+          profile={profile}
+          onBack={() => setActiveSubPage(null)}
+          onOpenPublishModal={() => {
+            setPubError(null);
+            setIsPublishingOpen(true);
+          }}
+        />
+      ) : (
+        <>
+          <WebProfileHeader
+            profile={profile}
+            onEditProfile={openEditor}
+            onRequestSignOut={() => setShowSignOutConfirm(true)}
+          />
 
-        {/* Section dédiée uniquement aux comptes Prestataire */}
-        {isProvider ? (
-          <section className="rounded-[22px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[1.125rem] font-bold text-[#000000]">Profil Prestataire</h2>
-              {profile.providerDetails.isVerifiedDemo &&
-              profile.providerDetails.verificationBadgeStatus !== 'unverified' ? (
-                <VerifiedBlueBadge size="sm" />
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9D9D9] bg-[#F2F2F2] px-2.5 py-1 text-[0.8125rem] font-medium text-[#737373]">
-                  Non vérifié
-                </span>
-              )}
-            </div>
-            <dl className="divide-y divide-[#D9D9D9]">
-              {profile.providerDetails.displayName ? (
-                <InfoRow
-                  label="Nom professionnel"
-                  value={profile.providerDetails.displayName}
-                />
-              ) : null}
-              <InfoRow
-                label="Métier principal"
-                value={profile.providerDetails.mainProfession}
-              />
-              {profile.providerDetails.accountStatus ? (
-                <InfoRow
-                  label="Statut du compte"
-                  value={
-                    profile.providerDetails.accountStatus === 'pending'
-                      ? 'En attente de validation (visibilité masquée)'
-                      : profile.providerDetails.accountStatus
-                  }
-                />
-              ) : null}
-              <InfoRow label="Compétences" value={profile.providerDetails.skills || 'À compléter'} />
-              <InfoRow
-                label="Expérience"
-                value={profile.providerDetails.yearsExperience || 'Non renseignée'}
-              />
-              <InfoRow
-                label="Description"
-                value={profile.providerDetails.description || 'À compléter'}
-              />
-              <InfoRow
-                label="Tarifs indicatifs"
-                value={profile.providerDetails.indicativeRates || 'À définir (CDF)'}
-              />
-              <InfoRow
-                label="Zone d'intervention"
-                value={profile.providerDetails.interventionZone || 'À compléter'}
-              />
-              <InfoRow
-                label="Disponibilité"
-                value={profile.providerDetails.availability || 'À définir'}
-              />
-              <InfoRow
-                label="Présentation vidéo"
-                value={profile.providerDetails.videoDemoLabel}
-              />
-              <InfoRow
-                label="Portfolio"
-                value={
-                  profile.providerDetails.portfolioLabels.length > 0
-                    ? profile.providerDetails.portfolioLabels.join(' · ')
-                    : 'À compléter ultérieurement'
+          <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
+            {onOpenMissions ? (
+              <ProfileNavRow
+                icon={ClipboardList}
+                iconAccent={true}
+                title="Mes missions"
+                subtitle="Demandes, devis et suivi"
+                badgeText={
+                  pendingMissionsCount > 0 ? String(pendingMissionsCount) : undefined
                 }
+                badgeOrange={true}
+                onClick={() => onOpenMissions(isProvider ? 'provider' : 'client')}
               />
-            </dl>
-          </section>
-        ) : null}
-      </div>
+            ) : null}
 
-      {/* Section Prestataire : « Ma visibilité sur SUNGA » */}
-      {isProvider ? (
-        <section
-          aria-labelledby="visibility-section-title"
-          className="rounded-[22px] border-[1.5px] border-[#FF7900]/45 bg-[#FFF4EA]/50 p-5"
-        >
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF7900] px-2.5 py-1 text-[0.75rem] font-bold uppercase tracking-wider text-[#FFFFFF]">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Espace Prestataire
-              </span>
-              <h2
-                id="visibility-section-title"
-                className="mt-1.5 text-[1.25rem] font-bold text-[#000000]"
-              >
-                Ma visibilité sur SUNGA
-              </h2>
-            </div>
-            <span className="rounded-xl border border-[#D9D9D9] bg-[#FFFFFF] px-3 py-1.5 text-[0.875rem] font-bold text-[#000000]">
-              {profile.providerDetails.promotionStatus === 'active'
-                ? 'Active (démo)'
-                : profile.providerDetails.promotionStatus === 'expired'
-                  ? 'Expirée'
-                  : 'Inactive (Offre gratuite)'}
-            </span>
-          </div>
+            <ProfileNavRow
+              icon={User}
+              title="Informations personnelles"
+              onClick={() => setActiveSubPage('personal_info')}
+            />
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* Statut, dates & médias utilisés */}
-            <div className="space-y-3 rounded-2xl border border-[#D9D9D9] bg-[#FFFFFF] p-4">
-              <dl className="divide-y divide-[#D9D9D9]">
-                <InfoRow
-                  label="Statut actuel de mise en avant"
-                  value={
-                    profile.providerDetails.promotionStatus === 'active'
-                      ? 'Active — visible dans À LA UNE'
-                      : profile.providerDetails.promotionStatus === 'expired'
-                        ? 'Expirée — retirée automatiquement de À LA UNE'
-                        : 'Non activée (profil gratuit standard)'
+            {!isProvider ? (
+              <>
+                <ProfileNavRow
+                  icon={Heart}
+                  title="Favoris"
+                  badgeText={
+                    favoriteProviderIds.length > 0
+                      ? String(favoriteProviderIds.length)
+                      : undefined
                   }
+                  onClick={() => setActiveSubPage('favorites')}
                 />
-                <InfoRow
-                  label="Date de début"
-                  value={profile.providerDetails.promotionStartDate || '—'}
-                />
-                <InfoRow
-                  label="Date d'expiration"
-                  value={profile.providerDetails.promotionEndDate || '—'}
-                />
-                <InfoRow
-                  label="Médias utilisés"
-                  value={
-                    profile.providerDetails.promotionMediaType === 'video'
-                      ? `Vidéo · ${profile.providerDetails.videoDemoLabel}`
-                      : 'Photo professionnelle et réalisations'
+                <ProfileNavRow
+                  icon={Star}
+                  title="Avis"
+                  badgeText={
+                    clientReviews.length > 0 ? String(clientReviews.length) : undefined
                   }
+                  onClick={() => setActiveSubPage('reviews')}
                 />
-              </dl>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setS1InitialScreen('one_product');
-                  setShowS1Center(true);
-                }}
-                className="mt-2 min-h-[50px] w-full cursor-pointer rounded-xl border border-[#FF7900] bg-[#FF7900] px-4 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#FF922E] hover:bg-[#FF922E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]"
-              >
-                Gérer ONE PRODUCT dans SUNGA ONE
-              </button>
-            </div>
-
-            {/* Aperçu de la carte publicitaire */}
-            <div className="rounded-2xl border border-[#D9D9D9] bg-[#FFFFFF] p-4">
-              <p className="mb-2.5 text-[0.875rem] font-bold text-[#4D4D4D]">
-                Aperçu de la carte publicitaire (À LA UNE)
-              </p>
-              <div className="rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-3 shadow-sm">
-                <div className="relative">
-                  <WebProviderImage
-                    src={
-                      profile.providerDetails.promotionMediaUrl ??
-                      '/assets/sunga/prov-2-photo.svg'
-                    }
-                    alt={`Aperçu carte publicitaire de ${profile.firstName} ${profile.lastName}`}
-                    fallbackInitials={`${profile.firstName.charAt(0)}${profile.lastName.charAt(0)}`.toUpperCase()}
-                    aspectClassName="aspect-[16/9]"
-                  />
-                  <div className="absolute left-2.5 top-2.5">
-                    <S1Badge />
-                  </div>
-                </div>
-                <p className="mt-2.5 text-[1rem] font-bold text-[#000000]">
-                  {profile.firstName} {profile.lastName}
-                </p>
-                <p className="text-[0.875rem] font-bold text-[#FF7900]">
-                  {profile.providerDetails.mainProfession}
-                </p>
-                <p className="mt-0.5 flex items-center gap-1 text-[0.8125rem] text-[#4D4D4D]">
-                  <MapPin className="h-3.5 w-3.5 text-[#737373]" aria-hidden="true" />
-                  <span>
-                    {profile.commune} · {profile.quartier}
-                  </span>
-                </p>
-              </div>
-            </div>
+                <ProfileNavRow
+                  icon={Clock}
+                  title="Historique utile"
+                  onClick={() => setActiveSubPage('history')}
+                />
+              </>
+            ) : (
+              <ProfileNavRow
+                icon={Briefcase}
+                title="Profil professionnel"
+                subtitle={details.mainProfession}
+                onClick={() => setActiveSubPage('pro_profile')}
+              />
+            )}
           </div>
-        </section>
-      ) : null}
 
-      {/* Section Prestataire : « Publication de prestations » (côté prestataire uniquement) */}
-      {isProvider ? (
-        <section
-          aria-labelledby="published-services-title"
-          className="rounded-[22px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5"
-        >
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF7900]/12 px-2.5 py-1 text-[0.75rem] font-bold uppercase tracking-wider text-[#FF7900]">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Catalogue professionnel
-              </span>
-              <h2
-                id="published-services-title"
-                className="mt-1 text-[1.25rem] font-bold text-[#000000]"
-              >
-                Mes prestations publiées
+          {isProvider ? (
+            <section className="pt-2">
+              <h2 className="pb-1 text-[0.75rem] font-semibold uppercase tracking-wider text-[#6E6E6E] dark:text-[#A3A3A3]">
+                Espace professionnel
               </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setPubError(null);
-                setIsPublishingOpen(true);
-              }}
-              className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl bg-[#FF7900] px-4 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E]"
-            >
-              <span>+ Publier une prestation</span>
-            </button>
-          </div>
-
-          {profile.providerDetails.publishedServices && profile.providerDetails.publishedServices.length > 0 ? (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {profile.providerDetails.publishedServices.map((svc) => (
-                <div key={svc.id} className="rounded-2xl border border-[#D9D9D9] bg-[#F9FAFB] p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="rounded-md bg-[#FF7900]/10 px-2 py-0.5 text-[0.75rem] font-bold text-[#FF7900]">
-                      {svc.category}
-                    </span>
-                    <span className="text-[0.75rem] text-[#737373]">{svc.date}</span>
-                  </div>
-                  <h3 className="mt-2 text-[1rem] font-bold text-[#000000]">{svc.title}</h3>
-                  <p className="mt-1 text-[0.875rem] text-[#4D4D4D] line-clamp-2">{svc.description}</p>
-                  <div className="mt-3 flex items-center justify-between border-t border-[#D9D9D9] pt-2.5">
-                    <span className="text-[0.875rem] font-bold text-[#FF7900]">{svc.price}</span>
-                    <span className="flex items-center gap-1 text-[0.8125rem] text-[#737373]">
-                      <MapPin className="h-3 w-3" /> {svc.commune}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-[#D9D9D9] bg-[#F2F2F2]/60 p-6 text-center">
-              <p className="text-[0.9375rem] font-medium text-[#737373]">
-                Aucune prestation publiée pour le moment. Publiez vos offres de services pour attirer des clients à Kinshasa.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setPubError(null);
-                  setIsPublishingOpen(true);
-                }}
-                className="mt-3 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-[#FF7900] bg-[#FFFFFF] px-4 py-2 font-bold text-[#FF7900] hover:bg-[#FF7900]/10"
-              >
-                Publier ma première prestation
-              </button>
-            </div>
-          )}
-        </section>
-      ) : null}
-
-      {/* Centre SUNGA ONE (S1) — Écosystème commercial et de paiement */}
-      {isProvider ? (
-        <section className="rounded-[22px] border-[1.5px] border-[#FF7900] bg-[#05091F] p-5 text-[#FFFFFF]">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <S1Logo size="lg" variant="icon" />
-              <div>
-                <span className="rounded bg-[#FF7900] px-2 py-0.5 text-[0.6875rem] font-black tracking-wider uppercase text-[#FFFFFF]">
-                  Centre S1 officiel
-                </span>
-                <h2 className="mt-1 text-[1.25rem] font-bold text-[#FFFFFF]">
-                  SUNGA ONE (Écosystème & Paiements)
-                </h2>
-                <p className="text-[0.875rem] text-[#F2F2F2]/80">
-                  Gérez vos promotions, vérifications professionnelles, réponse automatique et paiements.
-                </p>
+              <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
+                <ProfileNavRow
+                  icon={ShieldCheck}
+                  title="Vérification"
+                  badgeText={isVerified ? 'Vérifié' : 'Standard'}
+                  onClick={() => setActiveSubPage('verification')}
+                />
+                <ProfileNavRow
+                  customIcon={<SungaOneBrand size="sm" variant="symbol" />}
+                  title="SUNGA ONE"
+                  subtitle="Visibilité & avantages"
+                  onClick={() => openS1('apercu_home')}
+                />
+                <ProfileNavRow
+                  icon={Activity}
+                  title="Activité professionnelle"
+                  badgeText={
+                    details.promotionStatus === 'active'
+                      ? 'Active'
+                      : details.promotionStatus === 'expired'
+                        ? 'Expirée'
+                        : 'Gratuite'
+                  }
+                  onClick={() => setActiveSubPage('activity')}
+                />
+                <ProfileNavRow
+                  icon={Layers}
+                  title="Mes prestations"
+                  badgeText={publishedCount > 0 ? String(publishedCount) : undefined}
+                  onClick={() => setActiveSubPage('services')}
+                />
+                <ProfileNavRow
+                  icon={CreditCard}
+                  title="Abonnement"
+                  onClick={() => openS1('services_list')}
+                />
               </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setS1InitialScreen('discovery');
-                setShowS1Center(true);
-              }}
-              className="cursor-pointer rounded-xl bg-[#FF7900] px-5 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E] transition-colors shadow-md"
-            >
-              Ouvrir SUNGA ONE
-            </button>
-          </div>
-        </section>
-      ) : null}
-
-      {/* Actions */}
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <button
-          type="button"
-          onClick={openEditor}
-          className="min-h-[54px] flex-1 cursor-pointer rounded-2xl border border-[#FF7900] bg-[#FF7900] px-5 py-3 text-[1rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#FF922E] hover:bg-[#FF922E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]"
-        >
-          Modifier mon profil
-        </button>
-
-        <button
-          type="button"
-          onClick={onSignOutToLogin}
-          className="min-h-[54px] cursor-pointer rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-5 py-3 text-[0.9375rem] font-bold text-[#000000] transition-colors hover:border-[#FF7900] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
-        >
-          Revenir à l&apos;écran de connexion
-        </button>
-      </div>
+            </section>
+          ) : null}
+        </>
+      )}
 
       {showS1Center ? (
         <WebS1CenterScreen
@@ -460,40 +565,82 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
         />
       ) : null}
 
-      {/* Modale locale de modification */}
+      {showSignOutConfirm ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#151515]/55 p-4"
+          onClick={() => setShowSignOutConfirm(false)}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="profile-signout-title"
+            className="w-full max-w-sm rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1C1C1C] p-5 text-[#151515] dark:text-[#FFFFFF] shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="profile-signout-title" className="text-[1rem] font-bold">
+              Se déconnecter ?
+            </h2>
+            <p className="mt-1.5 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+              Vous reviendrez à l’écran de connexion SUNGA.
+            </p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSignOutConfirm(false)}
+                className="min-h-[38px] cursor-pointer rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] px-4 py-1.5 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSignOutConfirm(false);
+                  onSignOutToLogin();
+                }}
+                className="min-h-[38px] cursor-pointer rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+              >
+                Se déconnecter
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {isEditing ? (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#000000]/55 p-0 sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#151515]/55 p-0 sm:items-center sm:p-4"
           onClick={() => setIsEditing(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-profile-modal-title"
-            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[24px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5 text-[#000000] shadow-[0_16px_40px_rgba(0,0,0,0.2)] sm:rounded-[24px] sm:p-6"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1C1C1C] p-5 text-[#151515] dark:text-[#FFFFFF] shadow-2xl sm:rounded-3xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between border-b border-[#D9D9D9] pb-3">
-              <h2 id="edit-profile-modal-title" className="text-[1.25rem] font-bold text-[#000000]">
-                Modifier mon profil
+            <div className="mb-4 flex items-center justify-between border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3">
+              <h2
+                id="edit-profile-modal-title"
+                className="text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
+              >
+                Modifier le profil
               </h2>
               <button
                 type="button"
                 onClick={() => setIsEditing(false)}
-                aria-label="Fermer l'édition du profil"
-                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[#D9D9D9] bg-[#F2F2F2] text-[#000000] hover:border-[#FF7900]"
+                aria-label="Fermer"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] text-[#151515] dark:text-[#FFFFFF]"
               >
-                <X className="h-5 w-5" aria-hidden="true" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
             <form onSubmit={handleSave} className="space-y-3.5">
-              {/* Type de compte (aperçu local) */}
               <div>
-                <p className="mb-2 text-[0.9375rem] font-medium text-[#000000]">
-                  Type de compte (aperçu démonstration)
+                <p className="mb-1.5 text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                  Type de compte
                 </p>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   {(['client', 'provider'] as const).map((type) => {
                     const active = draft.accountType === type;
                     return (
@@ -502,10 +649,10 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setDraft((p) => ({ ...p, accountType: type }))}
-                        className={`inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border-[1.5px] px-3 text-[0.9375rem] transition-colors ${
+                        className={`inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 text-[0.875rem] transition-colors ${
                           active
-                            ? 'border-[#FF7900] bg-[#FF7900] font-bold text-[#FFFFFF]'
-                            : 'border-[#D9D9D9] bg-[#F2F2F2] font-medium text-[#000000] hover:border-[#FF7900]'
+                            ? 'border-[#FF7A00] bg-[#FF7A00] font-bold text-[#FFFFFF]'
+                            : 'border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#242424] font-medium text-[#151515] dark:text-[#FFFFFF]'
                         }`}
                       >
                         {active ? <Check className="h-4 w-4" aria-hidden="true" /> : null}
@@ -555,7 +702,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                 <div>
                   <label
                     htmlFor="edit-commune"
-                    className="mb-1.5 block text-[0.9375rem] font-medium text-[#000000]"
+                    className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
                   >
                     Commune
                   </label>
@@ -565,20 +712,18 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                     onChange={(e) =>
                       setDraft((p) => ({ ...p, commune: e.target.value }))
                     }
-                    className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-3 text-[1rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3 text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
                   >
                     {KINSHASA_COMMUNES.map((c) => (
-                      <option
-                        key={c.id}
-                        value={c.name}
-                        className="bg-[#FFFFFF] text-[#000000]"
-                      >
+                      <option key={c.id} value={c.name}>
                         {c.name}
                       </option>
                     ))}
                   </select>
                   {errors.commune ? (
-                    <p className="mt-1 text-[0.875rem] font-medium text-[#C62828]">{errors.commune}</p>
+                    <p className="mt-1 text-[0.75rem] font-medium text-[#C62828]">
+                      {errors.commune}
+                    </p>
                   ) : null}
                 </div>
 
@@ -592,8 +737,8 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               </div>
 
               {draft.accountType === 'provider' ? (
-                <div className="space-y-3 rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#F2F2F2] p-4">
-                  <p className="text-[0.9375rem] font-bold text-[#FF7900]">
+                <div className="space-y-3 border-t border-[#E5E5E5] dark:border-[#2E2E2E] pt-3">
+                  <p className="text-[0.875rem] font-bold text-[#FF7A00]">
                     Informations Prestataire
                   </p>
                   <Field
@@ -630,124 +775,149 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                       }))
                     }
                   />
+                  <Field
+                    id="edit-zone"
+                    label="Zones d’intervention"
+                    value={draft.providerDetails.interventionZone}
+                    onChange={(interventionZone) =>
+                      setDraft((p) => ({
+                        ...p,
+                        providerDetails: { ...p.providerDetails, interventionZone },
+                      }))
+                    }
+                  />
+                  <Field
+                    id="edit-availability"
+                    label="Disponibilité"
+                    value={draft.providerDetails.availability}
+                    onChange={(availability) =>
+                      setDraft((p) => ({
+                        ...p,
+                        providerDetails: { ...p.providerDetails, availability },
+                      }))
+                    }
+                  />
                 </div>
               ) : null}
 
               <button
                 type="submit"
-                className="mt-2 min-h-[54px] w-full cursor-pointer rounded-2xl border border-[#FF7900] bg-[#FF7900] px-4 py-3 text-[1rem] font-bold text-[#FFFFFF] hover:border-[#FF922E] hover:bg-[#FF922E]"
+                className="mt-2 min-h-[44px] w-full cursor-pointer rounded-full bg-[#FF7A00] px-4 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
               >
-                Enregistrer localement
+                Enregistrer
               </button>
             </form>
           </div>
         </div>
       ) : null}
 
-      {/* Modal de publication de prestation (Prestataire uniquement) */}
       {isPublishingOpen && isProvider ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="publish-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#151515]/60 p-4"
         >
-          <div className="relative w-full max-w-lg rounded-[24px] border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 id="publish-modal-title" className="text-[1.25rem] font-bold text-[#000000]">
-                Publier une nouvelle prestation
+          <div className="relative w-full max-w-lg rounded-3xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1C1C1C] p-5 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h2
+                id="publish-modal-title"
+                className="text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
+              >
+                Publier une prestation
               </h2>
               <button
                 type="button"
                 onClick={() => setIsPublishingOpen(false)}
-                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F2F2F2] text-[#000000] hover:bg-[#D9D9D9]"
+                aria-label="Fermer"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] text-[#151515] dark:text-[#FFFFFF]"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handlePublishService} className="space-y-4">
+            <form onSubmit={handlePublishService} className="space-y-3">
               <div>
-                <label className="mb-1 block text-[0.875rem] font-medium text-[#000000]">
-                  Titre de la prestation
+                <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                  Titre
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: Réparation complète de tableau électrique"
+                  placeholder="Ex: Réparation tableau électrique"
                   value={pubTitle}
                   onChange={(e) => setPubTitle(e.target.value)}
-                  className="min-h-[46px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] px-3.5 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[0.875rem] font-medium text-[#000000]">
+                <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
                   Catégorie
                 </label>
                 <input
                   type="text"
                   value={pubCategory}
                   onChange={(e) => setPubCategory(e.target.value)}
-                  className="min-h-[46px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] px-3.5 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                  className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[0.875rem] font-medium text-[#000000]">
-                  Description détaillée
+                <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                  Description
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="Décrivez votre service, votre matériel, vos garanties..."
+                  placeholder="Détail du service..."
                   value={pubDescription}
                   onChange={(e) => setPubDescription(e.target.value)}
-                  className="w-full rounded-xl border-[1.5px] border-[#D9D9D9] p-3 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                  className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[0.875rem] font-medium text-[#000000]">
-                    Tarif indicatif
+                  <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                    Tarif
                   </label>
                   <input
                     type="text"
-                    placeholder="Ex: 25 000 FC / intervention"
+                    placeholder="Ex: 25 000 FC"
                     value={pubPrice}
                     onChange={(e) => setPubPrice(e.target.value)}
-                    className="min-h-[46px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] px-3.5 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[0.875rem] font-medium text-[#000000]">
-                    Commune d&apos;intervention
+                  <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                    Commune
                   </label>
                   <input
                     type="text"
                     value={pubCommune}
                     onChange={(e) => setPubCommune(e.target.value)}
-                    className="min-h-[46px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] px-3.5 text-[0.9375rem] text-[#000000] focus:border-[#FF7900] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
                   />
                 </div>
               </div>
 
               {pubError ? (
-                <p className="text-[0.875rem] font-medium text-[#C62828]">{pubError}</p>
+                <p className="text-[0.8125rem] font-medium text-[#C62828]">{pubError}</p>
               ) : null}
 
-              <div className="mt-6 flex items-center gap-3">
+              <div className="flex items-center gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsPublishingOpen(false)}
-                  className="min-h-[48px] flex-1 rounded-xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] px-4 font-bold text-[#000000] hover:bg-[#F2F2F2]"
+                  className="min-h-[42px] flex-1 cursor-pointer rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-4 font-bold text-[#151515] dark:text-[#FFFFFF]"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[48px] flex-1 rounded-xl bg-[#FF7900] px-4 font-bold text-[#FFFFFF] hover:bg-[#FF922E]"
+                  className="min-h-[42px] flex-1 cursor-pointer rounded-full bg-[#FF7A00] px-4 font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
                 >
-                  Publier la prestation
+                  Publier
                 </button>
               </div>
             </form>
@@ -758,13 +928,6 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   );
 };
 
-const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="py-3">
-    <dt className="text-[0.9375rem] font-medium text-[#737373] dark:text-[#8C9AA8]">{label}</dt>
-    <dd className="mt-1 text-[1rem] font-medium text-[#000000] dark:text-[#FFFFFF]">{value}</dd>
-  </div>
-);
-
 const Field: React.FC<{
   id: string;
   label: string;
@@ -773,7 +936,10 @@ const Field: React.FC<{
   error?: string;
 }> = ({ id, label, value, onChange, error }) => (
   <div>
-    <label htmlFor={id} className="mb-1.5 block text-[0.9375rem] font-medium text-[#000000] dark:text-[#FFFFFF]">
+    <label
+      htmlFor={id}
+      className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
+    >
       {label}
     </label>
     <input
@@ -781,8 +947,8 @@ const Field: React.FC<{
       type="text"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="min-h-[48px] w-full rounded-xl border-[1.5px] border-[#D9D9D9] dark:border-[#2A374F] bg-[#FFFFFF] dark:bg-[#121A2C] px-3.5 text-[1rem] text-[#000000] dark:text-[#FFFFFF] focus:border-[#FF7900] focus:outline-none"
+      className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3 text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
     />
-    {error ? <p className="mt-1 text-[0.875rem] font-medium text-[#C62828]">{error}</p> : null}
+    {error ? <p className="mt-1 text-[0.75rem] font-medium text-[#C62828]">{error}</p> : null}
   </div>
 );

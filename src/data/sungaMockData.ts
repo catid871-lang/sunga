@@ -41,6 +41,9 @@ export interface RealisationMediaItem {
   title: string;
   caption: string;
   mediaUrl: string;
+  storagePath?: string;
+  isUnavailable?: boolean;
+  unavailableReason?: 'empty_path' | 'client_unavailable' | 'signing_failed';
 }
 
 export interface ProviderDemoReview {
@@ -80,6 +83,14 @@ export interface DemoProvider {
   interventionZone: string;
   availabilitySchedule: string;
   demoReviews: readonly ProviderDemoReview[];
+  // Métadonnées facultatives permettant de distinguer les données réelles des données de démo
+  // sans inventer de valeurs par défaut (ex. note 4.8, disponibilité, tarif, expérience).
+  isDemo?: boolean;
+  hasRating?: boolean;
+  hasBasePrice?: boolean;
+  availabilityKnown?: boolean;
+  yearsExperienceKnown?: boolean;
+  categoryKnown?: boolean;
 }
 
 export interface ChatMessage {
@@ -87,6 +98,10 @@ export interface ChatMessage {
   sender: 'me' | 'them';
   text: string;
   timestamp: string;
+  createdAt?: string;
+  dateGroupLabel?: string;
+  deliveryStatus?: import('../chat/chatTypes').ChatDeliveryStatus;
+  attachments?: readonly import('../chat/chatTypes').ChatAttachment[];
 }
 
 export interface DemoConversation {
@@ -95,10 +110,19 @@ export interface DemoConversation {
   participantName: string;
   participantRole: string;
   initials: string;
+  avatarUrl?: string;
+  locationLabel?: string;
   lastMessage: string;
   lastTime: string;
   unreadCount: number;
-  isOnline: boolean;
+  isOnline?: boolean;
+  availabilityKnown?: boolean;
+  isArchived?: boolean;
+  muted?: boolean;
+  updatedAt?: string;
+  isDemo?: boolean;
+  isVerified?: boolean;
+  dataSource?: import('../chat/chatTypes').ChatDataSource;
   messages: readonly ChatMessage[];
 }
 
@@ -142,6 +166,7 @@ export interface ProviderProfileDetails {
 
 export interface UserProfileState {
   authUserId?: string | null;
+  isVisitor?: boolean;
   email?: string;
   preferredLanguage?: import('../utils/authValidation').RegistrationLanguageCode;
   avatarPath?: string | null;
@@ -226,7 +251,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-1',
     fullName: 'Patrick Nzuzi',
     initials: 'PN',
-    accentShade: '#FF7900',
+    accentShade: '#FF7A00',
     profession: 'Plombier sanitaire',
     categoryId: 'plomberie',
     commune: 'Gombe',
@@ -285,7 +310,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-2',
     fullName: 'Clarisse Mbuyi',
     initials: 'CM',
-    accentShade: '#000000',
+    accentShade: '#151515',
     profession: 'Électricienne bâtiment & solaire',
     categoryId: 'electricite',
     commune: 'Limete',
@@ -336,7 +361,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-3',
     fullName: 'Jonathan Ilunga',
     initials: 'JI',
-    accentShade: '#FF7900',
+    accentShade: '#FF7A00',
     profession: 'Technicien smartphones',
     categoryId: 'reparation-telephone',
     commune: 'Kalamu',
@@ -387,7 +412,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-4',
     fullName: 'Serge Tshibangu',
     initials: 'ST',
-    accentShade: '#000000',
+    accentShade: '#151515',
     profession: 'Mécanicien auto & diagnostic',
     categoryId: 'mecanique',
     commune: 'Ngaliema',
@@ -431,7 +456,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-5',
     fullName: 'Miriam Kankonde',
     initials: 'MK',
-    accentShade: '#FF7900',
+    accentShade: '#FF7A00',
     profession: 'Aide ménagère & entretien',
     categoryId: 'menage',
     commune: 'Bandalungwa',
@@ -482,7 +507,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-6',
     fullName: 'David Mukendi',
     initials: 'DM',
-    accentShade: '#000000',
+    accentShade: '#151515',
     profession: 'Technicien informatique & réseau',
     categoryId: 'informatique',
     commune: 'Lemba',
@@ -526,7 +551,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-7',
     fullName: 'Tresor Luyeye',
     initials: 'TL',
-    accentShade: '#FF7900',
+    accentShade: '#FF7A00',
     profession: 'Coursier & livraison moto',
     categoryId: 'livraison',
     commune: 'Matete',
@@ -570,7 +595,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-8',
     fullName: 'Benoît Kalombo',
     initials: 'BK',
-    accentShade: '#000000',
+    accentShade: '#151515',
     profession: 'Technicien climatisation & froid',
     categoryId: 'autres',
     commune: 'Kintambo',
@@ -614,7 +639,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-9',
     fullName: 'Chantal Mwadi',
     initials: 'CM',
-    accentShade: '#000000',
+    accentShade: '#151515',
     profession: 'Peinture & décoration intérieure',
     categoryId: 'autres',
     commune: 'Gombe',
@@ -658,7 +683,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-10',
     fullName: 'Fiston Kabeya',
     initials: 'FK',
-    accentShade: '#FF7900',
+    accentShade: '#FF7A00',
     profession: 'Mécanicien & diagnostic auto',
     categoryId: 'mecanique',
     commune: 'Ngiri-Ngiri',
@@ -703,7 +728,7 @@ export const DEMO_PROVIDERS: readonly DemoProvider[] = [
     id: 'prov-11',
     fullName: 'Aline Tshiala',
     initials: 'AT',
-    accentShade: '#000000',
+    accentShade: '#151515',
     profession: 'Menuiserie & agencement intérieur',
     categoryId: 'autres',
     commune: 'Kasa-Vubu',
@@ -868,30 +893,41 @@ export const DEMO_CONVERSATIONS: readonly DemoConversation[] = [
     id: 'conv-1',
     providerId: 'prov-1',
     participantName: 'Patrick Nzuzi',
-    participantRole: 'Plombier sanitaire · Gombe',
+    participantRole: 'Plombier sanitaire',
+    locationLabel: 'Gombe, Socimat',
+    avatarUrl: '/assets/sunga/prov-1-photo.svg',
     initials: 'PN',
     lastMessage: 'Je peux passer vers 15h30 pour vérifier le robinet.',
     lastTime: '14:12',
     unreadCount: 2,
     isOnline: true,
+    availabilityKnown: true,
+    isArchived: false,
+    isDemo: true,
+    isVerified: true,
+    dataSource: 'local_demo',
     messages: [
       {
         id: 'm1',
         sender: 'me',
         text: 'Bonjour Patrick, j’ai une petite fuite sous l’évier à Socimat.',
         timestamp: '14:04',
+        dateGroupLabel: "Aujourd'hui",
+        deliveryStatus: 'read_local',
       },
       {
         id: 'm2',
         sender: 'them',
         text: 'Bonjour ! Est-ce que la fuite vient du siphon ou du flexible ?',
         timestamp: '14:08',
+        dateGroupLabel: "Aujourd'hui",
       },
       {
         id: 'm3',
         sender: 'them',
         text: 'Je peux passer vers 15h30 pour vérifier le robinet.',
         timestamp: '14:12',
+        dateGroupLabel: "Aujourd'hui",
       },
     ],
   },
@@ -899,24 +935,34 @@ export const DEMO_CONVERSATIONS: readonly DemoConversation[] = [
     id: 'conv-2',
     providerId: 'prov-2',
     participantName: 'Clarisse Mbuyi',
-    participantRole: 'Électricienne · Limete',
+    participantRole: 'Électricienne bâtiment & solaire',
+    locationLabel: 'Limete, Résidentiel',
+    avatarUrl: '/assets/sunga/prov-2-photo.svg',
     initials: 'CM',
     lastMessage: 'D’accord, voici mon tarif indicatif pour le tableau.',
     lastTime: '12:45',
     unreadCount: 1,
     isOnline: true,
+    availabilityKnown: true,
+    isArchived: false,
+    isDemo: true,
+    isVerified: true,
+    dataSource: 'local_demo',
     messages: [
       {
         id: 'm4',
         sender: 'me',
         text: 'Bonjour Clarisse, besoin d’un contrôle pour notre inverseur solaire.',
         timestamp: '12:30',
+        dateGroupLabel: "Aujourd'hui",
+        deliveryStatus: 'read_local',
       },
       {
         id: 'm5',
         sender: 'them',
         text: 'D’accord, voici mon tarif indicatif pour le tableau.',
         timestamp: '12:45',
+        dateGroupLabel: "Aujourd'hui",
       },
     ],
   },
@@ -924,24 +970,34 @@ export const DEMO_CONVERSATIONS: readonly DemoConversation[] = [
     id: 'conv-3',
     providerId: 'prov-3',
     participantName: 'Jonathan Ilunga',
-    participantRole: 'Réparation téléphone · Kalamu',
+    participantRole: 'Technicien smartphones',
+    locationLabel: 'Kalamu, Matonge',
+    avatarUrl: '/assets/sunga/prov-3-photo.svg',
     initials: 'JI',
     lastMessage: 'L’écran de rechange est disponible en atelier.',
     lastTime: 'Hier',
     unreadCount: 0,
     isOnline: false,
+    availabilityKnown: true,
+    isArchived: false,
+    isDemo: true,
+    isVerified: true,
+    dataSource: 'local_demo',
     messages: [
       {
         id: 'm6',
         sender: 'me',
         text: 'Avez-vous la vitre pour un Galaxy A54 ?',
         timestamp: 'Hier',
+        dateGroupLabel: 'Hier',
+        deliveryStatus: 'read_local',
       },
       {
         id: 'm7',
         sender: 'them',
         text: 'L’écran de rechange est disponible en atelier.',
         timestamp: 'Hier',
+        dateGroupLabel: 'Hier',
       },
     ],
   },
@@ -949,18 +1005,26 @@ export const DEMO_CONVERSATIONS: readonly DemoConversation[] = [
     id: 'conv-4',
     providerId: 'prov-5',
     participantName: 'Miriam Kankonde',
-    participantRole: 'Ménage · Bandalungwa',
+    participantRole: 'Aide ménagère & entretien',
+    locationLabel: 'Bandalungwa, Bisengo',
+    avatarUrl: '/assets/sunga/prov-5-photo.svg',
     initials: 'MK',
     lastMessage: 'Merci pour votre confiance, à samedi matin !',
     lastTime: 'Hier',
     unreadCount: 0,
     isOnline: true,
+    availabilityKnown: true,
+    isArchived: false,
+    isDemo: true,
+    isVerified: true,
+    dataSource: 'local_demo',
     messages: [
       {
         id: 'm8',
         sender: 'them',
         text: 'Merci pour votre confiance, à samedi matin !',
         timestamp: 'Hier',
+        dateGroupLabel: 'Hier',
       },
     ],
   },
@@ -968,24 +1032,34 @@ export const DEMO_CONVERSATIONS: readonly DemoConversation[] = [
     id: 'conv-5',
     providerId: 'prov-7',
     participantName: 'Tresor Luyeye',
-    participantRole: 'Livraison · Matete',
+    participantRole: 'Coursier & livraison moto',
+    locationLabel: 'Matete, De Bonhomme',
+    avatarUrl: '/assets/sunga/prov-7-photo.svg',
     initials: 'TL',
     lastMessage: 'Colis bien déposé à l’accueil (démonstration).',
     lastTime: 'Lun',
     unreadCount: 0,
     isOnline: false,
+    availabilityKnown: false,
+    isArchived: false,
+    isDemo: true,
+    isVerified: true,
+    dataSource: 'local_demo',
     messages: [
       {
         id: 'm9',
         sender: 'me',
         text: 'Le pli est prêt à être récupéré à Limete 7e rue.',
         timestamp: 'Lun',
+        dateGroupLabel: 'Lundi',
+        deliveryStatus: 'read_local',
       },
       {
         id: 'm10',
         sender: 'them',
         text: 'Colis bien déposé à l’accueil (démonstration).',
         timestamp: 'Lun',
+        dateGroupLabel: 'Lundi',
       },
     ],
   },
@@ -993,24 +1067,32 @@ export const DEMO_CONVERSATIONS: readonly DemoConversation[] = [
     id: 'conv-6',
     providerId: 'prov-6',
     participantName: 'David Mukendi',
-    participantRole: 'Informatique · Lemba',
+    participantRole: 'Technicien informatique & réseau',
+    locationLabel: 'Lemba, Salongo',
+    avatarUrl: '/assets/sunga/prov-6-photo.svg',
     initials: 'DM',
     lastMessage: 'Pouvez-vous m’envoyer le modèle exact du PC ?',
     lastTime: 'Dim',
     unreadCount: 3,
     isOnline: false,
+    availabilityKnown: false,
+    isArchived: false,
+    isDemo: true,
+    dataSource: 'local_demo',
     messages: [
       {
         id: 'm11',
         sender: 'them',
         text: 'Bonjour, j’ai bien reçu votre demande de maintenance.',
         timestamp: 'Dim',
+        dateGroupLabel: 'Dimanche',
       },
       {
         id: 'm12',
         sender: 'them',
         text: 'Pouvez-vous m’envoyer le modèle exact du PC ?',
         timestamp: 'Dim',
+        dateGroupLabel: 'Dimanche',
       },
     ],
   },

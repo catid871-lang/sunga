@@ -32,16 +32,16 @@ const CardMetadataFooter: React.FC<{
     type="button"
     onClick={() => onViewProfile(provider)}
     aria-label={`Ouvrir le profil de ${provider.fullName}`}
-    className="w-full cursor-pointer px-2.5 pb-2.5 pt-2 text-left transition-colors hover:bg-[#F2F2F2]/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7900]"
+    className="w-full cursor-pointer px-2.5 pb-2.5 pt-2 text-left transition-colors hover:bg-[#F6F6F6]/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00]"
   >
-    <h3 className="truncate text-[0.9375rem] font-bold leading-snug text-[#000000]">
+    <h3 className="truncate text-[0.9375rem] font-bold leading-snug text-[#151515]">
       {provider.fullName}
     </h3>
-    <p className="mt-0.5 truncate text-[0.8125rem] font-bold leading-tight text-[#FF7900]">
+    <p className="mt-0.5 truncate text-[0.8125rem] font-bold leading-tight text-[#FF7A00]">
       {provider.profession}
     </p>
-    <p className="mt-1 flex items-center gap-1 text-[0.75rem] font-medium text-[#737373]">
-      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#737373]" aria-hidden="true" />
+    <p className="mt-1 flex items-center gap-1 text-[0.75rem] font-medium text-[#6E6E6E]">
+      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#6E6E6E]" aria-hidden="true" />
       <span className="truncate">
         {provider.commune} · {provider.quartier}
       </span>
@@ -63,13 +63,13 @@ export const WebShowcasePhotoCard: React.FC<VerticalCardBaseProps> = ({
     <article
       data-testid={`showcase-card-${provider.id}`}
       data-media-kind="photo"
-      className="mb-2.5 break-inside-avoid overflow-hidden rounded-xl border border-[#D9D9D9] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-colors hover:border-[#FF7900]"
+      className="mb-2.5 break-inside-avoid overflow-hidden rounded-xl border border-[#E5E5E5] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-colors hover:border-[#FF7A00]"
     >
       <button
         type="button"
         onClick={() => onViewProfile(provider)}
         aria-label={`Voir le profil de ${provider.fullName} — ${provider.profession}`}
-        className="group relative block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7900]"
+        className="group relative block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00]"
       >
         <WebProviderImage
           src={promotion.mediaUrl}
@@ -107,14 +107,14 @@ export const WebShowcaseVideoCard: React.FC<WebShowcaseVideoCardProps> = ({
     <article
       data-testid={`showcase-card-${provider.id}`}
       data-media-kind="video"
-      className="mb-2.5 break-inside-avoid overflow-hidden rounded-xl border border-[#D9D9D9] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-colors hover:border-[#FF7900]"
+      className="mb-2.5 break-inside-avoid overflow-hidden rounded-xl border border-[#E5E5E5] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-colors hover:border-[#FF7A00]"
     >
       <div className="relative w-full">
         <button
           type="button"
           onClick={onOpenVideoFullscreen}
           aria-label={`Lire la vidéo de ${provider.fullName} : ${promotion.mediaTitle}`}
-          className="group relative block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7900]"
+          className="group relative block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00]"
         >
           <WebProviderImage
             src={promotion.posterUrl ?? provider.avatarMediaUrl}
@@ -134,13 +134,13 @@ export const WebShowcaseVideoCard: React.FC<WebShowcaseVideoCardProps> = ({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 flex items-center justify-center"
           >
-            <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#FFFFFF] bg-[#000000]/70 text-[#FFFFFF] shadow-md transition-transform group-hover:scale-105 group-hover:bg-[#FF7900]">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#FFFFFF] bg-[#151515]/70 text-[#FFFFFF] shadow-md transition-transform group-hover:scale-105 group-hover:bg-[#FF7A00]">
               <Play className="ml-0.5 h-5 w-5 fill-current" />
             </span>
           </span>
 
-          <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-[#000000]/75 px-1.5 py-0.5 text-[0.6875rem] font-bold text-[#FFFFFF]">
-            <Play className="h-2.5 w-2.5 fill-current text-[#FF922E]" aria-hidden="true" />
+          <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-[#151515]/75 px-1.5 py-0.5 text-[0.6875rem] font-bold text-[#FFFFFF]">
+            <Play className="h-2.5 w-2.5 fill-current text-[#E86E00]" aria-hidden="true" />
             {promotion.durationLabel ?? 'Vidéo'}
           </span>
         </button>

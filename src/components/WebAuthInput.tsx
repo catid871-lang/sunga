@@ -5,11 +5,13 @@ import {
   Eye,
   EyeOff,
   KeyRound,
-  Lock,
-  Mail,
   Phone,
 } from 'lucide-react';
 import { CountryDialCode, SUPPORTED_COUNTRY_CODES } from '../data/countryCodes';
+import {
+  EmailDuotoneIcon,
+  PasswordDuotoneIcon,
+} from './icons/AuthDuotoneIcons';
 
 export interface WebSelectOption {
   id: string;
@@ -18,6 +20,7 @@ export interface WebSelectOption {
 
 interface WebAuthInputProps {
   label: string;
+  optional?: boolean;
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
@@ -33,15 +36,17 @@ interface WebAuthInputProps {
   selectOptions?: readonly WebSelectOption[];
   autoComplete?: string;
   maxLength?: number;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
 }
 
 export const WebAuthInput: React.FC<WebAuthInputProps> = ({
   label,
+  optional = false,
   value,
   onChange,
   placeholder,
   error,
-  entranceDelay = 0.2,
+  entranceDelay = 0,
   isEmail = false,
   isOtp = false,
   isPhone = false,
@@ -52,6 +57,7 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
   selectOptions,
   autoComplete,
   maxLength,
+  inputMode,
 }) => {
   const inputId = useId();
   const errorId = useId();
@@ -73,51 +79,54 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
 
   return (
     <div
-      className="sunga-fade-up mb-4"
-      style={{ animationDelay: `${entranceDelay}s` }}
+      className="mb-4 font-['Manrope',sans-serif]"
+      style={entranceDelay > 0 ? { animationDelay: `${entranceDelay}s` } : undefined}
     >
       <label
         htmlFor={inputId}
-        className="mb-2 block pl-0.5 text-[0.9375rem] font-medium tracking-[0.01em] text-[#000000] dark:text-[#FFFFFF]"
+        className="mb-1.5 flex items-baseline gap-1.5 text-[14px] font-semibold leading-5 text-[#151515] dark:text-[#F5F5F5]"
       >
-        {label}
+        <span>{label}</span>
+        {optional ? (
+          <span className="text-[13px] font-normal text-[#8E8E93] dark:text-[#9CA3AF]">
+            facultatif
+          </span>
+        ) : null}
       </label>
 
       <div
-        className={`flex min-h-[54px] items-center rounded-2xl border-[1.5px] px-3.5 transition-colors duration-200 ${
+        className={`flex min-h-[54px] items-center rounded-2xl border-2 px-3.5 transition-colors duration-150 ${
           error
             ? 'border-[#C62828] bg-[#FEF2F2] dark:bg-[#450A0A]/40'
             : isFocused
-              ? 'border-[#FF7900] bg-[#FFFFFF] dark:bg-[#121A2C] ring-2 ring-[#FF7900]/15'
-              : 'border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C]'
+              ? 'border-[#FF7A00] bg-[#FFFFFF] dark:bg-[#18181A]'
+              : 'border-transparent bg-[#F5F5F7] dark:bg-[#1E1E20]'
         }`}
       >
         <span
           aria-hidden="true"
-          className={`mr-2.5 flex shrink-0 items-center justify-center transition-colors duration-200 ${
-            isFocused ? 'text-[#FF7900]' : 'text-[#4D4D4D] dark:text-[#94A3B8]'
-          }`}
+          className="me-3 flex shrink-0 items-center justify-center"
         >
           {leftIcon ? (
             leftIcon
           ) : isEmail ? (
-            <Mail className="h-5 w-5" />
+            <EmailDuotoneIcon className="h-[22px] w-[22px]" />
+          ) : isPassword ? (
+            <PasswordDuotoneIcon className="h-[22px] w-[22px]" />
           ) : isOtp ? (
-            <KeyRound className="h-5 w-5" />
+            <KeyRound className="h-[22px] w-[22px] text-[#1C2229] dark:text-[#F3F4F6]" />
           ) : isPhone ? (
-            <Phone className="h-5 w-5" />
-          ) : (
-            <Lock className="h-5 w-5" />
-          )}
+            <Phone className="h-[22px] w-[22px] text-[#1C2229] dark:text-[#F3F4F6]" />
+          ) : null}
         </span>
 
         {isPhone && selectedCountry && onSelectCountry ? (
-          <div className="relative mr-3 flex min-h-[44px] shrink-0 items-center border-r border-[#D9D9D9] dark:border-[#334155] pr-3">
-            <span className="pointer-events-none flex items-center gap-1 text-[1rem] font-medium text-[#000000] dark:text-[#FFFFFF] tabular-nums">
+          <div className="relative me-3 flex min-h-[44px] shrink-0 items-center border-e border-[#E5E5E5] dark:border-[#2E2E2E] pe-3">
+            <span className="pointer-events-none flex items-center gap-1 text-[16px] font-medium text-[#151515] dark:text-[#FFFFFF] tabular-nums">
               <span>{selectedCountry.dialCode}</span>
               <ChevronDown
                 aria-hidden="true"
-                className="h-4 w-4 text-[#4D4D4D] dark:text-[#94A3B8]"
+                className="h-4 w-4 text-[#6E6E6E] dark:text-[#9CA3AF]"
               />
             </span>
             <select
@@ -130,7 +139,7 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             >
               {SUPPORTED_COUNTRY_CODES.map((c) => (
-                <option key={c.iso} value={c.iso} className="bg-[#FFFFFF] text-[#000000]">
+                <option key={c.iso} value={c.iso} className="bg-[#FFFFFF] text-[#151515]">
                   {c.dialCode} ({c.name})
                 </option>
               ))}
@@ -139,7 +148,7 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
         ) : null}
 
         {isSelectMode && selectOptions ? (
-          <div className="relative flex min-h-[48px] flex-1 items-center">
+          <div className="relative flex min-h-[50px] flex-1 items-center">
             <select
               id={inputId}
               value={value}
@@ -148,31 +157,31 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
               onBlur={() => setIsFocused(false)}
               aria-invalid={Boolean(error)}
               aria-describedby={error ? errorId : undefined}
-              className={`min-h-[48px] w-full cursor-pointer appearance-none bg-transparent pr-7 text-[1rem] font-normal focus:outline-none ${
+              className={`min-h-[50px] w-full cursor-pointer appearance-none bg-transparent pe-7 text-[16px] font-normal focus:outline-none ${
                 value
-                  ? 'text-[#000000] dark:text-[#FFFFFF]'
-                  : 'text-[#737373] dark:text-[#94A3B8]'
+                  ? 'text-[#151515] dark:text-[#FFFFFF]'
+                  : 'text-[#8E8E93] dark:text-[#9CA3AF]'
               }`}
             >
-              <option value="" className="bg-[#FFFFFF] text-[#737373]">
+              <option value="" className="bg-[#FFFFFF] text-[#8E8E93]">
                 {placeholder}
               </option>
               {selectOptions.map((opt) => (
-                <option key={opt.id} value={opt.label} className="bg-[#FFFFFF] text-[#000000]">
+                <option key={opt.id} value={opt.label} className="bg-[#FFFFFF] text-[#151515]">
                   {opt.label}
                 </option>
               ))}
             </select>
             <ChevronDown
               aria-hidden="true"
-              className="pointer-events-none absolute right-0 h-4 w-4 text-[#4D4D4D] dark:text-[#94A3B8]"
+              className="pointer-events-none absolute end-0 h-[18px] w-[18px] text-[#8E8E93] dark:text-[#9CA3AF]"
             />
           </div>
         ) : (
           <input
             id={inputId}
             type={inputType}
-            inputMode={isOtp || isPhone ? 'numeric' : isEmail ? 'email' : undefined}
+            inputMode={inputMode ?? (isOtp || isPhone ? 'numeric' : isEmail ? 'email' : undefined)}
             maxLength={isOtp ? 6 : maxLength}
             autoComplete={autoComplete}
             value={value}
@@ -182,8 +191,8 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
             placeholder={placeholder}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? errorId : undefined}
-            className={`min-h-[48px] w-full flex-1 bg-transparent text-[1rem] font-normal text-[#000000] dark:text-[#FFFFFF] placeholder:text-[#737373] dark:placeholder:text-[#94A3B8] focus:outline-none tabular-nums ${
-              isOtp ? 'font-mono text-[1.25rem] font-bold tracking-[0.35em]' : ''
+            className={`min-h-[50px] w-full flex-1 bg-transparent text-[16px] font-normal text-[#151515] dark:text-[#FFFFFF] placeholder:text-[#8E8E93] dark:placeholder:text-[#737378] focus:outline-none tabular-nums ${
+              isOtp ? 'font-mono text-[20px] font-bold tracking-[0.35em]' : ''
             }`}
           />
         )}
@@ -195,10 +204,10 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
             aria-label={
               showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
             }
-            className="ml-1 flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#4D4D4D] transition-all duration-150 hover:text-[#000000] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
+            className="ms-1 flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#6E6E6E] dark:text-[#9CA3AF] transition-colors hover:text-[#151515] dark:hover:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
           >
             {showPassword ? (
-              <EyeOff className="h-5 w-5 text-[#FF7900]" />
+              <EyeOff className="h-5 w-5 text-[#FF7A00]" />
             ) : (
               <Eye className="h-5 w-5" />
             )}
@@ -210,7 +219,7 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
         <p
           id={errorId}
           role="alert"
-          className="mt-1.5 flex items-center gap-1.5 pl-0.5 text-[0.875rem] font-medium leading-5 text-[#C62828] dark:text-[#FCA5A5]"
+          className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium leading-5 text-[#C62828] dark:text-[#FCA5A5]"
         >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>

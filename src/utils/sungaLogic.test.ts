@@ -19,8 +19,11 @@ import {
   INITIAL_SEARCH_FILTERS,
   isPromotionActive,
   maskPhoneNumber,
+  formatSystemNotificationSender,
+  getProfileHeaderSummary,
   openOrCreateProviderConversation,
   paginateShowcaseItems,
+  resolveHomeFeedState,
   validateProfileEdit,
 } from './sungaLogic';
 
@@ -231,3 +234,116 @@ test('getDiscoverProviders exposes diverse trades including free and promoted pr
   assert.equal(discover.length, 6);
 });
 
+test('resolveHomeFeedState distinguishes all 5 home screen states cleanly', () => {
+  assert.equal(
+    resolveHomeFeedState({
+      isLoading: true,
+      loadError: null,
+      searchQuery: '',
+      mediaFilter: 'all',
+      filteredItemsCount: 0,
+    }),
+    'loading',
+  );
+
+  assert.equal(
+    resolveHomeFeedState({
+      isLoading: false,
+      loadError: 'Erreur réseau',
+      searchQuery: '',
+      mediaFilter: 'all',
+      filteredItemsCount: 0,
+    }),
+    'error',
+  );
+
+  assert.equal(
+    resolveHomeFeedState({
+      isLoading: false,
+      loadError: null,
+      searchQuery: '',
+      mediaFilter: 'all',
+      filteredItemsCount: 0,
+    }),
+    'initial_empty',
+  );
+
+  assert.equal(
+    resolveHomeFeedState({
+      isLoading: false,
+      loadError: null,
+      searchQuery: 'plombier',
+      mediaFilter: 'all',
+      filteredItemsCount: 0,
+    }),
+    'empty_search',
+  );
+
+  assert.equal(
+    resolveHomeFeedState({
+      isLoading: false,
+      loadError: null,
+      searchQuery: '',
+      mediaFilter: 'videos',
+      filteredItemsCount: 0,
+    }),
+    'empty_search',
+  );
+
+  assert.equal(
+    resolveHomeFeedState({
+      isLoading: false,
+      loadError: null,
+      searchQuery: '',
+      mediaFilter: 'all',
+      filteredItemsCount: 3,
+    }),
+    'results',
+  );
+});
+
+test('formatSystemNotificationSender preserves full name and appends explicit verified indicator', () => {
+  assert.equal(
+    formatSystemNotificationSender('Jean-Paul Mbuyi', true),
+    'Jean-Paul Mbuyi (Vérifié)',
+  );
+  assert.equal(
+    formatSystemNotificationSender('Jean-Paul Mbuyi', false),
+    'Jean-Paul Mbuyi',
+  );
+});
+
+test('getProfileHeaderSummary displays full name without truncation or ellipsis', () => {
+  const profileWithLongName = {
+    ...DEFAULT_DEMO_PROFILE,
+    firstName: 'Cayo',
+    middleName: 'Katambwa',
+    lastName: 'Mukendi-Tshisekedi',
+    accountType: 'provider' as const,
+    providerDetails: {
+      ...DEFAULT_DEMO_PROFILE.providerDetails,
+      isVerifiedDemo: true,
+      verificationBadgeStatus: 'verified' as const,
+    },
+  };
+
+  const summary = getProfileHeaderSummary(profileWithLongName);
+  assert.equal(summary.fullName, 'Cayo Katambwa Mukendi-Tshisekedi');
+  assert.equal(summary.showVerifiedBadge, true);
+  assert.ok(!summary.fullName.includes('...'), 'Name must never contain truncation ellipsis');
+});
+
+test('formatSystemNotificationSender handles whitespace, empty fallback, default flag, and duplicate verified suffix', () => {
+  assert.equal(formatSystemNotificationSender('  Marie Kabila  ', true), 'Marie Kabila (Vérifié)');
+  assert.equal(formatSystemNotificationSender('  Marie Kabila  '), 'Marie Kabila');
+  assert.equal(formatSystemNotificationSender('', false), 'SUNGA');
+  assert.equal(formatSystemNotificationSender('   ', true), 'SUNGA (Vérifié)');
+  assert.equal(
+    formatSystemNotificationSender('SUNGA Officiel (Vérifié)', true),
+    'SUNGA Officiel (Vérifié)',
+  );
+  assert.equal(
+    formatSystemNotificationSender('Cayo Katambwa Mukendi-Tshisekedi', true),
+    'Cayo Katambwa Mukendi-Tshisekedi (Vérifié)',
+  );
+});

@@ -417,7 +417,7 @@ export async function finalizeSungaRegistration(
   }
 
   // 1. Récupérer auth.uid() depuis la session authentifiée
-  const { userId } = await adapter.getSessionUserId();
+  const { userId, email: sessionEmail } = await adapter.getSessionUserId();
   if (!userId) {
     return {
       success: false,
@@ -509,9 +509,16 @@ export async function finalizeSungaRegistration(
     avatar_path: avatarPath,
   };
 
+  const resolvedEmail = (payload.email || sessionEmail || '').trim().toLowerCase();
+  const insertProfilePayload: Record<string, unknown> = {
+    id: userId,
+    ...(resolvedEmail ? { email: resolvedEmail } : {}),
+    ...withAvatarFields,
+  };
+
   let profileRes = existingProfile.exists
     ? await adapter.updateProfile(userId, withAvatarFields)
-    : await adapter.insertProfile({ id: userId, ...withAvatarFields });
+    : await adapter.insertProfile(insertProfilePayload);
 
   // Si la migration ajoutant profiles.avatar_path n'est pas encore appliquée côté Supabase,
   // réessayer sans avatar_path tout en conservant le chemin dans provider_profiles et en informant l'équipe.
@@ -522,9 +529,14 @@ export async function finalizeSungaRegistration(
     warnings.push(
       'La colonne public.profiles.avatar_path nécessite l’application de la migration SQL préparée pour enregistrer la photo des clients directement dans profiles.',
     );
+    const fallbackInsertPayload: Record<string, unknown> = {
+      id: userId,
+      ...(resolvedEmail ? { email: resolvedEmail } : {}),
+      ...baseProfileFields,
+    };
     profileRes = existingProfile.exists
       ? await adapter.updateProfile(userId, baseProfileFields)
-      : await adapter.insertProfile({ id: userId, ...baseProfileFields });
+      : await adapter.insertProfile(fallbackInsertPayload);
   }
 
   if (profileRes.error) {
@@ -573,9 +585,11 @@ export async function finalizeSungaRegistration(
     };
   }
 
+  const mainProfession = payload.category?.name?.trim() || '';
   const providerInsertPayload: Record<string, unknown> = {
     user_id: userId,
     display_name: (payload.displayName ?? `${payload.firstName} ${payload.lastName}`).trim(),
+    ...(mainProfession ? { main_profession: mainProfession } : {}),
     bio: payload.bio?.trim() ? payload.bio.trim() : null,
     years_experience:
       typeof payload.yearsExperience === 'number' ? payload.yearsExperience : null,
@@ -594,6 +608,7 @@ export async function finalizeSungaRegistration(
   // En cas de reprise/mise à jour, ne jamais écraser ni élever account_status / is_visible / verification_badge_status
   const providerUpdatePayload: Record<string, unknown> = {
     display_name: providerInsertPayload.display_name,
+    ...(mainProfession ? { main_profession: mainProfession } : {}),
     bio: providerInsertPayload.bio,
     years_experience: providerInsertPayload.years_experience,
     avatar_path: providerInsertPayload.avatar_path,

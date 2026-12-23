@@ -11,19 +11,19 @@ export const AboutSettings: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Présentation principale & Logo */}
-      <div className="rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-6 text-center space-y-3">
+      <div className="rounded-2xl border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-6 text-center space-y-3">
         <WebBrandHeader />
 
         <div className="flex items-center justify-center gap-2 pt-2">
-          <span className="rounded-lg bg-[#000000] text-[#FF7900] px-2.5 py-1 text-[0.75rem] font-black tracking-wider uppercase">
+          <span className="rounded-lg bg-[#151515] text-[#FF7A00] px-2.5 py-1 text-[0.75rem] font-black tracking-wider uppercase">
             SUNGA MOBILE RDC
           </span>
-          <span className="rounded-lg border border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2] dark:bg-[#1E293B] px-2.5 py-1 text-[0.75rem] font-bold text-[#000000] dark:text-[#CBD5E1]">
+          <span className="rounded-lg border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#262626] px-2.5 py-1 text-[0.75rem] font-bold text-[#151515] dark:text-[#CBD5E1]">
             v1.2.0 · Build 2026.12.01
           </span>
         </div>
 
-        <p className="text-[0.9375rem] text-[#4D4D4D] dark:text-[#CBD5E1] max-w-lg mx-auto leading-relaxed pt-1">
+        <p className="text-[0.9375rem] text-[#4A4A4A] dark:text-[#CBD5E1] max-w-lg mx-auto leading-relaxed pt-1">
           {t.about.missionContent}
         </p>
       </div>
@@ -31,38 +31,38 @@ export const AboutSettings: React.FC = () => {
       {/* Cartes d'informations */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Mission */}
-        <div className="rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 space-y-2">
-          <div className="flex items-center gap-2 text-[#FF7900]">
+        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 space-y-2">
+          <div className="flex items-center gap-2 text-[#FF7A00]">
             <Info className="h-5 w-5" />
-            <h3 className="font-bold text-[1rem] text-[#000000] dark:text-[#FFFFFF]">
+            <h3 className="font-bold text-[1rem] text-[#151515] dark:text-[#FFFFFF]">
               {t.about.missionTitle}
             </h3>
           </div>
-          <p className="text-[0.875rem] text-[#4D4D4D] dark:text-[#CBD5E1] leading-relaxed">
+          <p className="text-[0.875rem] text-[#4A4A4A] dark:text-[#CBD5E1] leading-relaxed">
             Démocratiser la mise en relation sécurisée entre les ménages kinois et les artisans qualifiés. Offrir des tarifs clairs, des avis transparents et une vérification rigoureuse des compétences.
           </p>
         </div>
 
         {/* Équipe & vision */}
-        <div className="rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 space-y-2">
-          <div className="flex items-center gap-2 text-[#FF7900]">
+        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 space-y-2">
+          <div className="flex items-center gap-2 text-[#FF7A00]">
             <Users className="h-5 w-5" />
-            <h3 className="font-bold text-[1rem] text-[#000000] dark:text-[#FFFFFF]">
+            <h3 className="font-bold text-[1rem] text-[#151515] dark:text-[#FFFFFF]">
               {t.about.teamTitle}
             </h3>
           </div>
-          <p className="text-[0.875rem] text-[#4D4D4D] dark:text-[#CBD5E1] leading-relaxed">
+          <p className="text-[0.875rem] text-[#4A4A4A] dark:text-[#CBD5E1] leading-relaxed">
             Conçu par une équipe d’ingénieurs passionnés par le développement technologique en République démocratique du Congo, avec une interface haute lisibilité adaptée à toutes les conditions d’éclairage.
           </p>
         </div>
       </div>
 
       {/* Entité commerciale S1 */}
-      <div className="rounded-2xl border border-[#FF7900]/40 bg-[#05091F] p-5 text-[#FFFFFF] flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-2xl border border-[#FF7A00]/40 bg-[#151515] p-5 text-[#FFFFFF] flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <S1Logo size="lg" variant="icon" />
           <div>
-            <span className="rounded bg-[#FF7900] px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wider text-[#FFFFFF]">
+            <span className="rounded bg-[#FF7A00] px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wider text-[#FFFFFF]">
               Écosystème S1
             </span>
             <h4 className="font-bold text-[1.125rem] text-[#FFFFFF] mt-1">SUNGA ONE</h4>
@@ -78,31 +78,31 @@ export const AboutSettings: React.FC = () => {
         <button
           type="button"
           onClick={() => setModalType('cgu')}
-          className="flex cursor-pointer items-center justify-between rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-4 font-bold text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] hover:border-[#FF7900] transition-colors"
+          className="flex cursor-pointer items-center justify-between rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-4 font-bold text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00] transition-colors"
         >
           <div className="flex items-center gap-2.5">
-            <FileText className="h-4 w-4 text-[#FF7900]" />
+            <FileText className="h-4 w-4 text-[#FF7A00]" />
             <span>{t.about.cguButton}</span>
           </div>
-          <span className="text-[0.8125rem] text-[#737373]">Consulter</span>
+          <span className="text-[0.8125rem] text-[#6E6E6E]">Consulter</span>
         </button>
 
         <button
           type="button"
           onClick={() => setModalType('privacy')}
-          className="flex cursor-pointer items-center justify-between rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-4 font-bold text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] hover:border-[#FF7900] transition-colors"
+          className="flex cursor-pointer items-center justify-between rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-4 font-bold text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00] transition-colors"
         >
           <div className="flex items-center gap-2.5">
-            <Shield className="h-4 w-4 text-[#FF7900]" />
+            <Shield className="h-4 w-4 text-[#FF7A00]" />
             <span>{t.about.privacyButton}</span>
           </div>
-          <span className="text-[0.8125rem] text-[#737373]">Consulter</span>
+          <span className="text-[0.8125rem] text-[#6E6E6E]">Consulter</span>
         </button>
       </div>
 
       {/* Copyright */}
       <div className="text-center pt-2">
-        <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+        <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
           {t.about.copyrightNotice}
         </p>
       </div>
@@ -110,16 +110,16 @@ export const AboutSettings: React.FC = () => {
       {/* Modale CGU / Confidentialité */}
       {modalType ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#000000]/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#151515]/60 p-4"
           onClick={() => setModalType(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl border border-[#D9D9D9] bg-[#FFFFFF] dark:bg-[#121829] p-6 text-[#000000] dark:text-[#FFFFFF] shadow-2xl"
+            className="w-full max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl border border-[#E5E5E5] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-6 text-[#151515] dark:text-[#FFFFFF] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#D9D9D9] dark:border-[#334155] pb-3 mb-4">
+            <div className="flex items-center justify-between border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3 mb-4">
               <h3 className="font-bold text-[1.125rem]">
                 {modalType === 'cgu'
                   ? 'Conditions Générales d’Utilisation (CGU)'
@@ -128,14 +128,14 @@ export const AboutSettings: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setModalType(null)}
-                className="rounded-lg p-1 text-[#737373] hover:text-[#000000]"
+                className="rounded-lg p-1 text-[#6E6E6E] hover:text-[#151515]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {modalType === 'cgu' ? (
-              <div className="space-y-3 text-[0.875rem] leading-relaxed text-[#4D4D4D] dark:text-[#CBD5E1]">
+              <div className="space-y-3 text-[0.875rem] leading-relaxed text-[#4A4A4A] dark:text-[#CBD5E1]">
                 <p>
                   <strong>1. Objet :</strong> L’application SUNGA propose une plateforme de mise en relation entre prestataires indépendants et clients à Kinshasa.
                 </p>
@@ -150,7 +150,7 @@ export const AboutSettings: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <div className="space-y-3 text-[0.875rem] leading-relaxed text-[#4D4D4D] dark:text-[#CBD5E1]">
+              <div className="space-y-3 text-[0.875rem] leading-relaxed text-[#4A4A4A] dark:text-[#CBD5E1]">
                 <p>
                   <strong>1. Données collectées :</strong> Numéro de téléphone, nom, prénom, commune et quartier de résidence.
                 </p>

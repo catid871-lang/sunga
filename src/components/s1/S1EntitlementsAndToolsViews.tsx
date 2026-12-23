@@ -67,55 +67,55 @@ export const S1MyEntitlementsScreen: React.FC<{
     <div className="space-y-5">
       {/* Synthèse rapide */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-4">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[#737373]">
+        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-4">
+          <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[#6E6E6E]">
             Avantages actifs
           </p>
-          <p className="mt-1 text-[1.5rem] font-bold text-[#000000] dark:text-[#FFFFFF] tabular-nums">
+          <p className="mt-1 text-[1.5rem] font-bold text-[#151515] dark:text-[#FFFFFF] tabular-nums">
             {activeEntitlements.length}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {showS1 ? <S1Badge size="sm" /> : null}
             {showVerified ? <VerifiedBlueBadge size="sm" /> : null}
             {!showS1 && !showVerified ? (
-              <span className="text-[0.8125rem] text-[#737373]">Aucun badge actif</span>
+              <span className="text-[0.8125rem] text-[#6E6E6E]">Aucun badge actif</span>
             ) : null}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-4">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[#737373]">
+        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-4">
+          <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[#6E6E6E]">
             Statut de vérification
           </p>
-          <p className="mt-1 text-[1rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+          <p className="mt-1 text-[1rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
             {S1_VERIFICATION_STATUS_LABELS[verificationRequest.status]}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-4">
-          <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[#737373]">
+        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-4">
+          <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[#6E6E6E]">
             Demandes en attente
           </p>
-          <p className="mt-1 text-[1.5rem] font-bold text-[#FF7900] tabular-nums">
+          <p className="mt-1 text-[1.5rem] font-bold text-[#FF7A00] tabular-nums">
             {pendingOrders.length}
           </p>
         </div>
       </div>
 
       {/* Liste des avantages actifs */}
-      <section className="rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 space-y-3">
-        <h3 className="text-[1.0625rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+      <section className="rounded-2xl border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 space-y-3">
+        <h3 className="text-[1.0625rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
           Avantages actifs ({activeEntitlements.length})
         </h3>
         {activeEntitlements.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#D9D9D9] dark:border-[#334155] p-5 text-center space-y-3">
-            <p className="text-[0.9375rem] text-[#737373] dark:text-[#94A3B8]">
+          <div className="rounded-xl border border-dashed border-[#E5E5E5] dark:border-[#2E2E2E] p-5 text-center space-y-3">
+            <p className="text-[0.9375rem] text-[#6E6E6E] dark:text-[#94A3B8]">
               Vous n&apos;avez aucun avantage SUNGA ONE actif pour le moment.
             </p>
             <button
               type="button"
               onClick={onGoToCatalog}
-              className="min-h-[44px] cursor-pointer rounded-xl bg-[#FF7900] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF]"
+              className="min-h-[44px] cursor-pointer rounded-xl bg-[#FF7A00] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF]"
             >
               Découvrir les offres
             </button>
@@ -125,13 +125,13 @@ export const S1MyEntitlementsScreen: React.FC<{
             {activeEntitlements.map((ent) => (
               <div
                 key={ent.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FF7900]/50 bg-[#FFF4EA]/40 dark:bg-[#1E293B] p-4"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FF7A00]/50 bg-[#FFF4EB]/40 dark:bg-[#262626] p-4"
               >
                 <div>
-                  <p className="font-bold text-[#000000] dark:text-[#FFFFFF]">
+                  <p className="font-bold text-[#151515] dark:text-[#FFFFFF]">
                     {ent.offerName}
                   </p>
-                  <p className="text-[0.8125rem] text-[#4D4D4D] dark:text-[#CBD5E1]">
+                  <p className="text-[0.8125rem] text-[#4A4A4A] dark:text-[#CBD5E1]">
                     Activé le : {ent.startsAt ? new Date(ent.startsAt).toLocaleString('fr-FR') : '—'}
                     {' · '}
                     Expire le : {ent.expiresAt ? new Date(ent.expiresAt).toLocaleString('fr-FR') : '—'}
@@ -148,14 +148,14 @@ export const S1MyEntitlementsScreen: React.FC<{
 
       {/* Commandes en attente */}
       {pendingOrders.length > 0 ? (
-        <section className="rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 space-y-2.5">
-          <h3 className="text-[1rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+        <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 space-y-2.5">
+          <h3 className="text-[1rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
             Commandes en attente ({pendingOrders.length})
           </h3>
           {pendingOrders.map((ord) => (
             <div
               key={ord.id}
-              className="flex items-center justify-between rounded-xl border border-[#D9D9D9] dark:border-[#2D3748] p-3 text-[0.875rem]"
+              className="flex items-center justify-between rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] p-3 text-[0.875rem]"
             >
               <span>
                 <strong>{ord.offerName}</strong> ({ord.orderReference})
@@ -170,19 +170,19 @@ export const S1MyEntitlementsScreen: React.FC<{
 
       {/* Avantages expirés */}
       {expiredEntitlements.length > 0 ? (
-        <section className="rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2] dark:bg-[#121829] p-5 space-y-2.5">
-          <h3 className="text-[1rem] font-bold text-[#737373] dark:text-[#94A3B8]">
+        <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#1E1E1E] p-5 space-y-2.5">
+          <h3 className="text-[1rem] font-bold text-[#6E6E6E] dark:text-[#94A3B8]">
             Historique expiré ({expiredEntitlements.length})
           </h3>
           {expiredEntitlements.map((ent) => (
             <div
               key={ent.id}
-              className="flex items-center justify-between rounded-xl border border-[#D9D9D9] dark:border-[#2D3748] bg-[#FFFFFF] dark:bg-[#1E293B] p-3 text-[0.875rem]"
+              className="flex items-center justify-between rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#262626] p-3 text-[0.875rem]"
             >
-              <span className="font-medium text-[#000000] dark:text-[#FFFFFF]">
+              <span className="font-medium text-[#151515] dark:text-[#FFFFFF]">
                 {ent.offerName}
               </span>
-              <span className="text-[#737373] dark:text-[#94A3B8]">
+              <span className="text-[#6E6E6E] dark:text-[#94A3B8]">
                 Expiré le {ent.expiresAt ? new Date(ent.expiresAt).toLocaleDateString('fr-FR') : '—'}
               </span>
             </div>
@@ -225,13 +225,13 @@ export const S1OneProductScreen: React.FC<{
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D9D9D9] dark:border-[#2D3748] pb-3">
+      <section className="rounded-2xl border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3">
           <div>
-            <h2 className="text-[1.125rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+            <h2 className="text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
               Gestion de ONE PRODUCT
             </h2>
-            <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+            <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
               Campagne sponsorisée « À la une » · {offer.priceUsd} USD ({offer.priceFc.toLocaleString('fr-FR')} FC) · {offer.durationLabel}
             </p>
           </div>
@@ -240,14 +240,14 @@ export const S1OneProductScreen: React.FC<{
 
         {/* Statut de la campagne active */}
         {activePromo ? (
-          <div className="rounded-xl border border-[#FF7900] bg-[#FFF4EA] dark:bg-[#FF7900]/15 p-4 space-y-1.5">
-            <p className="font-bold text-[#000000] dark:text-[#FFFFFF]">
+          <div className="rounded-xl border border-[#FF7A00] bg-[#FFF4EB] dark:bg-[#FF7A00]/15 p-4 space-y-1.5">
+            <p className="font-bold text-[#151515] dark:text-[#FFFFFF]">
               Campagne active dans « À la une »
             </p>
-            <p className="text-[0.875rem] text-[#4D4D4D] dark:text-[#CBD5E1]">
+            <p className="text-[0.875rem] text-[#4A4A4A] dark:text-[#CBD5E1]">
               Contenu : {activePromo.targetContentTitle || 'Profil prestataire'}
             </p>
-            <p className="text-[0.8125rem] font-bold text-[#FF7900]">
+            <p className="text-[0.8125rem] font-bold text-[#FF7A00]">
               Expire le :{' '}
               {activePromo.expiresAt
                 ? new Date(activePromo.expiresAt).toLocaleString('fr-FR')
@@ -255,7 +255,7 @@ export const S1OneProductScreen: React.FC<{
             </p>
           </div>
         ) : (
-          <div className="rounded-xl bg-[#F2F2F2] dark:bg-[#1E293B] p-4 text-[0.875rem] text-[#4D4D4D] dark:text-[#CBD5E1]">
+          <div className="rounded-xl bg-[#F6F6F6] dark:bg-[#262626] p-4 text-[0.875rem] text-[#4A4A4A] dark:text-[#CBD5E1]">
             Aucune campagne active actuellement. Le badge S1 n&apos;est pas affiché sur votre profil public tant qu&apos;une promotion n&apos;est pas confirmée par le backend.
           </div>
         )}
@@ -265,7 +265,7 @@ export const S1OneProductScreen: React.FC<{
           <div className="space-y-3">
             <label
               htmlFor="promo-content-pick"
-              className="block text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF]"
+              className="block text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
             >
               1. Choisir un contenu éligible
             </label>
@@ -273,7 +273,7 @@ export const S1OneProductScreen: React.FC<{
               id="promo-content-pick"
               value={selectedId}
               onChange={(e) => setSelectedId(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] px-3 text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF]"
+              className="min-h-[48px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#262626] px-3 text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF]"
             >
               {eligibleContents.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -282,23 +282,23 @@ export const S1OneProductScreen: React.FC<{
               ))}
             </select>
 
-            <div className="rounded-xl border border-[#D9D9D9] dark:border-[#2D3748] p-3 text-[0.875rem] tabular-nums">
-              <p className="text-[#737373] dark:text-[#94A3B8]">Tarif officiel</p>
-              <p className="font-bold text-[#000000] dark:text-[#FFFFFF]">
+            <div className="rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] p-3 text-[0.875rem] tabular-nums">
+              <p className="text-[#6E6E6E] dark:text-[#94A3B8]">Tarif officiel</p>
+              <p className="font-bold text-[#151515] dark:text-[#FFFFFF]">
                 {offer.priceUsd} USD · {offer.priceFc.toLocaleString('fr-FR')} FC / 24 heures
               </p>
             </div>
           </div>
 
           {previewItem ? (
-            <div className="rounded-xl border border-[#D9D9D9] dark:border-[#2D3748] p-3 space-y-2">
-              <p className="text-[0.75rem] font-bold uppercase text-[#737373]">
+            <div className="rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] p-3 space-y-2">
+              <p className="text-[0.75rem] font-bold uppercase text-[#6E6E6E]">
                 Aperçu de la promotion
               </p>
-              <p className="font-bold text-[#000000] dark:text-[#FFFFFF]">
+              <p className="font-bold text-[#151515] dark:text-[#FFFFFF]">
                 {previewItem.title}
               </p>
-              <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+              <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
                 {previewItem.subtitle}
               </p>
             </div>
@@ -308,16 +308,16 @@ export const S1OneProductScreen: React.FC<{
         {!guard.allowed ? (
           <div
             role="status"
-            className="flex items-start gap-2.5 rounded-xl border border-[#FF7900] bg-[#FFF4EA] dark:bg-[#FF7900]/15 p-3.5 text-[0.875rem] text-[#000000] dark:text-[#FFFFFF]"
+            className="flex items-start gap-2.5 rounded-xl border border-[#FF7A00] bg-[#FFF4EB] dark:bg-[#FF7A00]/15 p-3.5 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF]"
           >
-            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7900]" aria-hidden="true" />
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
             <span>{guard.reason}</span>
           </div>
         ) : (
           <button
             type="button"
             onClick={() => onStartOrderForContent(offer)}
-            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF7900] px-4 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E]"
+            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-4 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
           >
             <Sparkles className="h-4 w-4" aria-hidden="true" />
             <span>Créer une commande ONE PRODUCT ({offer.priceUsd} USD / {offer.priceFc.toLocaleString('fr-FR')} FC)</span>
@@ -402,39 +402,39 @@ export const S1OneVerifiedScreen: React.FC<{
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D9D9D9] dark:border-[#2D3748] pb-3">
+      <section className="rounded-2xl border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3">
           <div>
-            <h2 className="text-[1.125rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+            <h2 className="text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
               Vérification professionnelle ONE VERIFIED
             </h2>
-            <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+            <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
               {offer.priceUsd} USD ({offer.priceFc.toLocaleString('fr-FR')} FC) · {offer.durationLabel}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             {showVerified ? <VerifiedBlueBadge size="md" /> : null}
-            <span className="text-[0.8125rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+            <span className="text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
               {S1_VERIFICATION_STATUS_LABELS[verificationRequest.status]}
             </span>
           </div>
         </div>
 
         {/* Rappel strict : payer 5 USD ne vérifie pas automatiquement */}
-        <div className="rounded-xl border border-[#D9D9D9] dark:border-[#2D3748] bg-[#F2F2F2] dark:bg-[#1E293B] p-4 text-[0.875rem] text-[#000000] dark:text-[#E2E8F0]">
+        <div className="rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#262626] p-4 text-[0.875rem] text-[#151515] dark:text-[#E2E8F0]">
           <strong>Règle de confiance SUNGA :</strong> Le paiement de 5 USD (15 000 FC) ouvre votre droit à l&apos;examen du dossier, mais n&apos;attribue jamais automatiquement le badge bleu VERIFIED. Seule une approbation administrative après vérification des justificatifs active le badge.
         </div>
 
         {!access.allowed ? (
-          <div className="rounded-xl border border-[#FF7900] bg-[#FFF4EA] dark:bg-[#FF7900]/15 p-4 space-y-3">
-            <p className="text-[0.875rem] font-medium text-[#000000] dark:text-[#FFFFFF]">
+          <div className="rounded-xl border border-[#FF7A00] bg-[#FFF4EB] dark:bg-[#FF7A00]/15 p-4 space-y-3">
+            <p className="text-[0.875rem] font-medium text-[#151515] dark:text-[#FFFFFF]">
               {access.reason}
             </p>
             <button
               type="button"
               onClick={() => onOrderVerified(offer)}
-              className="min-h-[44px] cursor-pointer rounded-xl bg-[#FF7900] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF]"
+              className="min-h-[44px] cursor-pointer rounded-xl bg-[#FF7A00] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF]"
             >
               Souscrire à ONE VERIFIED ({offer.priceUsd} USD / {offer.priceFc.toLocaleString('fr-FR')} FC)
             </button>
@@ -443,80 +443,80 @@ export const S1OneVerifiedScreen: React.FC<{
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+                <label className="mb-1 block text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
                   Nom professionnel
                 </label>
                 <input
                   type="text"
                   value={professionalName}
                   onChange={(e) => setProfessionalName(e.target.value)}
-                  className="min-h-[46px] w-full rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] px-3 text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF]"
+                  className="min-h-[46px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#262626] px-3 text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF]"
                   placeholder="Ex : Atelier Élec Kinshasa"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+                <label className="mb-1 block text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
                   Activité principale
                 </label>
                 <input
                   type="text"
                   value={mainActivity}
                   onChange={(e) => setMainActivity(e.target.value)}
-                  className="min-h-[46px] w-full rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] px-3 text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF]"
+                  className="min-h-[46px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#262626] px-3 text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF]"
                   placeholder="Ex : Électricien bâtiment"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+              <label className="mb-1 block text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
                 Description professionnelle
               </label>
               <textarea
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] p-3 text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF]"
+                className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#262626] p-3 text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF]"
                 placeholder="Décrivez votre expérience, vos zones d'intervention et vos qualifications..."
               />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[0.8125rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+                <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
                   Pièce d&apos;identité / photo (stockage privé)
                 </label>
                 <input
                   type="file"
                   accept="image/*,.pdf"
                   onChange={(e) => setIdentityFile(e.target.files?.[0] ?? null)}
-                  className="w-full rounded-xl border border-[#D9D9D9] dark:border-[#334155] p-2 text-[0.8125rem] text-[#000000] dark:text-[#FFFFFF]"
+                  className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] p-2 text-[0.8125rem] text-[#151515] dark:text-[#FFFFFF]"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[0.8125rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+                <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
                   Justificatif de métier (stockage privé)
                 </label>
                 <input
                   type="file"
                   accept="image/*,.pdf"
                   onChange={(e) => setTradeProofFile(e.target.files?.[0] ?? null)}
-                  className="w-full rounded-xl border border-[#D9D9D9] dark:border-[#334155] p-2 text-[0.8125rem] text-[#000000] dark:text-[#FFFFFF]"
+                  className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] p-2 text-[0.8125rem] text-[#151515] dark:text-[#FFFFFF]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-[0.8125rem] font-bold text-[#737373] dark:text-[#94A3B8]">
+              <label className="mb-1 block text-[0.8125rem] font-bold text-[#6E6E6E] dark:text-[#94A3B8]">
                 Informations complémentaires (facultatif)
               </label>
               <input
                 type="text"
                 value={additionalInfo}
                 onChange={(e) => setAdditionalInfo(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] px-3 text-[0.875rem] text-[#000000] dark:text-[#FFFFFF]"
+                className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#262626] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF]"
                 placeholder="Références, numéro RCCM ou atelier..."
               />
             </div>
@@ -531,7 +531,7 @@ export const S1OneVerifiedScreen: React.FC<{
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#000000] dark:bg-[#FF7900] px-4 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF7900] disabled:opacity-50"
+              className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#151515] dark:bg-[#FF7A00] px-4 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF7A00] disabled:opacity-50"
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
               <span>
@@ -577,13 +577,13 @@ export const S1OneZralalaScreen: React.FC<{
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border-[1.5px] border-[#FF7900] bg-[#FFFFFF] dark:bg-[#121829] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D9D9D9] dark:border-[#2D3748] pb-3">
+      <section className="rounded-2xl border-[1.5px] border-[#FF7A00] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3">
           <div>
-            <h2 className="text-[1.25rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+            <h2 className="text-[1.25rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
               ONE ZRALALA — Formule professionnelle complète
             </h2>
-            <p className="text-[0.875rem] text-[#737373] dark:text-[#94A3B8]">
+            <p className="text-[0.875rem] text-[#6E6E6E] dark:text-[#94A3B8]">
               {zralalaOffer.priceUsd} USD ({zralalaOffer.priceFc.toLocaleString('fr-FR')} FC) · 30 jours sans renouvellement automatique
             </p>
           </div>
@@ -593,7 +593,7 @@ export const S1OneZralalaScreen: React.FC<{
                 ? 'text-[#047857] dark:text-[#34D399]'
                 : summary.isExpired
                   ? 'text-[#B91C1C]'
-                  : 'text-[#737373]'
+                  : 'text-[#6E6E6E]'
             }`}
           >
             {summary.isActive
@@ -604,9 +604,9 @@ export const S1OneZralalaScreen: React.FC<{
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-[0.875rem] rounded-xl bg-[#F2F2F2] dark:bg-[#1E293B] p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-[0.875rem] rounded-xl bg-[#F6F6F6] dark:bg-[#262626] p-4">
           <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
+            <Calendar className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
             <span>
               Début :{' '}
               <strong>
@@ -615,7 +615,7 @@ export const S1OneZralalaScreen: React.FC<{
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
+            <Calendar className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
             <span>
               Expiration :{' '}
               <strong>
@@ -629,7 +629,7 @@ export const S1OneZralalaScreen: React.FC<{
           <button
             type="button"
             onClick={() => onOrderZralala(zralalaOffer)}
-            className="min-h-[48px] w-full cursor-pointer rounded-xl bg-[#FF7900] px-5 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E]"
+            className="min-h-[48px] w-full cursor-pointer rounded-xl bg-[#FF7A00] px-5 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
           >
             {summary.isExpired
               ? `Renouveler manuellement ONE ZRALALA (${zralalaOffer.priceUsd} USD / ${zralalaOffer.priceFc.toLocaleString('fr-FR')} FC)`
@@ -639,12 +639,12 @@ export const S1OneZralalaScreen: React.FC<{
 
         {/* 3 modules inclus dans ZRALALA */}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3 pt-2">
-          <div className="rounded-xl border border-[#D9D9D9] dark:border-[#2D3748] p-4 space-y-2.5 flex flex-col justify-between">
+          <div className="rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] p-4 space-y-2.5 flex flex-col justify-between">
             <div>
-              <h3 className="font-bold text-[#000000] dark:text-[#FFFFFF]">
+              <h3 className="font-bold text-[#151515] dark:text-[#FFFFFF]">
                 1. Campagnes 24h (ONE PRODUCT)
               </h3>
-              <p className="mt-1 text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+              <p className="mt-1 text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
                 Lancez une campagne de 24h après expiration de la précédente (1 seule à la fois).
               </p>
             </div>
@@ -652,43 +652,43 @@ export const S1OneZralalaScreen: React.FC<{
               type="button"
               disabled={!promoGuard.allowed}
               onClick={() => onCreatePromoCampaign(productOffer)}
-              className="min-h-[44px] w-full cursor-pointer rounded-xl bg-[#FF7900] px-3 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[44px] w-full cursor-pointer rounded-xl bg-[#FF7A00] px-3 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {promoGuard.allowed ? 'Lancer une campagne' : 'Campagne en cours / attente'}
             </button>
           </div>
 
-          <div className="rounded-xl border border-[#D9D9D9] dark:border-[#2D3748] p-4 space-y-2.5 flex flex-col justify-between">
+          <div className="rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] p-4 space-y-2.5 flex flex-col justify-between">
             <div>
-              <h3 className="font-bold text-[#000000] dark:text-[#FFFFFF]">
+              <h3 className="font-bold text-[#151515] dark:text-[#FFFFFF]">
                 2. Vérification ONE VERIFIED
               </h3>
-              <p className="mt-1 text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+              <p className="mt-1 text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
                 Déposez votre dossier professionnel pour examen par l&apos;équipe SUNGA.
               </p>
             </div>
             <button
               type="button"
               onClick={onGoToVerified}
-              className="min-h-[44px] w-full cursor-pointer rounded-xl border border-[#D9D9D9] dark:border-[#334155] px-3 py-2 text-[0.8125rem] font-bold text-[#000000] dark:text-[#FFFFFF] hover:border-[#FF7900]"
+              className="min-h-[44px] w-full cursor-pointer rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] px-3 py-2 text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00]"
             >
               Accéder à la vérification
             </button>
           </div>
 
-          <div className="rounded-xl border border-[#D9D9D9] dark:border-[#2D3748] p-4 space-y-2.5 flex flex-col justify-between">
+          <div className="rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] p-4 space-y-2.5 flex flex-col justify-between">
             <div>
-              <h3 className="font-bold text-[#000000] dark:text-[#FFFFFF]">
+              <h3 className="font-bold text-[#151515] dark:text-[#FFFFFF]">
                 3. Message d&apos;absence
               </h3>
-              <p className="mt-1 text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+              <p className="mt-1 text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
                 Configurez librement votre message lorsque vous êtes indisponible.
               </p>
             </div>
             <button
               type="button"
               onClick={onGoToAbsence}
-              className="min-h-[44px] w-full cursor-pointer rounded-xl border border-[#D9D9D9] dark:border-[#334155] px-3 py-2 text-[0.8125rem] font-bold text-[#000000] dark:text-[#FFFFFF] hover:border-[#FF7900]"
+              className="min-h-[44px] w-full cursor-pointer rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] px-3 py-2 text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00]"
             >
               Configurer le message
             </button>
@@ -740,17 +740,17 @@ export const S1AbsenceMessageScreen: React.FC<{
   };
 
   return (
-    <section className="rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D9D9D9] dark:border-[#2D3748] pb-3">
+    <section className="rounded-2xl border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#000000] text-[#FF7900]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#151515] text-[#FF7A00]">
             <MessageSquare className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-[1.125rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+            <h2 className="text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
               Configuration du message d&apos;absence
             </h2>
-            <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+            <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
               Table <span className="font-mono">s1_absence_settings</span> · Droit ONE ZRALALA requis
             </p>
           </div>
@@ -758,10 +758,10 @@ export const S1AbsenceMessageScreen: React.FC<{
       </div>
 
       {!access.allowed ? (
-        <div className="rounded-xl border border-[#FF7900] bg-[#FFF4EA] dark:bg-[#FF7900]/15 p-4 space-y-3">
+        <div className="rounded-xl border border-[#FF7A00] bg-[#FFF4EB] dark:bg-[#FF7A00]/15 p-4 space-y-3">
           <div className="flex items-start gap-2.5">
-            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7900]" aria-hidden="true" />
-            <p className="text-[0.9375rem] font-medium text-[#000000] dark:text-[#FFFFFF]">
+            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7A00]" aria-hidden="true" />
+            <p className="text-[0.9375rem] font-medium text-[#151515] dark:text-[#FFFFFF]">
               {access.reason}
             </p>
           </div>
@@ -769,7 +769,7 @@ export const S1AbsenceMessageScreen: React.FC<{
             <button
               type="button"
               onClick={onGoToZralala}
-              className="min-h-[44px] cursor-pointer rounded-xl bg-[#FF7900] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF]"
+              className="min-h-[44px] cursor-pointer rounded-xl bg-[#FF7A00] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF]"
             >
               Découvrir ONE ZRALALA
             </button>
@@ -777,12 +777,12 @@ export const S1AbsenceMessageScreen: React.FC<{
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="flex items-center justify-between rounded-xl border border-[#D9D9D9] dark:border-[#2D3748] p-4">
+          <div className="flex items-center justify-between rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] p-4">
             <div>
-              <p className="font-bold text-[#000000] dark:text-[#FFFFFF]">
+              <p className="font-bold text-[#151515] dark:text-[#FFFFFF]">
                 Activer le message d&apos;absence
               </p>
-              <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+              <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
                 Désactivé par défaut tant que vous ne l&apos;activez pas manuellement.
               </p>
             </div>
@@ -793,12 +793,12 @@ export const S1AbsenceMessageScreen: React.FC<{
                 onChange={(e) => setEnabled(e.target.checked)}
                 className="peer sr-only"
               />
-              <div className="peer h-6 w-11 rounded-full bg-[#D9D9D9] dark:bg-[#334155] after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-[#FFFFFF] after:transition-all after:content-[''] peer-checked:bg-[#FF7900] peer-checked:after:translate-x-full" />
+              <div className="peer h-6 w-11 rounded-full bg-[#E5E5E5] dark:bg-[#2E2E2E] after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-[#FFFFFF] after:transition-all after:content-[''] peer-checked:bg-[#FF7A00] peer-checked:after:translate-x-full" />
             </label>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+            <label className="mb-1.5 block text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
               Message personnalisé
             </label>
             <textarea
@@ -806,54 +806,54 @@ export const S1AbsenceMessageScreen: React.FC<{
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Ex : Je suis actuellement sur un chantier jusqu'à 17h00. Je vous répondrai dès mon retour."
-              className="w-full rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] p-3 text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF]"
+              className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#262626] p-3 text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF]"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[0.8125rem] font-medium text-[#737373] dark:text-[#94A3B8]">
+              <label className="mb-1 block text-[0.8125rem] font-medium text-[#6E6E6E] dark:text-[#94A3B8]">
                 Disponible à partir de (facultatif)
               </label>
-              <div className="flex items-center rounded-xl border border-[#D9D9D9] dark:border-[#334155] px-3 py-2">
-                <Clock className="mr-2 h-4 w-4 text-[#737373]" aria-hidden="true" />
+              <div className="flex items-center rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] px-3 py-2">
+                <Clock className="mr-2 h-4 w-4 text-[#6E6E6E]" aria-hidden="true" />
                 <input
                   type="text"
                   value={availableFrom}
                   onChange={(e) => setAvailableFrom(e.target.value)}
                   placeholder="Ex : 18:00 ou Lundi 08h"
-                  className="w-full bg-transparent text-[0.875rem] text-[#000000] dark:text-[#FFFFFF] outline-none"
+                  className="w-full bg-transparent text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-[0.8125rem] font-medium text-[#737373] dark:text-[#94A3B8]">
+              <label className="mb-1 block text-[0.8125rem] font-medium text-[#6E6E6E] dark:text-[#94A3B8]">
                 Jusqu&apos;à (facultatif)
               </label>
-              <div className="flex items-center rounded-xl border border-[#D9D9D9] dark:border-[#334155] px-3 py-2">
-                <Clock className="mr-2 h-4 w-4 text-[#737373]" aria-hidden="true" />
+              <div className="flex items-center rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] px-3 py-2">
+                <Clock className="mr-2 h-4 w-4 text-[#6E6E6E]" aria-hidden="true" />
                 <input
                   type="text"
                   value={availableUntil}
                   onChange={(e) => setAvailableUntil(e.target.value)}
                   placeholder="Ex : 08:00"
-                  className="w-full bg-transparent text-[0.875rem] text-[#000000] dark:text-[#FFFFFF] outline-none"
+                  className="w-full bg-transparent text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] outline-none"
                 />
               </div>
             </div>
           </div>
 
           {/* Aperçu du message */}
-          <div className="rounded-xl border border-[#D9D9D9] dark:border-[#2D3748] bg-[#F2F2F2] dark:bg-[#1E293B] p-4 space-y-1">
-            <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[#FF7900]">
+          <div className="rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#262626] p-4 space-y-1">
+            <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[#FF7A00]">
               Aperçu côté client
             </p>
-            <p className="text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF]">
+            <p className="text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF]">
               {message.trim() || 'Aucun message saisi pour le moment.'}
             </p>
             {availableFrom ? (
-              <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+              <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
                 Disponibilité annoncée : {availableFrom}
                 {availableUntil ? ` — ${availableUntil}` : ''}
               </p>
@@ -875,7 +875,7 @@ export const S1AbsenceMessageScreen: React.FC<{
           <button
             type="submit"
             disabled={isSaving}
-            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF7900] px-5 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E] disabled:opacity-50"
+            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-5 py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00] disabled:opacity-50"
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>{isSaving ? 'Enregistrement...' : 'Enregistrer'}</span>
@@ -893,43 +893,43 @@ export const S1NotificationsScreen: React.FC<{
   notifications: readonly S1NotificationItem[];
 }> = ({ notifications }) => {
   return (
-    <section className="rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 space-y-4">
-      <div className="flex items-center gap-2.5 border-b border-[#D9D9D9] dark:border-[#2D3748] pb-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#000000] text-[#FF7900]">
+    <section className="rounded-2xl border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 space-y-4">
+      <div className="flex items-center gap-2.5 border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#151515] text-[#FF7A00]">
           <Bell className="h-5 w-5" aria-hidden="true" />
         </div>
         <div>
-          <h2 className="text-[1.125rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+          <h2 className="text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
             Notifications SUNGA ONE
           </h2>
-          <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
+          <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#94A3B8]">
             Déclenchées exclusivement par les événements réels du backend (<span className="font-mono">s1_payment_events</span>)
           </p>
         </div>
       </div>
 
       {notifications.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[#D9D9D9] dark:border-[#334155] p-6 text-center space-y-1">
-          <p className="font-bold text-[#000000] dark:text-[#FFFFFF]">
+        <div className="rounded-xl border border-dashed border-[#E5E5E5] dark:border-[#2E2E2E] p-6 text-center space-y-1">
+          <p className="font-bold text-[#151515] dark:text-[#FFFFFF]">
             Aucune notification SUNGA ONE reçue
           </p>
-          <p className="text-[0.875rem] text-[#737373] dark:text-[#94A3B8]">
+          <p className="text-[0.875rem] text-[#6E6E6E] dark:text-[#94A3B8]">
             Les événements de commande, confirmation de paiement, promotion, vérification et message d&apos;absence apparaîtront ici dès confirmation serveur.
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-[#D9D9D9] dark:divide-[#2D3748]">
+        <div className="divide-y divide-[#E5E5E5] dark:divide-[#2E2E2E]">
           {notifications.map((n) => (
             <div key={n.id} className="py-3.5 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <p className="font-bold text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF]">
+                <p className="font-bold text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF]">
                   {n.title}
                 </p>
-                <span className="text-[0.75rem] text-[#737373] dark:text-[#94A3B8]">
+                <span className="text-[0.75rem] text-[#6E6E6E] dark:text-[#94A3B8]">
                   {new Date(n.createdAt).toLocaleString('fr-FR')}
                 </span>
               </div>
-              <p className="text-[0.875rem] text-[#4D4D4D] dark:text-[#CBD5E1]">
+              <p className="text-[0.875rem] text-[#4A4A4A] dark:text-[#CBD5E1]">
                 {n.body}
               </p>
             </div>

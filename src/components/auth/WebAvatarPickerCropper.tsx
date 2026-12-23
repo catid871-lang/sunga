@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Camera,
   Check,
-  ImagePlus,
   RotateCcw,
   Trash2,
   User,
+  X,
   ZoomIn,
 } from 'lucide-react';
 import {
@@ -15,6 +14,10 @@ import {
   isAllowedAvatarMimeType,
 } from '../../utils/authValidation';
 import { AvatarUploadInput } from '../../services/registrationService';
+import {
+  CameraDuotoneIcon,
+  GalleryDuotoneIcon,
+} from '../icons/AuthDuotoneIcons';
 
 export interface SelectedAvatarAsset {
   previewUrl: string;
@@ -42,13 +45,14 @@ const CROP_OUTPUT_SIZE = 640;
 export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
   value,
   onChange,
-  recommended = false,
+  recommended: _recommended = false,
   error,
 }) => {
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const previewImgRef = useRef<HTMLImageElement | null>(null);
 
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [cropSource, setCropSource] = useState<PendingCropSource | null>(null);
   const [zoom, setZoom] = useState<number>(1.1);
@@ -71,6 +75,7 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
 
   const handleFileSelected = (file: File | undefined | null) => {
     setLocalError(null);
+    setIsSheetOpen(false);
     if (!file) return;
 
     const mime = file.type.trim().toLowerCase();
@@ -81,8 +86,6 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
       return;
     }
 
-    // Tolérer une photo brute légèrement plus grande si le recadrage/compression la réduit <= 5 Mo,
-    // mais rejeter immédiatement les fichiers démesurés (> 20 Mo) ou invalides.
     if (file.size <= 0) {
       setLocalError('Le fichier sélectionné est vide.');
       return;
@@ -149,7 +152,6 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
       ctx.fillRect(0, 0, CROP_OUTPUT_SIZE, CROP_OUTPUT_SIZE);
       ctx.drawImage(img, sx, sy, cropSize, cropSize, 0, 0, CROP_OUTPUT_SIZE, CROP_OUTPUT_SIZE);
 
-      // Exporter vers WEBP ou JPEG pour garantir compression et <= 5 Mo
       const targetMime: 'image/webp' | 'image/jpeg' | 'image/png' =
         cropSource.mimeType === 'image/png' ? 'image/jpeg' : cropSource.mimeType;
 
@@ -193,103 +195,142 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
       URL.revokeObjectURL(value.previewUrl);
     }
     setLocalError(null);
+    setIsSheetOpen(false);
     onChange(null);
   };
 
   const activeError = localError || error;
 
   return (
-    <div className="mb-5 rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2]/70 dark:bg-[#1E293B]/60 p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-[#FF7900] bg-[#FFFFFF] dark:bg-[#0F172A] shadow-sm">
-            {value?.previewUrl ? (
-              <img
-                src={value.previewUrl}
-                alt="Aperçu de la photo de profil"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <User className="h-9 w-9 text-[#737373] dark:text-[#94A3B8]" aria-hidden="true" />
-            )}
-          </div>
+    <div className="mb-6 flex flex-col items-center font-['Manrope',sans-serif]">
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept={AVATAR_ALLOWED_MIME_TYPES.join(',')}
+        className="hidden"
+        onChange={(e) => {
+          handleFileSelected(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="user"
+        className="hidden"
+        onChange={(e) => {
+          handleFileSelected(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
 
-          <div>
-            <p className="text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-              Photo de profil{' '}
-              <span className="font-normal text-[#737373] dark:text-[#CBD5E1]">
-                {recommended ? '(facultative, fortement recommandée)' : '(facultative)'}
-              </span>
-            </p>
-            <p className="mt-0.5 text-[0.8125rem] leading-5 text-[#4D4D4D] dark:text-[#CBD5E1]">
-              JPEG, PNG ou WEBP · max 5 Mo · recadrage inclus.
-            </p>
-          </div>
+      <button
+        type="button"
+        onClick={() => setIsSheetOpen(true)}
+        aria-label={value ? 'Modifier la photo de profil' : 'Ajouter une photo de profil'}
+        className="group relative flex h-24 w-24 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F7] dark:bg-[#1E1E20] transition-colors hover:bg-[#ECECEF] dark:hover:bg-[#2A2A2D] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF7A00]"
+      >
+        <div className="h-full w-full overflow-hidden rounded-full border border-[#E5E5E5] dark:border-[#2E2E30] flex items-center justify-center">
+          {value?.previewUrl ? (
+            <img
+              src={value.previewUrl}
+              alt="Aperçu de la photo de profil"
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <User className="h-10 w-10 text-[#8E8E93] dark:text-[#737378]" aria-hidden="true" />
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={galleryInputRef}
-            type="file"
-            accept={AVATAR_ALLOWED_MIME_TYPES.join(',')}
-            className="hidden"
-            onChange={(e) => {
-              handleFileSelected(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
-          <input
-            ref={cameraInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            capture="user"
-            className="hidden"
-            onChange={(e) => {
-              handleFileSelected(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
+        <span
+          aria-hidden="true"
+          className="absolute bottom-0 end-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#FFFFFF] dark:border-[#151515] bg-[#FFF4EB] dark:bg-[#2E231B]"
+        >
+          <CameraDuotoneIcon className="h-[18px] w-[18px]" />
+        </span>
+      </button>
 
-          <button
-            type="button"
-            onClick={() => galleryInputRef.current?.click()}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-3.5 py-2 text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7900]"
-          >
-            <ImagePlus className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
-            <span>{value ? 'Remplacer' : 'Galerie'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => cameraInputRef.current?.click()}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-3.5 py-2 text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7900]"
-          >
-            <Camera className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
-            <span>Appareil photo</span>
-          </button>
-
-          {value ? (
-            <button
-              type="button"
-              onClick={handleRemovePhoto}
-              aria-label="Supprimer la photo de profil"
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#C62828]/40 bg-[#FEF2F2] dark:bg-[#450A0A]/40 px-3 py-2 text-[0.875rem] font-bold text-[#C62828] dark:text-[#FCA5A5] transition-colors hover:bg-[#FEE2E2]"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              <span>Supprimer</span>
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <button
+        type="button"
+        onClick={() => setIsSheetOpen(true)}
+        className="mt-2.5 cursor-pointer text-[14px] font-medium text-[#151515] dark:text-[#E5E5E5]"
+      >
+        {value ? 'Changer la photo' : 'Photo de profil'}{' '}
+        <span className="text-[13px] font-normal text-[#8E8E93] dark:text-[#9CA3AF]">
+          facultatif
+        </span>
+      </button>
 
       {activeError ? (
         <p
           role="alert"
-          className="mt-2.5 flex items-center gap-1.5 text-[0.875rem] font-medium text-[#C62828] dark:text-[#FCA5A5]"
+          className="mt-2 flex items-center gap-1.5 text-center text-[13px] font-medium text-[#C62828] dark:text-[#FCA5A5]"
         >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{activeError}</span>
         </p>
+      ) : null}
+
+      {/* Menu d'action : Galerie / Appareil photo / Supprimer */}
+      {isSheetOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choisir une photo de profil"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#151515]/50 sm:items-center sm:p-4"
+          onClick={() => setIsSheetOpen(false)}
+        >
+          <div
+            className="w-full max-w-[420px] rounded-t-[24px] bg-[#FFFFFF] dark:bg-[#1E1E20] px-4 pb-6 pt-3 text-[#151515] dark:text-[#FFFFFF] sm:rounded-[24px] sm:pb-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E5E5E5] dark:bg-[#3A3A3D] sm:hidden" />
+
+            <div className="mb-1 flex items-center justify-between px-1">
+              <h3 className="text-[17px] font-bold">Photo de profil</h3>
+              <button
+                type="button"
+                aria-label="Fermer"
+                onClick={() => setIsSheetOpen(false)}
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[#6E6E6E] hover:bg-[#F5F5F7] dark:hover:bg-[#2A2A2D]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="divide-y divide-[#ECECEC] dark:divide-[#2E2E30]">
+              <button
+                type="button"
+                onClick={() => galleryInputRef.current?.click()}
+                className="flex min-h-[56px] w-full cursor-pointer items-center gap-3.5 px-1 text-start text-[16px] font-medium text-[#151515] dark:text-[#FFFFFF] active:bg-[#F5F5F7] dark:active:bg-[#2A2A2D]"
+              >
+                <GalleryDuotoneIcon className="h-[24px] w-[24px]" />
+                <span>Galerie</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                className="flex min-h-[56px] w-full cursor-pointer items-center gap-3.5 px-1 text-start text-[16px] font-medium text-[#151515] dark:text-[#FFFFFF] active:bg-[#F5F5F7] dark:active:bg-[#2A2A2D]"
+              >
+                <CameraDuotoneIcon className="h-[24px] w-[24px]" />
+                <span>Appareil photo</span>
+              </button>
+
+              {value ? (
+                <button
+                  type="button"
+                  onClick={handleRemovePhoto}
+                  className="flex min-h-[56px] w-full cursor-pointer items-center gap-3.5 px-1 text-start text-[16px] font-medium text-[#C62828] dark:text-[#FCA5A5] active:bg-[#FEF2F2] dark:active:bg-[#450A0A]/30"
+                >
+                  <Trash2 className="h-[22px] w-[22px] shrink-0" aria-hidden="true" />
+                  <span>Supprimer</span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {/* Outil de recadrage interactif avant validation */}
@@ -298,11 +339,11 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Recadrer votre photo de profil"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#000000]/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#151515]/75 p-4"
         >
-          <div className="w-full max-w-md rounded-[24px] border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 text-[#000000] dark:text-[#FFFFFF] shadow-2xl">
+          <div className="w-full max-w-md rounded-[24px] border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 text-[#151515] dark:text-[#FFFFFF] shadow-2xl">
             <h3 className="text-[1.125rem] font-bold">Recadrer votre photo</h3>
-            <p className="mt-1 text-[0.875rem] text-[#4D4D4D] dark:text-[#CBD5E1]">
+            <p className="mt-1 text-[0.875rem] text-[#4A4A4A] dark:text-[#CBD5E1]">
               Glissez l’image et ajustez le zoom pour centrer votre visage.
             </p>
 
@@ -331,7 +372,7 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
                 setIsDragging(false);
                 dragStartRef.current = null;
               }}
-              className="relative mx-auto mt-4 h-64 w-64 cursor-grab touch-none overflow-hidden rounded-full border-4 border-[#FF7900] bg-[#000000] active:cursor-grabbing"
+              className="relative mx-auto mt-4 h-64 w-64 cursor-grab touch-none overflow-hidden rounded-full border-4 border-[#FF7A00] bg-[#151515] active:cursor-grabbing"
             >
               <img
                 ref={previewImgRef}
@@ -346,7 +387,7 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
             </div>
 
             <div className="mt-4 flex items-center gap-3">
-              <ZoomIn className="h-5 w-5 shrink-0 text-[#FF7900]" aria-hidden="true" />
+              <ZoomIn className="h-5 w-5 shrink-0 text-[#FF7A00]" aria-hidden="true" />
               <label htmlFor="avatar-zoom-slider" className="sr-only">
                 Niveau de zoom
               </label>
@@ -358,7 +399,7 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
                 step="0.05"
                 value={zoom}
                 onChange={(e) => setZoom(Number(e.target.value))}
-                className="h-2 flex-1 cursor-pointer accent-[#FF7900]"
+                className="h-2 flex-1 cursor-pointer accent-[#FF7A00]"
               />
               <button
                 type="button"
@@ -368,7 +409,7 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
                   setOffsetY(0);
                 }}
                 aria-label="Réinitialiser le recadrage"
-                className="flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg border border-[#D9D9D9] dark:border-[#334155] text-[#000000] dark:text-[#FFFFFF]"
+                className="flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg border border-[#E5E5E5] dark:border-[#2E2E2E] text-[#151515] dark:text-[#FFFFFF]"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -378,7 +419,7 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
               <button
                 type="button"
                 onClick={() => setCropSource(null)}
-                className="min-h-[48px] flex-1 cursor-pointer rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2] dark:bg-[#1E293B] px-4 font-bold text-[#000000] dark:text-[#FFFFFF]"
+                className="min-h-[48px] flex-1 cursor-pointer rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#262626] px-4 font-bold text-[#151515] dark:text-[#FFFFFF]"
               >
                 Annuler
               </button>
@@ -386,7 +427,7 @@ export const WebAvatarPickerCropper: React.FC<WebAvatarPickerCropperProps> = ({
                 type="button"
                 disabled={isProcessing}
                 onClick={() => void handleApplyCrop()}
-                className="inline-flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF7900] px-4 font-bold text-[#FFFFFF] hover:bg-[#FF922E] disabled:opacity-60"
+                className="inline-flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF7A00] px-4 font-bold text-[#FFFFFF] hover:bg-[#E86E00] disabled:opacity-60"
               >
                 <Check className="h-4 w-4" aria-hidden="true" />
                 <span>{isProcessing ? 'Traitement...' : 'Valider la photo'}</span>

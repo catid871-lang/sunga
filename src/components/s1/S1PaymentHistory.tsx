@@ -8,20 +8,20 @@ interface S1PaymentHistoryProps {
 
 export const S1PaymentHistory: React.FC<S1PaymentHistoryProps> = ({ transactions }) => {
   return (
-    <div className="rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-5 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#D9D9D9] pb-3">
+    <div className="rounded-2xl border-[1.5px] border-[#E5E5E5] bg-[#FFFFFF] p-5 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E5E5] pb-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#000000] text-[#FF7900]">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#151515] text-[#FF7A00]">
             <FileText className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="text-[1.125rem] font-bold text-[#000000]">Mes paiements S1</h3>
-            <p className="text-[0.8125rem] text-[#737373]">
+            <h3 className="text-[1.125rem] font-bold text-[#151515]">Mes paiements S1</h3>
+            <p className="text-[0.8125rem] text-[#6E6E6E]">
               Historique des transactions et règlements de démonstration
             </p>
           </div>
         </div>
-        <span className="rounded-xl border border-[#D9D9D9] bg-[#F2F2F2] px-3 py-1.5 text-[0.8125rem] font-bold text-[#000000]">
+        <span className="rounded-xl border border-[#E5E5E5] bg-[#F6F6F6] px-3 py-1.5 text-[0.8125rem] font-bold text-[#151515]">
           {transactions.length} opération{transactions.length > 1 ? 's' : ''}
         </span>
       </div>
@@ -29,7 +29,7 @@ export const S1PaymentHistory: React.FC<S1PaymentHistoryProps> = ({ transactions
       <div className="overflow-x-auto">
         <table className="w-full min-w-[500px] text-left text-[0.875rem]">
           <thead>
-            <tr className="border-b border-[#D9D9D9] text-[#737373]">
+            <tr className="border-b border-[#E5E5E5] text-[#6E6E6E]">
               <th className="pb-2.5 font-bold">Référence</th>
               <th className="pb-2.5 font-bold">Service concerné</th>
               <th className="pb-2.5 font-bold">Montant</th>
@@ -37,17 +37,17 @@ export const S1PaymentHistory: React.FC<S1PaymentHistoryProps> = ({ transactions
               <th className="pb-2.5 font-bold">Statut</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#D9D9D9]">
+          <tbody className="divide-y divide-[#E5E5E5]">
             {transactions.map((tx) => (
-              <tr key={tx.id} className="transition-colors hover:bg-[#F2F2F2]/50">
-                <td className="py-3 font-mono text-[0.8125rem] font-bold text-[#000000]">
+              <tr key={tx.id} className="transition-colors hover:bg-[#F6F6F6]/50">
+                <td className="py-3 font-mono text-[0.8125rem] font-bold text-[#151515]">
                   {tx.reference}
                 </td>
-                <td className="py-3 font-medium text-[#000000]">{tx.serviceName}</td>
-                <td className="py-3 font-bold text-[#FF7900]">
+                <td className="py-3 font-medium text-[#151515]">{tx.serviceName}</td>
+                <td className="py-3 font-bold text-[#FF7A00]">
                   {tx.amountFc.toLocaleString('fr-FR')} FC
                 </td>
-                <td className="py-3 text-[#737373]">{tx.dateLabel}</td>
+                <td className="py-3 text-[#6E6E6E]">{tx.dateLabel}</td>
                 <td className="py-3">
                   <span
                     className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[0.75rem] font-bold ${
@@ -67,8 +67,8 @@ export const S1PaymentHistory: React.FC<S1PaymentHistoryProps> = ({ transactions
         </table>
       </div>
 
-      <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#F2F2F2] p-3 text-[0.75rem] text-[#737373]">
-        <ShieldAlert className="h-4 w-4 shrink-0 text-[#FF7900]" />
+      <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#F6F6F6] p-3 text-[0.75rem] text-[#6E6E6E]">
+        <ShieldAlert className="h-4 w-4 shrink-0 text-[#FF7A00]" />
         <span>
           Avertissement : SUNGA ne conserve aucun fonds financier. Toutes les opérations sont des références de simulation locale en attendant l&apos;intégration des passerelles bancaires et Mobile Money partenaires.
         </span>

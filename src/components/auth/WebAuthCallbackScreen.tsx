@@ -201,15 +201,15 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
       <WebGlassCard maxWidthClass="max-w-[500px]">
         {phase === 'verifying' || phase === 'finalizing' ? (
           <div className="py-6 text-center">
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FF7900]/12 text-[#FF7900]">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FF7A00]/12 text-[#FF7A00]">
               <Loader2 className="h-7 w-7 animate-spin" aria-hidden="true" />
             </div>
-            <h1 className="text-[1.375rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+            <h1 className="text-[1.375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
               {phase === 'verifying'
                 ? 'Vérification de votre lien e-mail...'
                 : 'Finalisation de votre espace SUNGA...'}
             </h1>
-            <p className="mt-2 text-[0.9375rem] leading-6 text-[#4D4D4D] dark:text-[#CBD5E1]">
+            <p className="mt-2 text-[0.9375rem] leading-6 text-[#4A4A4A] dark:text-[#CBD5E1]">
               {phase === 'verifying'
                 ? 'Nous validons votre confirmation auprès de Supabase Auth.'
                 : 'Votre adresse e-mail est confirmée. Nous préparons votre profil sécurisé.'}
@@ -221,12 +221,12 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
               <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FEF2F2] text-[#C62828]">
                 <AlertCircle className="h-7 w-7" aria-hidden="true" />
               </div>
-              <h1 className="text-[1.375rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
+              <h1 className="text-[1.375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
                 {confirmedUser
                   ? 'Finalisation du profil interrompue'
                   : 'Lien de confirmation expiré ou invalide'}
               </h1>
-              <p className="mt-2 text-[0.9375rem] leading-6 text-[#4D4D4D] dark:text-[#CBD5E1]">
+              <p className="mt-2 text-[0.9375rem] leading-6 text-[#4A4A4A] dark:text-[#CBD5E1]">
                 {errorMessage ||
                   'Ce lien ne permet pas de confirmer votre session. Demandez un nouvel e-mail ci-dessous.'}
               </p>
@@ -237,7 +237,7 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => void completeVerifiedUserFlow(confirmedUser, false)}
-                  className="flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#FF7900] px-5 font-bold text-[#FFFFFF] hover:bg-[#FF922E]"
+                  className="flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#FF7A00] px-5 font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
                 >
                   <ShieldCheck className="h-5 w-5" aria-hidden="true" />
                   <span>Réessayer la création du profil</span>
@@ -245,7 +245,7 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => void completeVerifiedUserFlow(confirmedUser, true)}
-                  className="flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] px-5 text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF] hover:border-[#FF7900]"
+                  className="flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] px-5 text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00]"
                 >
                   Continuer sans photo de profil
                 </button>
@@ -255,13 +255,13 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
                 <div>
                   <label
                     htmlFor="callback-resend-email"
-                    className="mb-1.5 block text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF]"
+                    className="mb-1.5 block text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
                   >
                     Recevoir un nouveau lien de confirmation
                   </label>
-                  <div className="flex min-h-[50px] items-center rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C] px-3.5">
+                  <div className="flex min-h-[50px] items-center rounded-2xl border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#121A2C] px-3.5">
                     <Mail
-                      className="mr-2.5 h-5 w-5 shrink-0 text-[#737373]"
+                      className="mr-2.5 h-5 w-5 shrink-0 text-[#6E6E6E]"
                       aria-hidden="true"
                     />
                     <input
@@ -270,7 +270,7 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
                       value={resendEmail}
                       onChange={(e) => setResendEmail(e.target.value)}
                       placeholder="exemple@domaine.com"
-                      className="w-full bg-transparent text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] focus:outline-none"
+                      className="w-full bg-transparent text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -278,10 +278,10 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
                 {resendFeedback ? (
                   <div
                     role="status"
-                    className="flex items-start gap-2 rounded-xl border border-[#FF7900] bg-[#FF7900]/10 p-3 text-[0.875rem] text-[#000000] dark:text-[#FFFFFF]"
+                    className="flex items-start gap-2 rounded-xl border border-[#FF7A00] bg-[#FF7A00]/10 p-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF]"
                   >
                     <CheckCircle2
-                      className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7900]"
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7A00]"
                       aria-hidden="true"
                     />
                     <span>{resendFeedback}</span>
@@ -302,7 +302,7 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
                   disabled={
                     resendLoading || resendCooldown > 0 || !isValidEmail(resendEmail)
                   }
-                  className="flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#FF7900] px-5 font-bold text-[#FFFFFF] hover:bg-[#FF922E] disabled:cursor-not-allowed disabled:opacity-55"
+                  className="flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#FF7A00] px-5 font-bold text-[#FFFFFF] hover:bg-[#E86E00] disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {resendLoading ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -326,7 +326,7 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
                 }
                 onNavigateToLogin(resendEmail || undefined);
               }}
-              className="mt-4 flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] px-5 text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF] hover:border-[#FF7900]"
+              className="mt-4 flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-2xl border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] px-5 text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00]"
             >
               Retour à la connexion
             </button>

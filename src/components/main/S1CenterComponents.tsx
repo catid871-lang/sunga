@@ -1,21 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
-  Award,
-  Bell,
-  Compass,
-  CreditCard,
+  ArrowLeft,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  Code,
   FileText,
-  Layers,
   Lock,
   LogIn,
   LogOut,
-  MessageSquare,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
-  Store,
+  Upload,
   X,
 } from 'lucide-react';
 import { UserProfileState } from '../../data/sungaMockData';
@@ -32,57 +31,81 @@ import {
 } from '../../services/sungaOneService';
 import {
   canAccessSungaOneProviderFeatures,
+  canCreatePromotionCampaign,
+  canSubmitVerificationRequest,
+  formatS1DualPrice,
   getOfferByCode,
+  getZralalaSummary,
+  isDateStillValid,
+  S1_FIXED_USD_TO_FC_RATE,
+  S1_ORDER_STATUS_LABELS,
+  S1_PAYMENT_NOT_CONFIGURED_MESSAGE,
+  S1_PAYMENT_PROVIDERS,
   S1_REFERENCE_CATALOG,
+  S1_VERIFICATION_STATUS_LABELS,
   S1AbsenceSettingsRecord,
   S1CatalogOffer,
   S1EligibleContentItem,
+  S1EntitlementRecord,
+  S1NotificationItem,
   S1OrderRecord,
+  S1OrderStatus,
 } from '../../utils/sungaOneRules';
+import { S1Logo } from '../S1Logo';
+import { S1Badge } from '../S1Badge';
+import { VerifiedBlueBadge } from '../VerifiedBlueBadge';
+import { S1SkeletonLoader } from '../s1/S1SkeletonLoader';
+import { S1CreateOrderScreen, S1PaymentScreen } from '../s1/S1OrderAndPaymentViews';
 import {
-  S1AbsenceMessageScreen,
-  S1CatalogScreen,
-  S1CreateOrderScreen,
-  S1DiscoveryScreen,
-  S1Logo,
-  S1MyEntitlementsScreen,
-  S1NotificationsScreen,
-  S1OfferDetailScreen,
-  S1OneProductScreen,
   S1OneVerifiedScreen,
+  S1OneProductScreen,
   S1OneZralalaScreen,
-  S1OrdersHistoryScreen,
-  S1PaymentScreen,
-  S1SkeletonLoader,
-} from '../s1';
+  S1AbsenceMessageScreen,
+} from '../s1/S1EntitlementsAndToolsViews';
 
-export type S1ScreenId =
-  | 'discovery'
-  | 'catalog'
-  | 'detail'
+export type S1FintechSpaceId = 'apercu' | 'offres' | 'activite' | 'services_pro';
+export type S1FintechSubView =
+  | 'apercu_home'
+  | 'offres_list'
+  | 'offer_detail'
   | 'create_order'
-  | 'payment'
-  | 'orders'
-  | 'entitlements'
-  | 'one_product'
-  | 'one_verified'
-  | 'one_zralala'
-  | 'absence'
+  | 'payment_pay'
+  | 'activite_list'
+  | 'services_list'
+  | 'one_product_mgr'
+  | 'one_verified_mgr'
+  | 'one_zralala_mgr'
+  | 'absence_mgr'
   | 'notifications';
+
+export type S1ScreenId = S1FintechSubView;
 
 interface S1CenterScreenProps {
   profile: UserProfileState;
   onClose: () => void;
   onUpdateProfile?: (next: UserProfileState) => void;
-  initialScreen?: S1ScreenId;
+  initialScreen?: S1FintechSubView;
 }
 
 export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
   profile,
   onClose,
-  initialScreen = 'discovery',
+  initialScreen = 'apercu_home',
 }) => {
-  const [activeScreen, setActiveScreen] = useState<S1ScreenId>(initialScreen);
+  const init = initialScreen as string;
+  const initialSpace: S1FintechSpaceId =
+    init === 'offres_list' || init === 'offer_detail' || init === 'create_order' || init === 'one_product_mgr' || init === 'one_verified_mgr' || init === 'one_zralala_mgr' || init === 'catalog'
+      ? 'offres'
+      : init === 'payment_pay' || init === 'payments_hub' || init === 'activite_list' || init === 'orders_history' || init === 'payment' || init === 'orders'
+        ? 'activite'
+        : init === 'services_list' || init === 'absence_mgr' || init === 'absence' || init === 'entitlements'
+          ? 'services_pro'
+          : 'apercu';
+
+  const [activeSpace, setActiveSpace] = useState<S1FintechSpaceId>(initialSpace);
+  const [subView, setSubView] = useState<S1FintechSubView>(
+    init === 'discovery' ? 'apercu_home' : init === 'entitlements' ? 'services_list' : (initialScreen as S1FintechSubView),
+  );
   const [selectedOffer, setSelectedOffer] = useState<S1CatalogOffer>(
     S1_REFERENCE_CATALOG[0],
   );
@@ -109,6 +132,7 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [showTechDiagnostics, setShowTechDiagnostics] = useState(false);
 
   const isProviderAllowed = canAccessSungaOneProviderFeatures(profile.accountType);
 
@@ -146,7 +170,6 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
   const catalog = snapshot?.catalog ?? S1_REFERENCE_CATALOG;
   const orders = snapshot?.orders ?? [];
   const entitlements = snapshot?.entitlements ?? [];
-  const notifications = snapshot?.notifications ?? [];
   const absenceSettings = snapshot?.absenceSettings ?? {
     enabled: false,
     message: '',
@@ -165,7 +188,7 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
     const items: S1EligibleContentItem[] = [
       {
         id: 'profile-main-card',
-        title: `${profile.providerDetails.mainProfession} — Carte principale`,
+        title: `${profile.providerDetails.mainProfession} — Profil`,
         mediaType: profile.providerDetails.promotionMediaType === 'video' ? 'video' : 'photo',
         mediaUrl: profile.providerDetails.promotionMediaUrl || '/assets/sunga/prov-2-photo.svg',
         subtitle: `${profile.commune} · ${profile.quartier}`,
@@ -177,30 +200,21 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
         title: profile.providerDetails.videoDemoLabel,
         mediaType: 'video',
         mediaUrl: profile.providerDetails.promotionMediaUrl || '/assets/sunga/prov-2-photo.svg',
-        subtitle: 'Vidéo de présentation professionnelle',
+        subtitle: 'Vidéo de présentation',
       });
     }
-    profile.providerDetails.portfolioLabels.forEach((label, index) => {
-      items.push({
-        id: `portfolio-${index + 1}`,
-        title: label,
-        mediaType: 'photo',
-        mediaUrl: '/assets/sunga/prov-2-photo.svg',
-        subtitle: 'Réalisation publiée sur votre profil',
-      });
-    });
     return items;
   }, [profile]);
 
   const openOfferDetails = (offer: S1CatalogOffer) => {
     setSelectedOffer(offer);
-    setActiveScreen('detail');
+    setSubView('offer_detail');
   };
 
   const openCreateOrder = (offer: S1CatalogOffer) => {
     setSelectedOffer(offer);
     setOrderError(null);
-    setActiveScreen('create_order');
+    setSubView('create_order');
   };
 
   const handleConfirmCreateOrder = async (payload: {
@@ -230,7 +244,8 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
 
     setActivePendingOrder(res.order);
     await loadSnapshot();
-    setActiveScreen('payment');
+    setActiveSpace('activite');
+    setSubView('payment_pay');
   };
 
   const handleSubmitDossier = async (input: {
@@ -254,12 +269,10 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
     setIsSubmittingVerif(false);
 
     if (!res.success) {
-      setVerifFeedback(res.errorMessage || 'Échec du dépôt de dossier.');
+      setVerifFeedback(res.errorMessage || 'Échec du dépôt.');
       return;
     }
-    setVerifFeedback(
-      "Dossier transmis avec succès. Son statut est « En attente d'examen » par l'équipe SUNGA.",
-    );
+    setVerifFeedback('Dossier transmis avec succès. En attente d’examen.');
     await loadSnapshot();
   };
 
@@ -271,12 +284,10 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
     setIsSavingAbsence(false);
 
     if (!res.success) {
-      setAbsenceError(res.errorMessage || "Échec de l'enregistrement serveur.");
+      setAbsenceError(res.errorMessage || "Échec de l'enregistrement.");
       return;
     }
-    setAbsenceSuccess(
-      "Paramètres du message d'absence enregistrés sur Supabase.",
-    );
+    setAbsenceSuccess("Message d'absence enregistré.");
     await loadSnapshot();
   };
 
@@ -290,9 +301,7 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
     });
     setIsSigningIn(false);
     if (!res.success) {
-      setAuthError(
-        res.errorMessage || 'Adresse e-mail ou mot de passe incorrect.',
-      );
+      setAuthError(res.errorMessage || 'Identifiants incorrects.');
       return;
     }
     setShowAuthForm(false);
@@ -305,177 +314,132 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
     await loadSnapshot();
   };
 
-  const navItems: { id: S1ScreenId; label: string; icon: typeof Compass }[] = [
-    { id: 'discovery', label: 'Découverte', icon: Compass },
-    { id: 'catalog', label: 'Catalogue', icon: Store },
-    { id: 'entitlements', label: 'Mes avantages', icon: Award },
-    { id: 'one_product', label: 'ONE PRODUCT', icon: Sparkles },
-    { id: 'one_verified', label: 'ONE VERIFIED', icon: ShieldCheck },
-    { id: 'one_zralala', label: 'ONE ZRALALA', icon: Layers },
-    { id: 'absence', label: 'Absence', icon: MessageSquare },
-    { id: 'orders', label: 'Commandes', icon: FileText },
-    { id: 'payment', label: 'Paiement', icon: CreditCard },
-    { id: 'notifications', label: 'Notifications', icon: Bell },
+  const spaces: { id: S1FintechSpaceId; label: string; defaultSub: S1FintechSubView }[] = [
+    { id: 'apercu', label: 'Aperçu', defaultSub: 'apercu_home' },
+    { id: 'offres', label: 'Offres', defaultSub: 'offres_list' },
+    { id: 'activite', label: 'Activité', defaultSub: 'activite_list' },
+    { id: 'services_pro', label: 'Services Pro', defaultSub: 'services_list' },
   ];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#000000]/65 p-0 sm:items-center sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="s1-center-title"
-        className="flex max-h-[95dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[24px] border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0D1322] text-[#000000] dark:text-[#FFFFFF] shadow-[0_20px_50px_rgba(0,0,0,0.35)] sm:rounded-[24px]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* En-tête officiel SUNGA ONE */}
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D9D9D9] dark:border-[#2D3748] bg-[#000000] px-5 py-4 text-[#FFFFFF]">
-          <div className="flex items-center gap-3">
-            <S1Logo size="lg" variant="icon" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2
-                  id="s1-center-title"
-                  className="text-[1.125rem] sm:text-[1.25rem] font-bold uppercase tracking-wider text-[#FFFFFF]"
-                >
-                  SUNGA ONE
-                </h2>
-                <span className="rounded bg-[#FF7900] px-2 py-0.5 text-[0.6875rem] font-bold text-[#FFFFFF]">
-                  Espace Pro Kinshasa
-                </span>
-              </div>
-              <p className="text-[0.8125rem] text-[#CBD5E1]">
-                Plus de visibilité, plus de confiance, plus d&apos;opportunités
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#FFFFFF] dark:bg-[#151515] sm:items-center sm:justify-center sm:bg-[#151515]/65 sm:p-4">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-[#FFFFFF] dark:bg-[#151515] text-[#151515] dark:text-[#FFFFFF] sm:max-h-[92dvh] sm:max-w-4xl sm:rounded-2xl sm:border sm:border-[#E5E5E5] dark:sm:border-[#2E2E2E] sm:shadow-2xl">
+        {/* En-tête épuré et compact (style fintech) */}
+        <header className="flex items-center justify-between gap-3 border-b border-[#EFEFEF] dark:border-[#2A2A2A] px-4 sm:px-6 py-3.5 bg-[#FFFFFF] dark:bg-[#151515]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <S1Logo size="sm" variant="icon" />
+            <div className="min-w-0">
+              <h1 className="truncate text-[1rem] sm:text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                SUNGA ONE
+              </h1>
+              <p className="truncate text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                Paiements & Services Pro
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {snapshot?.isConnected ? (
-              snapshot.isAuthenticated ? (
-                <button
-                  type="button"
-                  onClick={handleSupabaseLogout}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#334155] bg-[#1E293B] px-3 py-1.5 text-[0.75rem] font-bold text-[#FFFFFF] hover:border-[#FF7900]"
-                >
-                  <LogOut className="h-3.5 w-3.5 text-[#FF7900]" aria-hidden="true" />
-                  <span className="hidden sm:inline">{snapshot.userEmail || 'Connecté'}</span>
-                  <span className="sm:hidden">Déconnexion</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowAuthForm((v) => !v)}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF7900] px-3 py-1.5 text-[0.75rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E]"
-                >
-                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Connexion Supabase</span>
-                </button>
-              )
+          <div className="flex shrink-0 items-center gap-2">
+            {snapshot?.isConnected && !snapshot.isAuthenticated ? (
+              <button
+                type="button"
+                onClick={() => setShowAuthForm((v) => !v)}
+                className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[#FF7A00] px-3 py-1 text-[0.75rem] font-bold text-[#FFFFFF]"
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Connexion</span>
+              </button>
+            ) : snapshot?.isAuthenticated ? (
+              <button
+                type="button"
+                onClick={handleSupabaseLogout}
+                className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] px-3 py-1 text-[0.75rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
+              >
+                <LogOut className="h-3.5 w-3.5 text-[#FF7A00]" aria-hidden="true" />
+                <span>Déconnexion</span>
+              </button>
             ) : null}
 
             <button
               type="button"
-              onClick={() => void loadSnapshot()}
-              aria-label="Actualiser les données SUNGA ONE"
-              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-[#334155] bg-[#FFFFFF]/10 text-[#FFFFFF] hover:border-[#FF7900]"
-            >
-              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
               onClick={onClose}
-              aria-label="Fermer SUNGA ONE"
-              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-[#334155] bg-[#FFFFFF]/10 text-[#FFFFFF] hover:border-[#FF7900] hover:bg-[#FF7900]"
+              aria-label="Fermer"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[#151515] dark:text-[#FFFFFF] hover:bg-[#F5F5F5] dark:hover:bg-[#262626]"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         </header>
 
-        {/* Garde d'autorisation stricte : Clients exclus de la gestion commerciale Prestataire */}
+        {/* Garde d'autorisation stricte */}
         {!isProviderAllowed ? (
           <div className="flex-1 overflow-y-auto p-6">
-            <div className="mx-auto max-w-xl rounded-2xl border-[1.5px] border-[#FF7900] bg-[#FFF4EA] dark:bg-[#191A24] p-6 space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#000000] text-[#FF7900]">
-                  <Lock className="h-6 w-6" aria-hidden="true" />
-                </div>
-                <div>
-                  <h3 className="text-[1.125rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-                    Espace réservé aux comptes Prestataire
-                  </h3>
-                  <p className="text-[0.875rem] text-[#4D4D4D] dark:text-[#CBD5E1]">
-                    SUNGA ONE concerne uniquement la visibilité et la vérification des prestataires.
-                  </p>
-                </div>
-              </div>
-              <p className="text-[0.9375rem] leading-relaxed text-[#000000] dark:text-[#E2E8F0]">
-                En tant que compte Client, la consultation des profils, la recherche de prestataires,
-                la messagerie et le contact restent entièrement gratuits et sans limitation.
+            <div className="mx-auto max-w-md py-12 text-center space-y-4">
+              <Lock className="mx-auto h-10 w-10 text-[#FF7A00]" />
+              <h2 className="text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                Espace réservé aux prestataires
+              </h2>
+              <p className="text-[0.875rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                SUNGA ONE gère les services commerciaux et paiements professionnels. Les comptes clients profitent de toutes les recherches et missions gratuitement.
               </p>
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[46px] w-full cursor-pointer rounded-xl bg-[#FF7900] px-4 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF]"
+                className="min-h-[42px] w-full cursor-pointer rounded-full bg-[#FF7A00] px-4 font-bold text-[#FFFFFF]"
               >
-                Revenir à mon espace Client gratuit
+                Retour à l&apos;accueil
               </button>
             </div>
           </div>
         ) : (
           <>
-            {/* Navigation des 12 écrans SUNGA ONE */}
+            {/* Navigation principale à 3 destinations + Services Pro */}
             <nav
               aria-label="Navigation SUNGA ONE"
-              className="flex gap-2 overflow-x-auto border-b border-[#D9D9D9] dark:border-[#2D3748] bg-[#F2F2F2] dark:bg-[#121829] px-4 py-2.5 scrollbar-none"
+              className="flex border-b border-[#EFEFEF] dark:border-[#2A2A2A] px-4 sm:px-6 gap-6 bg-[#FFFFFF] dark:bg-[#151515]"
             >
-              {navItems.map((tab) => {
-                const active =
-                  activeScreen === tab.id ||
-                  (tab.id === 'catalog' && activeScreen === 'detail') ||
-                  (tab.id === 'orders' && activeScreen === 'create_order');
-                const Icon = tab.icon;
+              {spaces.map((space) => {
+                const active = activeSpace === space.id;
                 return (
                   <button
-                    key={tab.id}
+                    key={space.id}
                     type="button"
-                    onClick={() => setActiveScreen(tab.id)}
-                    className={`flex shrink-0 min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-[0.8125rem] font-bold transition-colors ${
+                    onClick={() => {
+                      setActiveSpace(space.id);
+                      setSubView(space.defaultSub);
+                    }}
+                    className={`relative min-h-[44px] cursor-pointer py-3 text-[0.875rem] font-bold transition-colors ${
                       active
-                        ? 'bg-[#FF7900] text-[#FFFFFF]'
-                        : 'border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] text-[#000000] dark:text-[#FFFFFF] hover:border-[#FF7900]'
+                        ? 'text-[#FF7A00]'
+                        : 'text-[#6E6E6E] dark:text-[#A3A3A3] hover:text-[#151515] dark:hover:text-[#FFFFFF]'
                     }`}
                   >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    <span>{tab.label}</span>
+                    <span>{space.label}</span>
+                    {active ? (
+                      <span className="absolute bottom-0 start-0 end-0 h-[2px] bg-[#FF7A00]" />
+                    ) : null}
                   </button>
                 );
               })}
             </nav>
 
-            {/* Contenu principal défilant */}
-            <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
-              {/* Formulaire de connexion Supabase par e-mail + mot de passe */}
+            {/* Contenu principal sans cartes superflues */}
+            <div className="flex-1 space-y-6 overflow-y-auto p-4 sm:p-6 pb-16">
               {showAuthForm && snapshot?.isConnected && !snapshot.isAuthenticated ? (
                 <form
                   onSubmit={handleSupabasePasswordSignIn}
-                  className="rounded-2xl border-[1.5px] border-[#FF7900] bg-[#FFF4EA]/50 dark:bg-[#191A24] p-4 space-y-3"
+                  className="space-y-3 rounded-2xl border border-[#FF7A00]/40 bg-[#FFF4EB] dark:bg-[#2B1C11] p-4"
                 >
-                  <p className="text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-                    Connexion Supabase (e-mail et mot de passe)
+                  <p className="text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                    Connexion Supabase (e-mail & mot de passe)
                   </p>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <input
                       type="email"
                       required
                       value={authEmail}
                       onChange={(e) => setAuthEmail(e.target.value)}
-                      placeholder="Email du compte prestataire"
-                      className="min-h-[44px] rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-3 text-[0.875rem] text-[#000000] dark:text-[#FFFFFF]"
+                      placeholder="E-mail"
+                      className="min-h-[40px] rounded-xl border border-[#E5E5E5] bg-[#FFFFFF] px-3 text-[0.875rem] text-[#151515]"
                     />
                     <input
                       type="password"
@@ -483,26 +447,22 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
                       value={authPassword}
                       onChange={(e) => setAuthPassword(e.target.value)}
                       placeholder="Mot de passe"
-                      className="min-h-[44px] rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-3 text-[0.875rem] text-[#000000] dark:text-[#FFFFFF]"
+                      className="min-h-[40px] rounded-xl border border-[#E5E5E5] bg-[#FFFFFF] px-3 text-[0.875rem] text-[#151515]"
                     />
                   </div>
-                  {authError ? (
-                    <p className="text-[0.8125rem] font-bold text-[#B91C1C]">
-                      {authError}
-                    </p>
-                  ) : null}
-                  <div className="flex flex-wrap gap-2">
+                  {authError ? <p className="text-[0.75rem] font-bold text-[#B42318]">{authError}</p> : null}
+                  <div className="flex gap-2 pt-1">
                     <button
                       type="submit"
                       disabled={isSigningIn}
-                      className="min-h-[44px] cursor-pointer rounded-xl bg-[#FF7900] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF]"
+                      className="min-h-[38px] cursor-pointer rounded-full bg-[#FF7A00] px-4 text-[0.8125rem] font-bold text-[#FFFFFF]"
                     >
                       {isSigningIn ? 'Connexion...' : 'Se connecter'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowAuthForm(false)}
-                      className="min-h-[44px] cursor-pointer rounded-xl border border-[#D9D9D9] px-4 py-2 text-[0.875rem] font-bold"
+                      className="min-h-[38px] cursor-pointer rounded-full px-3 text-[0.8125rem] font-semibold text-[#6E6E6E]"
                     >
                       Annuler
                     </button>
@@ -510,180 +470,464 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
                 </form>
               ) : null}
 
-              {/* Alerte honnête si la clé publique Supabase n'est pas encore configurée */}
               {snapshot?.configError ? (
-                <div
-                  role="status"
-                  className="flex items-start gap-2.5 rounded-2xl border border-[#FF7900] bg-[#FFF4EA] dark:bg-[#FF7900]/15 p-4 text-[0.875rem] text-[#000000] dark:text-[#FFFFFF]"
-                >
-                  <ShieldAlert
-                    className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7900]"
-                    aria-hidden="true"
-                  />
+                <div role="status" className="flex items-start gap-2 text-[0.8125rem] text-[#B42318]">
+                  <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
                   <span>{snapshot.configError}</span>
                 </div>
               ) : null}
 
               {loadError ? (
-                <div
-                  role="alert"
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-[#EF4444] bg-[#EF4444]/10 p-4 text-[0.875rem] font-medium text-[#B91C1C] dark:text-[#FCA5A5]"
-                >
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>{loadError}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void loadSnapshot()}
-                    className="cursor-pointer rounded-lg bg-[#B91C1C] px-3 py-1.5 text-[0.75rem] font-bold text-[#FFFFFF]"
-                  >
+                <div role="alert" className="flex items-center justify-between gap-2 text-[0.8125rem] text-[#B42318]">
+                  <span>{loadError}</span>
+                  <button type="button" onClick={() => void loadSnapshot()} className="font-bold underline cursor-pointer">
                     Réessayer
                   </button>
                 </div>
               ) : null}
 
               {verifFeedback ? (
-                <div
-                  role="status"
-                  className="rounded-xl border border-[#FF7900] bg-[#FFF4EA] dark:bg-[#FF7900]/15 px-4 py-3 text-[0.875rem] font-medium text-[#000000] dark:text-[#FFFFFF]"
-                >
+                <div role="status" className="rounded-xl bg-[#FFF4EB] dark:bg-[#2B1C11] p-3 text-[0.8125rem] font-medium text-[#151515] dark:text-[#FFFFFF]">
                   {verifFeedback}
                 </div>
               ) : null}
 
               {isLoading ? (
-                <S1SkeletonLoader lines={4} />
+                <S1SkeletonLoader lines={3} />
               ) : (
                 <>
-                  {/* Écran 1 : Découverte SUNGA ONE */}
-                  {activeScreen === 'discovery' ? (
-                    <S1DiscoveryScreen
-                      catalog={catalog}
-                      onDiscoverOffer={openOfferDetails}
-                      onChooseOffer={openCreateOrder}
-                      onOpenCatalog={() => setActiveScreen('catalog')}
-                    />
+                  {/* 1. APERÇU */}
+                  {subView === 'apercu_home' && activeSpace === 'apercu' ? (
+                    <div className="space-y-6">
+                      <div className="space-y-1">
+                        <h2 className="text-[1.5rem] font-extrabold text-[#151515] dark:text-[#FFFFFF] tracking-tight">
+                          SUNGA ONE
+                        </h2>
+                        <p className="text-[0.9375rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                          Vos services et paiements.
+                        </p>
+                      </div>
+
+                      <ul className="divide-y divide-[#EFEFEF] dark:divide-[#2A2A2A]">
+                        <li>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveSpace('offres');
+                              setSubView('offres_list');
+                            }}
+                            className="flex w-full cursor-pointer items-center justify-between py-3.5 text-start hover:opacity-75 transition-opacity"
+                          >
+                            <span className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                              Découvrir les offres
+                            </span>
+                            <ChevronRight className="h-4 w-4 text-[#6E6E6E]" aria-hidden="true" />
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveSpace('activite');
+                              setSubView('activite_list');
+                            }}
+                            className="flex w-full cursor-pointer items-center justify-between py-3.5 text-start hover:opacity-75 transition-opacity"
+                          >
+                            <span className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                              Voir mes paiements
+                            </span>
+                            <ChevronRight className="h-4 w-4 text-[#6E6E6E]" aria-hidden="true" />
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveSpace('activite');
+                              setSubView('activite_list');
+                            }}
+                            className="flex w-full cursor-pointer items-center justify-between py-3.5 text-start hover:opacity-75 transition-opacity"
+                          >
+                            <span className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                              Voir mes commandes ({orders.length})
+                            </span>
+                            <ChevronRight className="h-4 w-4 text-[#6E6E6E]" aria-hidden="true" />
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveSpace('services_pro');
+                              setSubView('services_list');
+                            }}
+                            className="flex w-full cursor-pointer items-center justify-between py-3.5 text-start hover:opacity-75 transition-opacity"
+                          >
+                            <span className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                              Services Pro & Avantages
+                            </span>
+                            <ChevronRight className="h-4 w-4 text-[#6E6E6E]" aria-hidden="true" />
+                          </button>
+                        </li>
+                      </ul>
+                    </div>
                   ) : null}
 
-                  {/* Écran 2 : Catalogue des offres */}
-                  {activeScreen === 'catalog' ? (
-                    <S1CatalogScreen
-                      catalog={catalog}
-                      onDiscoverOffer={openOfferDetails}
-                      onChooseOffer={openCreateOrder}
-                    />
+                  {/* 2. OFFRES */}
+                  {activeSpace === 'offres' && subView === 'offres_list' ? (
+                    <div className="space-y-6">
+                      <div className="space-y-1">
+                        <h2 className="text-[1.375rem] font-extrabold text-[#151515] dark:text-[#FFFFFF]">
+                          Catalogue des offres
+                        </h2>
+                        <p className="text-[0.875rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                          Mises en avant et abonnements professionnels.
+                        </p>
+                      </div>
+
+                      <ul className="divide-y divide-[#EFEFEF] dark:divide-[#2A2A2A]">
+                        {catalog.map((offer) => (
+                          <li key={offer.code} className="py-4">
+                            <div className="flex items-start justify-between gap-4">
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-baseline gap-2">
+                                  <p className="font-bold text-[1rem] text-[#151515] dark:text-[#FFFFFF]">
+                                    {offer.name}
+                                  </p>
+                                  <span className="text-[0.75rem] font-semibold text-[#FF7A00]">
+                                    {offer.priceUsd} USD · {offer.priceFc.toLocaleString('fr-FR')} FC
+                                  </span>
+                                </div>
+                                <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3] line-clamp-1">
+                                  {offer.description}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openOfferDetails(offer)}
+                                  className="min-h-[36px] cursor-pointer rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] px-3.5 py-1 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00]"
+                                >
+                                  Découvrir
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openCreateOrder(offer)}
+                                  className="min-h-[36px] cursor-pointer rounded-full bg-[#FF7A00] px-3.5 py-1 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+                                >
+                                  Choisir
+                                </button>
+                              </div>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   ) : null}
 
-                  {/* Écran 3 : Détails d'une offre */}
-                  {activeScreen === 'detail' ? (
-                    <S1OfferDetailScreen
-                      offer={selectedOffer}
-                      onBack={() => setActiveScreen('catalog')}
-                      onSubscribe={openCreateOrder}
-                    />
+                  {subView === 'offer_detail' ? (
+                    <div className="space-y-5">
+                      <button
+                        type="button"
+                        onClick={() => setSubView('offres_list')}
+                        className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                        <span>Retour aux offres</span>
+                      </button>
+
+                      <div className="space-y-4">
+                        <div>
+                          <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[#FF7A00]">
+                            Détail de l&apos;offre
+                          </p>
+                          <h2 className="mt-1 text-[1.25rem] font-extrabold text-[#151515] dark:text-[#FFFFFF]">
+                            {selectedOffer.name}
+                          </h2>
+                          <p className="mt-1 text-[1.125rem] font-bold text-[#FF7A00] tabular-nums">
+                            {formatS1DualPrice(selectedOffer)} · {selectedOffer.durationLabel}
+                          </p>
+                        </div>
+
+                        <p className="text-[0.9375rem] leading-relaxed text-[#4A4A4A] dark:text-[#D4D4D4]">
+                          {selectedOffer.description}
+                        </p>
+
+                        <div className="space-y-2 pt-2">
+                          <p className="text-[0.8125rem] font-bold uppercase tracking-wide text-[#151515] dark:text-[#FFFFFF]">
+                            Avantages essentiels
+                          </p>
+                          <ul className="space-y-1.5 text-[0.875rem] text-[#4A4A4A] dark:text-[#D4D4D4]">
+                            {selectedOffer.advantages.map((adv) => (
+                              <li key={adv}>• {adv}</li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div className="pt-4">
+                          <button
+                            type="button"
+                            onClick={() => openCreateOrder(selectedOffer)}
+                            className="min-h-[46px] w-full cursor-pointer rounded-full bg-[#FF7A00] px-4 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+                          >
+                            Créer la commande
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   ) : null}
 
-                  {/* Écran 4 : Création d'une commande */}
-                  {activeScreen === 'create_order' ? (
+                  {subView === 'create_order' ? (
                     <S1CreateOrderScreen
                       offer={selectedOffer}
                       eligibleContents={eligibleContents}
                       isSubmitting={isSubmittingOrder}
                       errorMessage={orderError}
-                      onBack={() => setActiveScreen('detail')}
+                      onBack={() => setSubView('offer_detail')}
                       onConfirmCreateOrder={handleConfirmCreateOrder}
                     />
                   ) : null}
 
-                  {/* Écran 5 : Paiement */}
-                  {activeScreen === 'payment' ? (
+                  {/* 3. ACTIVITÉ (Paiements & Commandes) */}
+                  {activeSpace === 'activite' || subView === 'activite_list' ? (
+                    <div className="space-y-6">
+                      <div className="space-y-1">
+                        <h2 className="text-[1.375rem] font-extrabold text-[#151515] dark:text-[#FFFFFF]">
+                          Activité
+                        </h2>
+                        <p className="text-[0.875rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                          Paiements et commandes SUNGA ONE.
+                        </p>
+                      </div>
+
+                      {/* Sous-section Paiements */}
+                      <div className="space-y-3">
+                        <h3 className="text-[1rem] font-bold text-[#151515] dark:text-[#FFFFFF] border-b border-[#EFEFEF] dark:border-[#2A2A2A] pb-2">
+                          Paiements RDC & Passerelles
+                        </h3>
+                        <S1PaymentScreen
+                          pendingOrder={activePendingOrder}
+                          onRefreshStatus={() => void loadSnapshot()}
+                          onGoToOrders={() => {
+                            setActiveSpace('activite');
+                            setSubView('activite_list');
+                          }}
+                        />
+                      </div>
+
+                      {/* Sous-section Commandes */}
+                      <div className="space-y-3 pt-4">
+                        <h3 className="text-[1rem] font-bold text-[#151515] dark:text-[#FFFFFF] border-b border-[#EFEFEF] dark:border-[#2A2A2A] pb-2">
+                          Commandes ({orders.length})
+                        </h3>
+                        {orders.length === 0 ? (
+                          <p className="text-[0.875rem] text-[#6E6E6E]">Aucune commande active.</p>
+                        ) : (
+                          <ul className="divide-y divide-[#EFEFEF] dark:divide-[#2A2A2A]">
+                            {orders.map((ord) => (
+                              <li key={ord.id} className="py-3 flex items-center justify-between gap-3 text-[0.875rem]">
+                                <div>
+                                  <p className="font-bold text-[#151515] dark:text-[#FFFFFF]">{ord.offerName}</p>
+                                  <p className="text-[0.75rem] text-[#6E6E6E]">{ord.orderReference} · {new Date(ord.createdAt).toLocaleDateString('fr-FR')}</p>
+                                </div>
+                                <div className="text-end">
+                                  <p className="font-bold text-[#FF7A00]">
+                                    {ord.currency === 'FC' ? `${ord.amountFc.toLocaleString('fr-FR')} FC` : `${ord.amountUsd} USD`}
+                                  </p>
+                                  <p className="text-[0.75rem] font-semibold text-[#6E6E6E]">{S1_ORDER_STATUS_LABELS[ord.status]}</p>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {subView === 'payment_pay' ? (
                     <S1PaymentScreen
                       pendingOrder={activePendingOrder}
                       onRefreshStatus={() => void loadSnapshot()}
-                      onGoToOrders={() => setActiveScreen('orders')}
+                      onGoToOrders={() => setSubView('activite_list')}
                     />
                   ) : null}
 
-                  {/* Écran 6 : Historique des commandes */}
-                  {activeScreen === 'orders' ? (
-                    <S1OrdersHistoryScreen
-                      orders={orders}
-                      onRefresh={() => void loadSnapshot()}
-                      onPayOrder={(order) => {
-                        setActivePendingOrder(order);
-                        setActiveScreen('payment');
-                      }}
-                    />
+                  {/* 4. SERVICES PRO */}
+                  {activeSpace === 'services_pro' || subView === 'services_list' ? (
+                    <div className="space-y-6">
+                      <div className="space-y-1">
+                        <h2 className="text-[1.375rem] font-extrabold text-[#151515] dark:text-[#FFFFFF]">
+                          Services Pro
+                        </h2>
+                        <p className="text-[0.875rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                          Vérification, avantages et message d&apos;absence.
+                        </p>
+                      </div>
+
+                      <ul className="divide-y divide-[#EFEFEF] dark:divide-[#2A2A2A]">
+                        <li>
+                          <button
+                            type="button"
+                            onClick={() => setSubView('one_verified_mgr')}
+                            className="flex w-full cursor-pointer items-center justify-between py-3.5 text-start hover:opacity-75 transition-opacity"
+                          >
+                            <div>
+                              <p className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                                Vérification professionnelle
+                              </p>
+                              <p className="text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                                Statut : {S1_VERIFICATION_STATUS_LABELS[verificationRequest.status]}
+                              </p>
+                            </div>
+                            <ChevronRight className="h-4 w-4 text-[#6E6E6E]" aria-hidden="true" />
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            onClick={() => setSubView('one_product_mgr')}
+                            className="flex w-full cursor-pointer items-center justify-between py-3.5 text-start hover:opacity-75 transition-opacity"
+                          >
+                            <div>
+                              <p className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                                Gestion ONE PRODUCT (24h)
+                              </p>
+                              <p className="text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                                Campagnes publicitaires et visibilité
+                              </p>
+                            </div>
+                            <ChevronRight className="h-4 w-4 text-[#6E6E6E]" aria-hidden="true" />
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            onClick={() => setSubView('one_zralala_mgr')}
+                            className="flex w-full cursor-pointer items-center justify-between py-3.5 text-start hover:opacity-75 transition-opacity"
+                          >
+                            <div>
+                              <p className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                                Abonnement ONE ZRALALA
+                              </p>
+                              <p className="text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                                Formule professionnelle complète
+                              </p>
+                            </div>
+                            <ChevronRight className="h-4 w-4 text-[#6E6E6E]" aria-hidden="true" />
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            onClick={() => setSubView('absence_mgr')}
+                            className="flex w-full cursor-pointer items-center justify-between py-3.5 text-start hover:opacity-75 transition-opacity"
+                          >
+                            <div>
+                              <p className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                                Message d&apos;absence
+                              </p>
+                              <p className="text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                                {absenceSettings.enabled ? 'Actif' : 'Inactif'}
+                              </p>
+                            </div>
+                            <ChevronRight className="h-4 w-4 text-[#6E6E6E]" aria-hidden="true" />
+                          </button>
+                        </li>
+                      </ul>
+                    </div>
                   ) : null}
 
-                  {/* Écran 7 : Mes avantages SUNGA ONE */}
-                  {activeScreen === 'entitlements' ? (
-                    <S1MyEntitlementsScreen
-                      entitlements={entitlements}
-                      orders={orders}
-                      verificationRequest={verificationRequest}
-                      onGoToCatalog={() => setActiveScreen('catalog')}
-                    />
+                  {subView === 'one_verified_mgr' ? (
+                    <div className="space-y-4">
+                      <button
+                        type="button"
+                        onClick={() => setSubView('services_list')}
+                        className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                        <span>Retour Services Pro</span>
+                      </button>
+                      <S1OneVerifiedScreen
+                        accountType={profile.accountType}
+                        offer={getOfferByCode('one_verified', catalog)}
+                        entitlements={entitlements}
+                        verificationRequest={verificationRequest}
+                        isSubmitting={isSubmittingVerif}
+                        onOrderVerified={openCreateOrder}
+                        onSubmitDossier={handleSubmitDossier}
+                      />
+                    </div>
                   ) : null}
 
-                  {/* Écran 8 : Gestion de ONE PRODUCT */}
-                  {activeScreen === 'one_product' ? (
-                    <S1OneProductScreen
-                      accountType={profile.accountType}
-                      offer={getOfferByCode('one_product', catalog)}
-                      eligibleContents={eligibleContents}
-                      entitlements={entitlements}
-                      orders={orders}
-                      onStartOrderForContent={openCreateOrder}
-                    />
+                  {subView === 'one_product_mgr' ? (
+                    <div className="space-y-4">
+                      <button
+                        type="button"
+                        onClick={() => setSubView('services_list')}
+                        className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                        <span>Retour Services Pro</span>
+                      </button>
+                      <S1OneProductScreen
+                        accountType={profile.accountType}
+                        offer={getOfferByCode('one_product', catalog)}
+                        eligibleContents={eligibleContents}
+                        entitlements={entitlements}
+                        orders={orders}
+                        onStartOrderForContent={openCreateOrder}
+                      />
+                    </div>
                   ) : null}
 
-                  {/* Écran 9 : Gestion de ONE VERIFIED */}
-                  {activeScreen === 'one_verified' ? (
-                    <S1OneVerifiedScreen
-                      accountType={profile.accountType}
-                      offer={getOfferByCode('one_verified', catalog)}
-                      entitlements={entitlements}
-                      verificationRequest={verificationRequest}
-                      isSubmitting={isSubmittingVerif}
-                      onOrderVerified={openCreateOrder}
-                      onSubmitDossier={handleSubmitDossier}
-                    />
+                  {subView === 'one_zralala_mgr' ? (
+                    <div className="space-y-4">
+                      <button
+                        type="button"
+                        onClick={() => setSubView('services_list')}
+                        className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                        <span>Retour Services Pro</span>
+                      </button>
+                      <S1OneZralalaScreen
+                        accountType={profile.accountType}
+                        zralalaOffer={getOfferByCode('one_zralala', catalog)}
+                        productOffer={getOfferByCode('one_product', catalog)}
+                        entitlements={entitlements}
+                        orders={orders}
+                        onOrderZralala={openCreateOrder}
+                        onCreatePromoCampaign={openCreateOrder}
+                        onGoToVerified={() => setSubView('one_verified_mgr')}
+                        onGoToAbsence={() => setSubView('absence_mgr')}
+                      />
+                    </div>
                   ) : null}
 
-                  {/* Écran 10 : Gestion de ONE ZRALALA */}
-                  {activeScreen === 'one_zralala' ? (
-                    <S1OneZralalaScreen
-                      accountType={profile.accountType}
-                      zralalaOffer={getOfferByCode('one_zralala', catalog)}
-                      productOffer={getOfferByCode('one_product', catalog)}
-                      entitlements={entitlements}
-                      orders={orders}
-                      onOrderZralala={openCreateOrder}
-                      onCreatePromoCampaign={openCreateOrder}
-                      onGoToVerified={() => setActiveScreen('one_verified')}
-                      onGoToAbsence={() => setActiveScreen('absence')}
-                    />
-                  ) : null}
-
-                  {/* Écran 11 : Configuration du message d'absence */}
-                  {activeScreen === 'absence' ? (
-                    <S1AbsenceMessageScreen
-                      accountType={profile.accountType}
-                      entitlements={entitlements}
-                      initialSettings={absenceSettings}
-                      isSaving={isSavingAbsence}
-                      errorMessage={absenceError}
-                      successMessage={absenceSuccess}
-                      onSaveSettings={handleSaveAbsence}
-                      onGoToZralala={() => setActiveScreen('one_zralala')}
-                    />
-                  ) : null}
-
-                  {/* Écran 12 : Notifications SUNGA ONE */}
-                  {activeScreen === 'notifications' ? (
-                    <S1NotificationsScreen notifications={notifications} />
+                  {subView === 'absence_mgr' ? (
+                    <div className="space-y-4">
+                      <button
+                        type="button"
+                        onClick={() => setSubView('services_list')}
+                        className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                        <span>Retour Services Pro</span>
+                      </button>
+                      <S1AbsenceMessageScreen
+                        accountType={profile.accountType}
+                        entitlements={entitlements}
+                        initialSettings={absenceSettings}
+                        isSaving={isSavingAbsence}
+                        errorMessage={absenceError}
+                        successMessage={absenceSuccess}
+                        onSaveSettings={handleSaveAbsence}
+                        onGoToZralala={() => {
+                          setActiveSpace('offres');
+                          setSubView('offres_list');
+                        }}
+                      />
+                    </div>
                   ) : null}
                 </>
               )}
@@ -691,10 +935,24 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
           </>
         )}
 
-        {/* Pied de page modal */}
-        <footer className="border-t border-[#D9D9D9] dark:border-[#2D3748] bg-[#F2F2F2] dark:bg-[#121829] px-5 py-3 text-center text-[0.75rem] font-medium text-[#737373] dark:text-[#94A3B8]">
-          SUNGA ONE (S1) · Infrastructure commerciale connectée à Supabase · 1 USD = 3 000 FC
+        {/* Pied de page discret (sans infos techniques en clair) */}
+        <footer className="border-t border-[#EFEFEF] dark:border-[#2A2A2A] px-4 sm:px-6 py-2.5 flex items-center justify-between text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+          <span>SUNGA ONE · Paiements sécurisés</span>
+          <button
+            type="button"
+            onClick={() => setShowTechDiagnostics((v) => !v)}
+            className="inline-flex items-center gap-1 text-[0.75rem] font-semibold text-[#FF7A00] hover:underline cursor-pointer"
+          >
+            <Code className="h-3 w-3" />
+            <span>{showTechDiagnostics ? 'Masquer diagnostics' : 'Diagnostics'}</span>
+          </button>
         </footer>
+
+        {showTechDiagnostics ? (
+          <div className="border-t border-[#EFEFEF] dark:border-[#2A2A2A] bg-[#151515] p-3 text-[0.75rem] text-[#A3A3A3] font-mono">
+            <p>Supabase Status: {snapshot?.isConnected ? 'Connecté' : 'Hors ligne'} | Tables: s1_orders, s1_entitlements</p>
+          </div>
+        ) : null}
       </div>
     </div>
   );

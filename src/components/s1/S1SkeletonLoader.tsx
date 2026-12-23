@@ -5,13 +5,13 @@ export const S1SkeletonLoader: React.FC<{ lines?: number }> = ({ lines = 3 }) =>
     <div
       aria-busy="true"
       aria-label="Chargement des données SUNGA ONE"
-      className="space-y-3 rounded-2xl border border-[#D9D9D9] dark:border-[#2D3748] bg-[#FFFFFF] dark:bg-[#121829] p-5"
+      className="space-y-3 rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5"
     >
-      <div className="h-5 w-44 animate-pulse rounded-md bg-[#F2F2F2] dark:bg-[#1E293B]" />
+      <div className="h-5 w-44 animate-pulse rounded-md bg-[#F6F6F6] dark:bg-[#262626]" />
       {Array.from({ length: lines }).map((_, idx) => (
         <div
           key={idx}
-          className="h-12 w-full animate-pulse rounded-xl bg-[#F2F2F2] dark:bg-[#1E293B]"
+          className="h-12 w-full animate-pulse rounded-xl bg-[#F6F6F6] dark:bg-[#262626]"
         />
       ))}
     </div>

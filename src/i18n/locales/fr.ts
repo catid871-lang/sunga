@@ -47,13 +47,13 @@ export const fr: SungaTranslations = {
   },
   home: {
     title: 'Découverte des prestataires',
-    searchPlaceholder: 'Rechercher un prestataire ou un métier...',
+    searchPlaceholder: 'Rechercher un prestataire...',
     filterAll: 'Tous',
     filterPhotos: 'Photos',
     filterVideos: 'Vidéos',
     promotedBadge: 'Mis en avant',
-    noResults: 'Aucun prestataire trouvé pour cette recherche.',
-    clearSearch: 'Effacer',
+    noResults: 'Aucun résultat',
+    clearSearch: 'Effacer la recherche',
     loadMore: 'Afficher plus de publications',
   },
   search: {

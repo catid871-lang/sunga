@@ -1,13 +1,8 @@
 import React from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Edit3,
-  Loader2,
-  MailCheck,
-  RefreshCw,
-} from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { RegisterFlowCopy } from '../../i18n/registerLocales';
+import { EmailDuotoneIcon } from '../icons/AuthDuotoneIcons';
+import { WebPrimaryButton } from '../WebPrimaryButton';
 
 interface WebVerifyEmailPendingCardProps {
   copy: RegisterFlowCopy;
@@ -34,37 +29,37 @@ export const WebVerifyEmailPendingCard: React.FC<
   onEditEmail,
   onNavigateToLogin,
 }) => {
+  const buttonLabel =
+    resendCooldownSeconds > 0
+      ? `${copy.resendEmailButton} (${resendCooldownSeconds} s)`
+      : copy.resendEmailButton;
+
   return (
-    <div className="py-2 text-center">
-      <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border-[1.5px] border-[#FF7900]/30 bg-[#FF7900]/12 text-[#FF7900]">
-        <MailCheck className="h-8 w-8" aria-hidden="true" />
+    <div className="flex flex-1 flex-col pt-8 text-center font-['Manrope',sans-serif]">
+      <div className="mx-auto mb-5 flex items-center justify-center">
+        <EmailDuotoneIcon className="h-[68px] w-[68px]" />
       </div>
 
-      <h2 className="text-[1.5rem] font-bold leading-tight text-[#000000] dark:text-[#FFFFFF]">
-        {copy.verifyEmailTitle}
+      <h2 className="text-[24px] font-bold leading-tight text-[#151515] dark:text-[#FFFFFF]">
+        Vérifiez votre boîte
       </h2>
 
-      <p className="mx-auto mt-3 max-w-[440px] text-[0.9375rem] leading-6 text-[#4D4D4D] dark:text-[#CBD5E1]">
-        {copy.verifyEmailSubtitle}
+      <p className="mt-3 break-all text-[16px] font-semibold text-[#151515] dark:text-[#F5F5F5]">
+        {email}
       </p>
 
-      <div className="mx-auto mt-4 inline-flex max-w-full items-center gap-2 rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2] dark:bg-[#1E293B] px-4 py-2.5 text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-        <span className="truncate">{email}</span>
-      </div>
-
-      <p className="mt-3 text-[0.8125rem] leading-5 text-[#737373] dark:text-[#94A3B8]">
-        Pensez également à vérifier votre dossier courrier indésirable (spam) si
-        l&apos;e-mail tarde à arriver.
+      <p className="mt-2 text-[15px] leading-6 text-[#6E6E6E] dark:text-[#9CA3AF]">
+        Pensez à vérifier vos spams si l&apos;e-mail tarde.
       </p>
 
       {statusMessage ? (
         <div
           role="status"
           aria-live="polite"
-          className="mt-4 flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] px-3.5 py-3 text-left text-[0.9375rem] leading-5 text-[#000000] dark:text-[#FFFFFF]"
+          className="mt-5 flex items-start gap-2 rounded-xl bg-[#FFF8F2] dark:bg-[#241B14] px-3.5 py-3 text-start text-[14px] leading-5 text-[#151515] dark:text-[#FFFFFF]"
         >
           <CheckCircle2
-            className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7900]"
+            className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#FF7A00]"
             aria-hidden="true"
           />
           <span>{statusMessage}</span>
@@ -74,56 +69,41 @@ export const WebVerifyEmailPendingCard: React.FC<
       {errorMessage ? (
         <div
           role="alert"
-          className="mt-4 flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#C62828] bg-[#FEF2F2] dark:bg-[#450A0A]/40 px-3.5 py-3 text-left text-[0.9375rem] leading-5 text-[#C62828] dark:text-[#FCA5A5]"
+          className="mt-5 flex items-start gap-2 rounded-xl bg-[#FEF2F2] dark:bg-[#450A0A]/40 px-3.5 py-3 text-start text-[14px] leading-5 text-[#C62828] dark:text-[#FCA5A5]"
         >
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-[18px] w-[18px] shrink-0" aria-hidden="true" />
           <span>{errorMessage}</span>
         </div>
       ) : null}
 
-      <div className="mt-6 space-y-3">
-        <button
+      <div className="mt-auto pt-10">
+        <WebPrimaryButton
           type="button"
-          disabled={isResending || resendCooldownSeconds > 0}
+          label={buttonLabel}
+          disabled={resendCooldownSeconds > 0}
+          loading={isResending}
+          loadingLabel="Envoi en cours..."
           onClick={onResendEmail}
-          className="flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#FF7900] px-5 text-[1rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#FF922E] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
-        >
-          {isResending ? (
-            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-          ) : (
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          )}
-          <span>
-            {isResending
-              ? 'Envoi en cours...'
-              : resendCooldownSeconds > 0
-                ? `${copy.resendEmailButton} (${resendCooldownSeconds} s)`
-                : copy.resendEmailButton}
-          </span>
-        </button>
+        />
 
-        <button
-          type="button"
-          disabled={isResending}
-          onClick={onEditEmail}
-          className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C] px-5 text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7900] disabled:opacity-55"
-        >
-          <Edit3 className="h-4 w-4 text-[#FF7900]" aria-hidden="true" />
-          <span>{copy.editEmailButton}</span>
-        </button>
-      </div>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[15px]">
+          <button
+            type="button"
+            disabled={isResending}
+            onClick={onEditEmail}
+            className="min-h-[40px] cursor-pointer px-1 font-semibold text-[#6E6E6E] dark:text-[#9CA3AF] hover:text-[#151515] dark:hover:text-[#FFFFFF] disabled:opacity-50"
+          >
+            {copy.editEmailButton}
+          </button>
 
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-1.5 text-[0.875rem]">
-        <span className="text-[#4D4D4D] dark:text-[#94A3B8]">
-          Adresse déjà confirmée ?
-        </span>
-        <button
-          type="button"
-          onClick={onNavigateToLogin}
-          className="min-h-[44px] cursor-pointer px-1.5 font-bold text-[#FF7900] hover:underline"
-        >
-          {copy.loginAction}
-        </button>
+          <button
+            type="button"
+            onClick={onNavigateToLogin}
+            className="min-h-[40px] cursor-pointer px-1 font-bold text-[#FF7A00] hover:underline"
+          >
+            {copy.loginAction}
+          </button>
+        </div>
       </div>
     </div>
   );

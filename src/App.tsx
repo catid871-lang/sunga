@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Info, Mail, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Info, RefreshCw } from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import {
   DEFAULT_DEMO_PROFILE,
@@ -34,19 +34,27 @@ import {
   validatePasswordInput,
 } from './utils/authValidation';
 import {
+  addLocalClientReview,
   appendDemoMessage,
+  archiveConversation,
+  deleteConversation,
   INITIAL_SEARCH_FILTERS,
+  LocalClientReview,
   MainTabId,
   markConversationAsRead,
   openOrCreateProviderConversation,
   ProviderSearchFilters,
+  toggleConversationMute,
+  toggleFavoriteProviderId,
 } from './utils/sungaLogic';
+import { ChatAttachment } from './chat/chatTypes';
+import { localDemoChatAdapter } from './chat/localChatAdapter';
 import { WebAuthCallbackScreen } from './components/auth/WebAuthCallbackScreen';
 import { WebAuthInput } from './components/WebAuthInput';
 import { WebBackgroundEffects } from './components/WebBackgroundEffects';
 import { WebBrandHeader } from './components/WebBrandHeader';
-import { WebGlassCard } from './components/WebGlassCard';
 import { WebPrimaryButton } from './components/WebPrimaryButton';
+import { SungaSplashScreen } from './components/SungaSplashScreen';
 import {
   RegisterSuccessSeed,
   WebRegisterScreen,
@@ -59,6 +67,9 @@ import { WebProviderDetailModal } from './components/main/WebProviderDetailModal
 import { WebProviderSetupAssistant } from './components/main/WebProviderSetupAssistant';
 import { WebSearchScreen } from './components/main/WebSearchScreen';
 import { WebSettingsScreen } from './components/main/WebSettingsScreen';
+import { NewMissionRequestModal } from './components/missions/MissionModals';
+import { MissionProvider, useMissions } from './missions/MissionContext';
+import { DEMO_CLIENT_PARTICIPANT } from './missions/missionDemoData';
 import { SungaI18nProvider, useSungaI18n } from './i18n';
 import { SungaThemeProvider } from './theme/ThemeContext';
 
@@ -224,10 +235,20 @@ function buildProfileFromRegisterSeed(
 
 function AppContent() {
   const { t, isRTL, setLanguage } = useSungaI18n();
+  const {
+    actionableCountForActiveRole,
+    createMission,
+    setActiveRole,
+    toastMessage,
+    clearToast,
+  } = useMissions();
   const [activeRoute, setActiveRoute] = useState<AppRoute>(getInitialRoute);
   const activeRouteRef = useRef<AppRoute>(activeRoute);
   activeRouteRef.current = activeRoute;
   const [activeTab, setActiveTab] = useState<MainTabId>('home');
+  const [isMissionsOpen, setIsMissionsOpen] = useState(false);
+  const [pendingOpenMissionId, setPendingOpenMissionId] = useState<string | null>(null);
+  const [missionRequestProvider, setMissionRequestProvider] = useState<DemoProvider | null>(null);
   const [showProviderSetupAssistant, setShowProviderSetupAssistant] =
     useState(false);
   const [registrationWarnings, setRegistrationWarnings] = useState<
@@ -242,10 +263,13 @@ function AppContent() {
       document.title = `SUNGA — ${t.auth.registerTitle}`;
     } else if (activeRoute === 'auth_callback') {
       document.title = 'SUNGA — Confirmation de votre adresse e-mail';
+    } else if (activeTab === 'settings' && isMissionsOpen) {
+      document.title = 'SUNGA — Mes missions';
     } else {
-      document.title = `SUNGA — ${t.nav[activeTab] || activeTab}`;
+      const navLabel = (t.nav as Record<string, string>)[activeTab] ?? 'SUNGA';
+      document.title = `SUNGA — ${navLabel}`;
     }
-  }, [activeRoute, activeTab, t]);
+  }, [activeRoute, activeTab, isMissionsOpen, t]);
 
   // Connexion e-mail + mot de passe
   const [email, setEmail] = useState('');
@@ -254,24 +278,101 @@ function AppContent() {
   const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [logoutToast, setLogoutToast] = useState<string | null>(null);
   const [loginErrorMessage, setLoginErrorMessage] = useState<string | null>(null);
   const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [isResending, setIsResending] = useState(false);
 
-  const [profile, setProfile] = useState<UserProfileState>(DEFAULT_DEMO_PROFILE);
+  useEffect(() => {
+    if (!logoutToast) return;
+    const timer = window.setTimeout(() => setLogoutToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [logoutToast]);
+
+  const [profile, setProfile] = useState<UserProfileState>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('visitor') === '1') {
+        return { ...DEFAULT_DEMO_PROFILE, isVisitor: true };
+      }
+    }
+    return DEFAULT_DEMO_PROFILE;
+  });
+  const [favoriteProviderIds, setFavoriteProviderIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('@sunga_client_favorites_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [clientReviews, setClientReviews] = useState<LocalClientReview[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('@sunga_client_reviews_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [searchFilters, setSearchFilters] = useState<ProviderSearchFilters>(
     INITIAL_SEARCH_FILTERS,
   );
   const [conversations, setConversations] = useState<readonly DemoConversation[]>(
     DEMO_CONVERSATIONS,
   );
+  const [chatLoaded, setChatLoaded] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
     null,
   );
   const [selectedProvider, setSelectedProvider] = useState<DemoProvider | null>(
     null,
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        '@sunga_client_favorites_v1',
+        JSON.stringify(favoriteProviderIds),
+      );
+    } catch {
+      // Ignorer si stockage indisponible
+    }
+  }, [favoriteProviderIds]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        '@sunga_client_reviews_v1',
+        JSON.stringify(clientReviews),
+      );
+    } catch {
+      // Ignorer si stockage indisponible
+    }
+  }, [clientReviews]);
+
+  useEffect(() => {
+    let active = true;
+    void localDemoChatAdapter.loadConversations(DEMO_CONVERSATIONS).then((loaded) => {
+      if (!active) return;
+      setConversations(loaded);
+      setChatLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!chatLoaded) return;
+    void localDemoChatAdapter.saveConversations(conversations, DEMO_CONVERSATIONS);
+  }, [conversations, chatLoaded]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -342,7 +443,11 @@ function AppContent() {
   }, []);
 
   const unreadChatCount = useMemo(
-    () => conversations.reduce((sum, c) => sum + c.unreadCount, 0),
+    () =>
+      conversations.reduce(
+        (sum, c) => (c.isArchived ? sum : sum + c.unreadCount),
+        0,
+      ),
     [conversations],
   );
 
@@ -426,6 +531,7 @@ function AppContent() {
         setProfile((prev) => hydrateProfileFromSupabaseUser(prev, loggedUser));
       }
 
+      setProfile((prev) => ({ ...prev, isVisitor: false }));
       setPassword('');
       setNoticeMessage(null);
       setLoginErrorMessage(null);
@@ -469,13 +575,15 @@ function AppContent() {
     setProfile((prev) => ({
       ...prev,
       authUserId: null,
+      isVisitor: false,
     }));
     setShowProviderSetupAssistant(false);
     setRegistrationWarnings([]);
     setPassword('');
     setLoginErrorMessage(null);
     setUnconfirmedEmail(null);
-    setNoticeMessage('Vous êtes déconnecté en toute sécurité.');
+    setNoticeMessage(null);
+    setLogoutToast('Vous êtes déconnecté.');
     navigateTo('login');
   };
 
@@ -497,15 +605,56 @@ function AppContent() {
     setActiveTab('chat');
   };
 
+  const openMissionsInSettings = (options?: {
+    role?: 'client' | 'provider';
+    missionId?: string;
+  }) => {
+    setActiveConversationId(null);
+    if (options?.role) {
+      setActiveRole(options.role);
+    }
+    if (options?.missionId) {
+      setPendingOpenMissionId(options.missionId);
+    }
+    setIsMissionsOpen(true);
+    setActiveTab('settings');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   if (activeRoute === 'main') {
+    const clientParticipant = profile.authUserId
+      ? {
+          id: profile.authUserId,
+          fullName:
+            `${profile.firstName} ${profile.lastName}`.trim() ||
+            DEMO_CLIENT_PARTICIPANT.fullName,
+          initials:
+            `${profile.firstName[0] ?? 'S'}${profile.lastName[0] ?? 'U'}`.toUpperCase(),
+          commune: profile.commune || DEMO_CLIENT_PARTICIPANT.commune,
+          quartier: profile.quartier || DEMO_CLIENT_PARTICIPANT.quartier,
+        }
+      : DEMO_CLIENT_PARTICIPANT;
+
+    const isInActiveConversation = activeTab === 'chat' && Boolean(activeConversationId);
+
     return (
       <div
-        className="relative min-h-dvh w-full overflow-x-hidden bg-[#FFFFFF] dark:bg-[#0A0E1A] pb-28 text-[#000000] dark:text-[#FFFFFF] transition-colors"
+        className={`relative min-h-dvh w-full overflow-x-hidden bg-[#FFFFFF] dark:bg-[#151515] ${
+          isInActiveConversation ? '' : 'pb-20'
+        } text-[#151515] dark:text-[#FFFFFF] transition-colors`}
         dir={isRTL ? 'rtl' : 'ltr'}
       >
         <WebBackgroundEffects />
 
-        <main className="relative mx-auto w-full max-w-5xl px-4 pt-5 sm:px-6 sm:pt-7">
+        <main
+          className={
+            isInActiveConversation
+              ? 'relative mx-auto w-full lg:py-4'
+              : 'relative mx-auto w-full max-w-5xl px-4 pt-3.5 sm:px-6 sm:pt-5'
+          }
+        >
           {activeTab === 'home' ? (
             showProviderSetupAssistant && profile.accountType === 'provider' ? (
               <WebProviderSetupAssistant
@@ -540,34 +689,131 @@ function AppContent() {
             <WebChatScreen
               conversations={conversations}
               activeConversationId={activeConversationId}
+              isLoading={!chatLoaded}
               onOpenConversation={(id) => {
                 setConversations((prev) => markConversationAsRead(prev, id));
                 setActiveConversationId(id);
               }}
               onCloseConversation={() => setActiveConversationId(null)}
-              onSendMessage={(id, text) =>
-                setConversations((prev) => appendDemoMessage(prev, id, text))
+              onSendMessage={(id, text, attachments?: readonly ChatAttachment[]) =>
+                setConversations((prev) =>
+                  appendDemoMessage(prev, id, text, undefined, attachments),
+                )
               }
+              onMarkAsRead={(id) =>
+                setConversations((prev) => markConversationAsRead(prev, id))
+              }
+              onToggleArchive={(id, archived) => {
+                setConversations((prev) =>
+                  archiveConversation(prev, id, archived),
+                );
+                if (archived && activeConversationId === id) {
+                  setActiveConversationId(null);
+                }
+              }}
+              onDeleteConversation={(id) => {
+                setConversations((prev) => deleteConversation(prev, id));
+                if (activeConversationId === id) {
+                  setActiveConversationId(null);
+                }
+              }}
+              onToggleMute={(id) =>
+                setConversations((prev) => toggleConversationMute(prev, id))
+              }
+              onStartChatWithProvider={handleStartChatWithProvider}
+              onOpenProviderProfile={(prov) => setSelectedProvider(prov)}
+              onOpenMissionDetail={(missionId) =>
+                openMissionsInSettings({ missionId })
+              }
+              onRequestMissionQuote={(prov) => setMissionRequestProvider(prov)}
             />
           ) : null}
 
           {activeTab === 'profile' ? (
             <WebProfileScreen
               profile={profile}
-              onUpdateProfile={setProfile}
+              onUpdateProfile={(next) =>
+                setProfile({ ...next, isVisitor: false })
+              }
               onSignOutToLogin={() => void handleSignOut()}
+              onNavigateToLogin={() => {
+                setProfile((prev) => ({ ...prev, isVisitor: false }));
+                navigateTo('login');
+              }}
+              onNavigateToRegister={() => {
+                setProfile((prev) => ({ ...prev, isVisitor: false }));
+                navigateTo('register');
+              }}
+              pendingMissionsCount={actionableCountForActiveRole}
+              onOpenMissions={(role) => openMissionsInSettings({ role })}
+              onOpenMissionDetail={(missionId) =>
+                openMissionsInSettings({ role: 'client', missionId })
+              }
+              favoriteProviderIds={favoriteProviderIds}
+              onToggleFavoriteProvider={(providerId) =>
+                setFavoriteProviderIds((prev) =>
+                  toggleFavoriteProviderId(prev, providerId),
+                )
+              }
+              onSelectProvider={setSelectedProvider}
+              onExploreSearch={() => setActiveTab('search')}
+              clientReviews={clientReviews}
+              onAddClientReview={(input) => {
+                const res = addLocalClientReview(clientReviews, input);
+                if (!res.error) {
+                  setClientReviews(res.reviews);
+                }
+                return { error: res.error };
+              }}
             />
           ) : null}
 
           {activeTab === 'settings' ? (
-            <WebSettingsScreen onBackToLogin={() => void handleSignOut()} />
+            <WebSettingsScreen
+              onBackToLogin={() => void handleSignOut()}
+              isMissionsOpen={isMissionsOpen}
+              onOpenMissions={() => openMissionsInSettings()}
+              onCloseMissions={() => {
+                setIsMissionsOpen(false);
+                setPendingOpenMissionId(null);
+              }}
+              initialMissionId={pendingOpenMissionId}
+              onClearInitialMission={() => setPendingOpenMissionId(null)}
+              clientParticipant={clientParticipant}
+              pendingMissionsCount={actionableCountForActiveRole}
+            />
           ) : null}
         </main>
 
+        {toastMessage ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed top-4 right-4 z-[70] flex max-w-sm items-center gap-2.5 rounded-2xl border border-[#FF7A00] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-4 py-3 text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF] shadow-xl"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
+            <span className="flex-1">{toastMessage}</span>
+            <button
+              type="button"
+              onClick={clearToast}
+              aria-label="Fermer la notification"
+              className="cursor-pointer rounded-lg px-2 py-0.5 text-[0.75rem] font-bold text-[#151515] dark:text-[#FFFFFF] hover:bg-[#FFF4EB] dark:hover:bg-[#241B14]"
+            >
+              OK
+            </button>
+          </div>
+        ) : null}
+
         {!(activeTab === 'chat' && activeConversationId) ? (
           <WebBottomNavigation
-            activeTab={activeTab}
+            activeTab={activeTab === 'settings' && isMissionsOpen ? null : activeTab}
             onSelectTab={(tab) => {
+              if (tab !== 'chat') {
+                setActiveConversationId(null);
+              }
+              if (tab !== 'settings' || (activeTab === 'settings' && isMissionsOpen)) {
+                setIsMissionsOpen(false);
+              }
               setActiveTab(tab);
               if (typeof window !== 'undefined') {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -581,41 +827,95 @@ function AppContent() {
           provider={selectedProvider}
           onClose={() => setSelectedProvider(null)}
           onStartChat={handleStartChatWithProvider}
+          onRequestMission={(provider) => {
+            setSelectedProvider(null);
+            setMissionRequestProvider(provider);
+          }}
+          isFavorite={
+            selectedProvider
+              ? favoriteProviderIds.includes(selectedProvider.id)
+              : false
+          }
+          onToggleFavorite={(providerId) =>
+            setFavoriteProviderIds((prev) =>
+              toggleFavoriteProviderId(prev, providerId),
+            )
+          }
         />
+
+        {missionRequestProvider ? (
+          <NewMissionRequestModal
+            isOpen={true}
+            client={clientParticipant}
+            provider={{
+              id: missionRequestProvider.id,
+              fullName: missionRequestProvider.fullName,
+              initials: missionRequestProvider.initials,
+              commune: missionRequestProvider.commune,
+              quartier: missionRequestProvider.quartier,
+              profession: missionRequestProvider.profession,
+            }}
+            onClose={() => setMissionRequestProvider(null)}
+            onSubmit={(payload) => {
+              const res = createMission(payload);
+              if (res.success && res.mission) {
+                openMissionsInSettings({
+                  role: 'client',
+                  missionId: res.mission.id,
+                });
+              }
+              return res;
+            }}
+          />
+        ) : null}
       </div>
     );
   }
 
   return (
     <div
-      className="relative flex min-h-dvh w-full flex-col justify-center overflow-x-hidden bg-[#FFFFFF] dark:bg-[#0A0E1A] px-4 py-6 sm:px-6 sm:py-10 text-[#000000] dark:text-[#FFFFFF] transition-colors"
+      className="relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-[#FFFFFF] dark:bg-[#151515] font-['Manrope',sans-serif] text-[#151515] dark:text-[#FFFFFF] transition-colors"
       dir={isRTL ? 'rtl' : 'ltr'}
     >
-      <WebBackgroundEffects />
+      {/* Notification brève de déconnexion */}
+      {logoutToast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed inset-x-0 top-5 z-50 flex justify-center px-4"
+        >
+          <div className="flex items-center gap-2 rounded-full bg-[#151515] dark:bg-[#2A2A2D] px-4 py-2.5 text-[14px] font-medium text-[#FFFFFF]">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
+            <span>{logoutToast}</span>
+          </div>
+        </div>
+      ) : null}
 
       {activeRoute === 'auth_callback' ? (
-        <WebAuthCallbackScreen
-          onConfirmedIntoExistingProfile={(snapshot) => {
-            setProfile((prev) => hydrateProfileFromDbSnapshot(prev, snapshot));
-            void setLanguage(snapshot.preferredLanguage);
-            setShowProviderSetupAssistant(false);
-            setActiveTab('home');
-            navigateTo('main');
-          }}
-          onConfirmedNewProfile={(seed) => {
-            setProfile((prev) => buildProfileFromRegisterSeed(prev, seed));
-            void setLanguage(seed.preferredLanguage);
-            setRegistrationWarnings(seed.warnings ?? []);
-            // Redirection selon le rôle confirmé : Client -> Accueil ; Prestataire -> Assistant pro
-            setShowProviderSetupAssistant(seed.accountType === 'provider');
-            setActiveTab('home');
-            navigateTo('main');
-          }}
-          onNavigateToLogin={(prefillEmail) => {
-            if (prefillEmail) setEmail(prefillEmail);
-            navigateTo('login');
-          }}
-        />
+        <div className="flex min-h-dvh w-full flex-col items-center justify-center px-4 py-8">
+          <WebAuthCallbackScreen
+            onConfirmedIntoExistingProfile={(snapshot) => {
+              setProfile((prev) => hydrateProfileFromDbSnapshot(prev, snapshot));
+              void setLanguage(snapshot.preferredLanguage);
+              setShowProviderSetupAssistant(false);
+              setActiveTab('home');
+              navigateTo('main');
+            }}
+            onConfirmedNewProfile={(seed) => {
+              setProfile((prev) => buildProfileFromRegisterSeed(prev, seed));
+              void setLanguage(seed.preferredLanguage);
+              setRegistrationWarnings(seed.warnings ?? []);
+              // Redirection selon le rôle confirmé : Client -> Accueil ; Prestataire -> Assistant pro
+              setShowProviderSetupAssistant(seed.accountType === 'provider');
+              setActiveTab('home');
+              navigateTo('main');
+            }}
+            onNavigateToLogin={(prefillEmail) => {
+              if (prefillEmail) setEmail(prefillEmail);
+              navigateTo('login');
+            }}
+          />
+        </div>
       ) : activeRoute === 'register' ? (
         <WebRegisterScreen
           onNavigateToLogin={(prefillEmail) => {
@@ -632,137 +932,173 @@ function AppContent() {
           }}
         />
       ) : (
-        <main className="relative z-10 mx-auto flex w-full max-w-[440px] flex-col items-center">
-          <WebBrandHeader />
+        <main className="mx-auto flex min-h-dvh w-full max-w-[460px] flex-col px-4 pt-10 pb-8">
+          <WebBrandHeader compact />
 
-          <WebGlassCard>
-            <form onSubmit={handleLoginSubmit} noValidate>
-              <div className="mb-6 text-center">
-                <h2 className="text-[1.75rem] font-bold leading-tight tracking-[0.01em] text-[#000000] dark:text-[#FFFFFF]">
-                  {t.auth.loginTitle}
-                </h2>
-                <p className="mt-2 text-[1rem] font-normal leading-6 text-[#4D4D4D] dark:text-[#A6B2C8]">
-                  Connectez-vous avec votre adresse e-mail et votre mot de passe.
-                </p>
+          <form
+            onSubmit={handleLoginSubmit}
+            noValidate
+            className="flex flex-1 flex-col"
+          >
+            <div className="mb-8">
+              <h1 className="text-[24px] font-bold leading-tight text-[#151515] dark:text-[#FFFFFF]">
+                Bon retour
+              </h1>
+              <p className="mt-1.5 text-[15px] leading-6 text-[#6E6E6E] dark:text-[#9CA3AF]">
+                Connectez-vous à votre compte SUNGA.
+              </p>
+            </div>
+
+            <WebAuthInput
+              label="Adresse e-mail"
+              isEmail
+              value={email}
+              onChange={(val) => {
+                setEmail(val);
+                if (emailError) setEmailError(undefined);
+                if (loginErrorMessage) setLoginErrorMessage(null);
+                if (noticeMessage) setNoticeMessage(null);
+                if (unconfirmedEmail) setUnconfirmedEmail(null);
+              }}
+              placeholder="exemple@domaine.com"
+              autoComplete="email"
+              error={emailError}
+            />
+
+            <WebAuthInput
+              label="Mot de passe"
+              isPassword
+              value={password}
+              onChange={(val) => {
+                setPassword(val);
+                if (passwordError) setPasswordError(undefined);
+                if (loginErrorMessage) setLoginErrorMessage(null);
+              }}
+              placeholder="Votre mot de passe"
+              autoComplete="current-password"
+              error={passwordError}
+            />
+
+            {loginErrorMessage ? (
+              <div
+                role="alert"
+                className="mb-4 rounded-xl bg-[#FEF2F2] dark:bg-[#450A0A]/40 px-3.5 py-3 text-[14px] leading-5 text-[#C62828] dark:text-[#FCA5A5]"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="mt-0.5 h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                  <span>{loginErrorMessage}</span>
+                </div>
+
+                {unconfirmedEmail ? (
+                  <button
+                    type="button"
+                    disabled={isResending || resendCooldown > 0}
+                    onClick={() => void handleResendUnconfirmedEmail()}
+                    className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF7A00] px-3.5 py-2 text-[13px] font-bold text-[#FFFFFF] hover:bg-[#E86E00] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${isResending ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {resendCooldown > 0
+                        ? `Renvoyer l'e-mail (${resendCooldown} s)`
+                        : "Renvoyer l'e-mail de confirmation"}
+                    </span>
+                  </button>
+                ) : null}
               </div>
+            ) : null}
 
-              <WebAuthInput
-                label="Adresse e-mail"
-                isEmail
-                leftIcon={<Mail className="h-5 w-5" />}
-                value={email}
-                onChange={(val) => {
-                  setEmail(val);
-                  if (emailError) setEmailError(undefined);
-                  if (loginErrorMessage) setLoginErrorMessage(null);
-                  if (noticeMessage) setNoticeMessage(null);
-                  if (unconfirmedEmail) setUnconfirmedEmail(null);
-                }}
-                placeholder="exemple@domaine.com"
-                autoComplete="email"
-                error={emailError}
-                entranceDelay={0.16}
-              />
+            {noticeMessage ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-4 flex items-start gap-2.5 rounded-xl bg-[#FFF8F2] dark:bg-[#241B14] px-3.5 py-3 text-[14px] leading-5 text-[#151515] dark:text-[#FFFFFF]"
+              >
+                {unconfirmedEmail ? (
+                  <CheckCircle2
+                    className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#FF7A00]"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Info
+                    className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#FF7A00]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{noticeMessage}</span>
+              </div>
+            ) : null}
 
-              <WebAuthInput
-                label="Mot de passe"
-                isPassword
-                value={password}
-                onChange={(val) => {
-                  setPassword(val);
-                  if (passwordError) setPasswordError(undefined);
-                  if (loginErrorMessage) setLoginErrorMessage(null);
-                }}
-                placeholder="Votre mot de passe"
-                autoComplete="current-password"
-                error={passwordError}
-                entranceDelay={0.22}
-              />
-
-              {loginErrorMessage ? (
-                <div
-                  role="alert"
-                  className="mb-4 rounded-xl border-[1.5px] border-[#C62828] bg-[#FEF2F2] dark:bg-[#450A0A]/40 px-3.5 py-3 text-[0.9375rem] leading-5 text-[#C62828] dark:text-[#FCA5A5]"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>{loginErrorMessage}</span>
-                  </div>
-
-                  {unconfirmedEmail ? (
-                    <button
-                      type="button"
-                      disabled={isResending || resendCooldown > 0}
-                      onClick={() => void handleResendUnconfirmedEmail()}
-                      className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF7900] px-3.5 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E] disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${isResending ? 'animate-spin' : ''}`}
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {resendCooldown > 0
-                          ? `Renvoyer l'e-mail (${resendCooldown} s)`
-                          : "Renvoyer l'e-mail de confirmation"}
-                      </span>
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {noticeMessage ? (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="mb-4 flex items-start gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/[0.08] px-3.5 py-3 text-[0.9375rem] leading-5 text-[#000000] dark:text-[#FFFFFF]"
-                >
-                  {unconfirmedEmail ? (
-                    <CheckCircle2
-                      className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7900]"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Info
-                      className="mt-0.5 h-5 w-5 shrink-0 text-[#FF7900]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span>{noticeMessage}</span>
-                </div>
-              ) : null}
-
+            <div className="mt-auto pt-8">
               <WebPrimaryButton
                 label={t.auth.loginButton}
                 disabled={!isValidEmail(email) || password.length === 0}
                 loading={isLoading}
-                entranceDelay={0.28}
               />
 
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[0.9375rem] leading-6">
-                <span className="text-[#4D4D4D] dark:text-[#A6B2C8]">
-                  {t.auth.noAccount}
-                </span>
+              <div className="mt-4 flex flex-col items-center gap-1">
                 <button
                   type="button"
                   onClick={() => navigateTo('register')}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center px-1.5 font-bold text-[#FF7900] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center px-3 text-[15px] font-bold text-[#FF7A00] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
                 >
-                  {t.auth.registerLink}
+                  Créer un compte
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfile((prev) => ({ ...prev, isVisitor: true }));
+                    setActiveTab('home');
+                    navigateTo('main');
+                  }}
+                  className="inline-flex min-h-[38px] cursor-pointer items-center px-2 text-[13px] font-medium text-[#8E8E93] dark:text-[#9CA3AF] transition-colors hover:text-[#151515] dark:hover:text-[#FFFFFF]"
+                >
+                  Explorer en tant que visiteur
                 </button>
               </div>
-            </form>
-          </WebGlassCard>
+            </div>
+          </form>
         </main>
       )}
     </div>
   );
 }
 
+let hasPlayedSungaSplash = false;
+
 export default function App() {
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    if (hasPlayedSungaSplash) return false;
+    if (getInitialRoute() === 'auth_callback') {
+      hasPlayedSungaSplash = true;
+      return false;
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    if (!showSplash && typeof document !== 'undefined') {
+      document.documentElement.classList.remove('sunga-boot');
+    }
+  }, [showSplash]);
+
   return (
     <SungaI18nProvider>
       <SungaThemeProvider>
-        <AppContent />
+        <MissionProvider>
+          <AppContent />
+          {showSplash ? (
+            <SungaSplashScreen
+              onComplete={() => {
+                hasPlayedSungaSplash = true;
+                setShowSplash(false);
+              }}
+            />
+          ) : null}
+        </MissionProvider>
       </SungaThemeProvider>
     </SungaI18nProvider>
   );

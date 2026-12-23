@@ -1,0 +1,17 @@
+{
+  "name": "SUNGA",
+  "short_name": "SUNGA",
+  "description": "Trouvez la bonne personne pour vous aider à Kinshasa.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F05E00",
+  "theme_color": "#FF8F12",
+  "icons": [
+    {
+      "src": "/assets/aistudio/logo-sunga-transparent_46e13937.png",
+      "sizes": "740x502",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

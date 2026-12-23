@@ -9,37 +9,37 @@ interface S1ServiceCardProps {
 
 export const S1ServiceCard: React.FC<S1ServiceCardProps> = ({ service, onSelect }) => {
   return (
-    <div className="flex flex-col justify-between rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-4 transition-all duration-200 hover:border-[#FF7900] shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
+    <div className="flex flex-col justify-between rounded-2xl border-[1.5px] border-[#E5E5E5] bg-[#FFFFFF] p-4 transition-all duration-200 hover:border-[#FF7A00] shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
       <div>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FF7900]/10 text-[#FF7900]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FF7A00]/10 text-[#FF7A00]">
               <Sparkles className="h-4 w-4" />
             </span>
-            <h4 className="font-bold text-[#000000] text-[0.9375rem]">{service.name}</h4>
+            <h4 className="font-bold text-[#151515] text-[0.9375rem]">{service.name}</h4>
           </div>
           <span
             className={`rounded-lg px-2 py-0.5 text-[0.75rem] font-bold ${
               service.isActive
-                ? 'bg-[#FF7900]/10 text-[#FF7900] border border-[#FF7900]/40'
-                : 'bg-[#F2F2F2] text-[#737373] border border-[#D9D9D9]'
+                ? 'bg-[#FF7A00]/10 text-[#FF7A00] border border-[#FF7A00]/40'
+                : 'bg-[#F6F6F6] text-[#6E6E6E] border border-[#E5E5E5]'
             }`}
           >
             {service.isActive ? 'Actif' : 'Disponible'}
           </span>
         </div>
 
-        <p className="mt-2.5 text-[0.875rem] leading-relaxed text-[#4D4D4D]">
+        <p className="mt-2.5 text-[0.875rem] leading-relaxed text-[#4A4A4A]">
           {service.description}
         </p>
       </div>
 
-      <div className="mt-4 flex items-center justify-between border-t border-[#D9D9D9] pt-3">
-        <span className="text-[0.875rem] font-bold text-[#FF7900]">{service.priceLabel}</span>
+      <div className="mt-4 flex items-center justify-between border-t border-[#E5E5E5] pt-3">
+        <span className="text-[0.875rem] font-bold text-[#FF7A00]">{service.priceLabel}</span>
         <button
           type="button"
           onClick={() => onSelect(service)}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#000000] px-3 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#FF7900] transition-colors"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#151515] px-3 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#FF7A00] transition-colors"
         >
           <span>Accéder</span>
           <ChevronRight className="h-3.5 w-3.5" />

@@ -24,7 +24,7 @@ export const WebProviderImage: React.FC<WebProviderImageProps> = ({
   src,
   alt,
   fallbackInitials,
-  fallbackShade = '#000000',
+  fallbackShade = '#151515',
   className = '',
   aspectClassName = 'aspect-[16/10]',
 }) => {
@@ -39,7 +39,7 @@ export const WebProviderImage: React.FC<WebProviderImageProps> = ({
   if (!src || status === 'error') {
     return (
       <div
-        className={`relative flex w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#D9D9D9] bg-[#F2F2F2] text-center ${aspectClassName} ${className}`}
+        className={`relative flex w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#E5E5E5] bg-[#F6F6F6] text-center ${aspectClassName} ${className}`}
         role="img"
         aria-label={alt}
       >
@@ -51,10 +51,10 @@ export const WebProviderImage: React.FC<WebProviderImageProps> = ({
             {fallbackInitials}
           </div>
         ) : (
-          <ImageOff className="h-7 w-7 text-[#737373]" aria-hidden="true" />
+          <ImageOff className="h-7 w-7 text-[#6E6E6E]" aria-hidden="true" />
         )}
-        <span className="mt-2 px-3 text-[0.8125rem] font-medium text-[#4D4D4D]">
-          {src ? 'Média indisponible (démo locale)' : 'Aucun média disponible'}
+        <span className="mt-2 px-3 text-[0.8125rem] font-medium text-[#4A4A4A]">
+          Média indisponible
         </span>
       </div>
     );
@@ -62,12 +62,12 @@ export const WebProviderImage: React.FC<WebProviderImageProps> = ({
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-2xl border border-[#D9D9D9] bg-[#F2F2F2] ${aspectClassName} ${className}`}
+      className={`relative w-full overflow-hidden rounded-2xl border border-[#E5E5E5] bg-[#F6F6F6] ${aspectClassName} ${className}`}
     >
       {status === 'loading' ? (
         <div
           aria-hidden="true"
-          className="absolute inset-0 animate-pulse bg-[#F2F2F2]"
+          className="absolute inset-0 animate-pulse bg-[#F6F6F6]"
         />
       ) : null}
       <img
@@ -143,12 +143,12 @@ export const WebProviderVideoPreview: React.FC<WebProviderVideoPreviewProps> = (
   if (!videoUrl || hasError) {
     return (
       <div
-        className={`relative flex w-full flex-col items-center justify-center rounded-2xl border border-[#D9D9D9] bg-[#F2F2F2] p-4 text-center ${aspectClassName}`}
+        className={`relative flex w-full flex-col items-center justify-center rounded-2xl border border-[#E5E5E5] bg-[#F6F6F6] p-4 text-center ${aspectClassName}`}
       >
-        <AlertCircle className="h-7 w-7 text-[#737373]" aria-hidden="true" />
-        <p className="mt-2 text-[0.875rem] font-medium text-[#4D4D4D]">
+        <AlertCircle className="h-7 w-7 text-[#6E6E6E]" aria-hidden="true" />
+        <p className="mt-2 text-[0.875rem] font-medium text-[#4A4A4A]">
           {videoUrl
-            ? 'Vidéo de démonstration non lisible sur cet appareil.'
+            ? 'Vidéo indisponible ou non lisible sur cet appareil.'
             : 'Aucune vidéo de présentation fournie.'}
         </p>
       </div>
@@ -157,7 +157,7 @@ export const WebProviderVideoPreview: React.FC<WebProviderVideoPreviewProps> = (
 
   return (
     <div
-      className={`group relative w-full overflow-hidden rounded-2xl border border-[#D9D9D9] bg-[#000000] ${aspectClassName}`}
+      className={`group relative w-full overflow-hidden rounded-2xl border border-[#E5E5E5] bg-[#151515] ${aspectClassName}`}
     >
       <video
         ref={videoRef}
@@ -184,8 +184,8 @@ export const WebProviderVideoPreview: React.FC<WebProviderVideoPreviewProps> = (
       ) : null}
 
       {isBuffering ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#000000]/35">
-          <span className="rounded-lg bg-[#000000]/80 px-2.5 py-1 text-[0.75rem] font-medium text-[#FFFFFF]">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#151515]/35">
+          <span className="rounded-lg bg-[#151515]/80 px-2.5 py-1 text-[0.75rem] font-medium text-[#FFFFFF]">
             Chargement vidéo...
           </span>
         </div>
@@ -196,16 +196,16 @@ export const WebProviderVideoPreview: React.FC<WebProviderVideoPreviewProps> = (
         type="button"
         onClick={onOpenFullscreen}
         aria-label={`Lire la vidéo en plein écran : ${title}`}
-        className="absolute inset-0 flex cursor-pointer items-center justify-center bg-gradient-to-t from-[#000000]/65 via-transparent to-[#000000]/15 transition-colors hover:bg-[#000000]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
+        className="absolute inset-0 flex cursor-pointer items-center justify-center bg-gradient-to-t from-[#151515]/65 via-transparent to-[#151515]/15 transition-colors hover:bg-[#151515]/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
       >
-        <span className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#FFFFFF] bg-[#FF7900] text-[#FFFFFF] shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-transform group-hover:scale-105">
+        <span className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#FFFFFF] bg-[#FF7A00] text-[#FFFFFF] shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-transform group-hover:scale-105">
           <Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" />
         </span>
       </button>
 
       {/* Indicateurs en bas de la vidéo */}
       <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-2">
-        <span className="rounded-lg bg-[#000000]/80 px-2.5 py-1 text-[0.75rem] font-bold text-[#FFFFFF]">
+        <span className="rounded-lg bg-[#151515]/80 px-2.5 py-1 text-[0.75rem] font-bold text-[#FFFFFF]">
           Vidéo{durationLabel ? ` · ${durationLabel}` : ''}
         </span>
 
@@ -217,7 +217,7 @@ export const WebProviderVideoPreview: React.FC<WebProviderVideoPreviewProps> = (
               onToggleInlineMute();
             }}
             aria-label={isMuted ? 'Activer le son de l’aperçu' : 'Couper le son de l’aperçu'}
-            className="pointer-events-auto flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#FFFFFF]/30 bg-[#000000]/80 text-[#FFFFFF] transition-colors hover:border-[#FF7900] hover:bg-[#FF7900]"
+            className="pointer-events-auto flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#FFFFFF]/30 bg-[#151515]/80 text-[#FFFFFF] transition-colors hover:border-[#FF7A00] hover:bg-[#FF7A00]"
           >
             {isMuted ? (
               <VolumeX className="h-4 w-4" aria-hidden="true" />
@@ -245,9 +245,9 @@ export const WebRealisationGallery: React.FC<WebRealisationGalleryProps> = ({
 }) => {
   if (!items || items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border-[1.5px] border-dashed border-[#D9D9D9] bg-[#F2F2F2] p-5 text-center">
-        <ImageOff className="h-6 w-6 text-[#737373]" aria-hidden="true" />
-        <p className="mt-2 text-[0.9375rem] font-medium text-[#4D4D4D]">
+      <div className="flex flex-col items-center justify-center rounded-2xl border-[1.5px] border-dashed border-[#E5E5E5] bg-[#F6F6F6] p-5 text-center">
+        <ImageOff className="h-6 w-6 text-[#6E6E6E]" aria-hidden="true" />
+        <p className="mt-2 text-[0.9375rem] font-medium text-[#4A4A4A]">
           Aucune photo de réalisation ajoutée pour le moment.
         </p>
       </div>
@@ -259,16 +259,24 @@ export const WebRealisationGallery: React.FC<WebRealisationGalleryProps> = ({
       {items.map((item) => (
         <figure
           key={item.id}
-          className="overflow-hidden rounded-2xl border-[1.5px] border-[#D9D9D9] bg-[#FFFFFF] p-2.5"
+          className="overflow-hidden rounded-2xl border-[1.5px] border-[#E5E5E5] bg-[#FFFFFF] p-2.5"
         >
           <WebProviderImage
-            src={item.mediaUrl}
-            alt={`${item.title} — réalisation de ${providerName}`}
+            src={item.isUnavailable ? undefined : item.mediaUrl}
+            alt={`${item.title || 'Réalisation'} — réalisation de ${providerName}`}
             aspectClassName="aspect-[16/10]"
           />
           <figcaption className="mt-2 px-1">
-            <p className="text-[0.9375rem] font-bold text-[#000000]">{item.title}</p>
-            <p className="mt-0.5 text-[0.875rem] text-[#4D4D4D]">{item.caption}</p>
+            {item.title ? (
+              <p className="text-[0.9375rem] font-bold text-[#151515]">{item.title}</p>
+            ) : null}
+            {item.isUnavailable ? (
+              <p className="mt-0.5 text-[0.875rem] text-[#6E6E6E]">
+                Média privé indisponible (échec de signature sécurisée).
+              </p>
+            ) : item.caption ? (
+              <p className="mt-0.5 text-[0.875rem] text-[#4A4A4A]">{item.caption}</p>
+            ) : null}
           </figcaption>
         </figure>
       ))}

@@ -45,7 +45,7 @@ export const WebAccountTypeSelector: React.FC<WebAccountTypeSelectorProps> = ({
     >
       <p
         id={groupLabelId}
-        className="mb-2.5 pl-0.5 text-[0.9375rem] font-medium tracking-[0.01em] text-[#000000]"
+        className="mb-2.5 pl-0.5 text-[0.9375rem] font-medium tracking-[0.01em] text-[#151515]"
       >
         Quel type de compte souhaitez-vous créer ?
       </p>
@@ -60,10 +60,10 @@ export const WebAccountTypeSelector: React.FC<WebAccountTypeSelectorProps> = ({
               role="radio"
               aria-checked={isSelected}
               onClick={() => onChange(option.id)}
-              className={`group flex min-h-[120px] cursor-pointer flex-col items-start rounded-2xl border-[1.5px] p-4 text-left transition-all duration-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900] ${
+              className={`group flex min-h-[120px] cursor-pointer flex-col items-start rounded-2xl border-[1.5px] p-4 text-left transition-all duration-200 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] ${
                 isSelected
-                  ? 'border-[#FF7900] bg-[#FF7900]/[0.07]'
-                  : 'border-[#D9D9D9] bg-[#F2F2F2] hover:border-[#FF7900]'
+                  ? 'border-[#FF7A00] bg-[#FF7A00]/[0.07]'
+                  : 'border-[#E5E5E5] bg-[#F6F6F6] hover:border-[#FF7A00]'
               }`}
               style={
                 isSelected
@@ -78,8 +78,8 @@ export const WebAccountTypeSelector: React.FC<WebAccountTypeSelectorProps> = ({
                   aria-hidden="true"
                   className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors duration-200 ${
                     isSelected
-                      ? 'bg-[#FF7900] text-[#FFFFFF]'
-                      : 'border border-[#D9D9D9] bg-[#FFFFFF] text-[#000000]'
+                      ? 'bg-[#FF7A00] text-[#FFFFFF]'
+                      : 'border border-[#E5E5E5] bg-[#FFFFFF] text-[#151515]'
                   }`}
                 >
                   {option.id === 'client' ? (
@@ -93,23 +93,23 @@ export const WebAccountTypeSelector: React.FC<WebAccountTypeSelectorProps> = ({
                   aria-hidden="true"
                   className={`flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors duration-200 ${
                     isSelected
-                      ? 'border-[#FF7900] bg-[#FF7900] text-[#FFFFFF]'
-                      : 'border-[#737373] bg-[#FFFFFF]'
+                      ? 'border-[#FF7A00] bg-[#FF7A00] text-[#FFFFFF]'
+                      : 'border-[#6E6E6E] bg-[#FFFFFF]'
                   }`}
                 >
                   {isSelected ? <Check className="h-3.5 w-3.5 stroke-[3]" /> : null}
                 </span>
               </div>
 
-              <span className="text-[1.125rem] font-bold leading-6 text-[#000000]">
+              <span className="text-[1.125rem] font-bold leading-6 text-[#151515]">
                 {option.title}
               </span>
               {isSelected ? (
-                <span className="mt-0.5 text-[0.8125rem] font-bold text-[#FF7900]">
+                <span className="mt-0.5 text-[0.8125rem] font-bold text-[#FF7A00]">
                   Sélectionné
                 </span>
               ) : null}
-              <span className="mt-1 text-[0.9375rem] leading-[1.375rem] text-[#4D4D4D]">
+              <span className="mt-1 text-[0.9375rem] leading-[1.375rem] text-[#4A4A4A]">
                 {option.description}
               </span>
             </button>

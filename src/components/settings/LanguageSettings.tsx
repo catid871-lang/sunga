@@ -1,11 +1,62 @@
 import React, { useMemo, useState } from 'react';
-import { Check, CheckCircle2, Globe, Search, Sparkles } from 'lucide-react';
+import { Check, Search, X } from 'lucide-react';
+import 'flag-icons/css/flag-icons.min.css';
 import { LanguageMeta, SUNGA_LANGUAGES, useSungaI18n } from '../../i18n';
 
+const LANGUAGE_FLAG_CODE: Record<string, string> = {
+  // RDC
+  ln: 'cd',
+  kg: 'cd',
+  sw: 'cd',
+  lua: 'cd',
+  // Autres langues
+  fr: 'fr',
+  en: 'gb',
+  es: 'es',
+  de: 'de',
+  pt: 'pt',
+  it: 'it',
+  nl: 'nl',
+  'zh-Hans': 'cn',
+  ja: 'jp',
+  ko: 'kr',
+  hi: 'in',
+  bn: 'bd',
+  ur: 'pk',
+  ar: 'sa',
+  tr: 'tr',
+  ru: 'ru',
+  id: 'id',
+  fil: 'ph',
+  ro: 'ro',
+  pl: 'pl',
+  el: 'gr',
+};
+
+function getNativeFontClass(code: string): string {
+  switch (code) {
+    case 'zh-Hans':
+      return "font-['Noto_Sans_SC','Manrope',sans-serif]";
+    case 'ja':
+      return "font-['Noto_Sans_JP','Manrope',sans-serif]";
+    case 'ko':
+      return "font-['Noto_Sans_KR','Manrope',sans-serif]";
+    case 'hi':
+      return "font-['Noto_Sans_Devanagari','Manrope',sans-serif]";
+    case 'bn':
+      return "font-['Noto_Sans_Bengali','Manrope',sans-serif]";
+    case 'ar':
+      return "font-['Noto_Sans_Arabic','Manrope',sans-serif]";
+    case 'ur':
+      return "font-['Noto_Nastaliq_Urdu','Noto_Sans_Arabic','Manrope',sans-serif] leading-[1.8]";
+    default:
+      return "font-['Manrope',sans-serif]";
+  }
+}
+
 export const LanguageSettings: React.FC = () => {
-  const { language, setLanguage, t } = useSungaI18n();
+  const { language, setLanguage } = useSungaI18n();
   const [searchQuery, setSearchQuery] = useState('');
-  const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
   const filteredLanguages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -31,83 +82,67 @@ export const LanguageSettings: React.FC = () => {
   const handleSelectLanguage = async (lang: LanguageMeta) => {
     if (lang.code === language) return;
     await setLanguage(lang.code);
-    setSuccessBanner(`${lang.nativeName} (${lang.frenchName}) : ${t.languageScreen.successMessage}`);
-    setTimeout(() => setSuccessBanner(null), 3500);
   };
 
   return (
-    <div className="space-y-5">
-      {/* Barre de recherche */}
-      <div className="relative">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-[#737373]" />
+    <div className="font-['Manrope',sans-serif]">
+      {/* Recherche */}
+      <div className="mb-6 flex h-11 items-center gap-2.5 rounded-2xl bg-[#F5F5F5] ps-3.5 pe-2 transition-colors focus-within:ring-1 focus-within:ring-[#FF7A00] dark:bg-[#1E1E1E]">
+        <Search className="h-4 w-4 shrink-0 text-[#7A7A7A]" aria-hidden="true" />
         <input
-          type="text"
+          type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={t.languageScreen.searchPlaceholder}
-          className="w-full rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] py-3 pl-11 pr-4 text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] focus:border-[#FF7900] focus:outline-none"
+          placeholder="Rechercher"
+          aria-label="Rechercher"
+          className="min-w-0 flex-1 bg-transparent font-['Manrope',sans-serif] text-[15px] text-[#151515] placeholder:text-[#7A7A7A] focus:outline-none dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
         />
         {searchQuery ? (
           <button
             type="button"
             onClick={() => setSearchQuery('')}
-            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[0.8125rem] font-bold text-[#737373] hover:text-[#000000]"
+            aria-label="Effacer"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#7A7A7A] hover:bg-[#EAEAEA] dark:hover:bg-[#333333]"
           >
-            Effacer
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         ) : null}
       </div>
 
-      {/* Message de succès */}
-      {successBanner ? (
-        <div className="flex items-center gap-2.5 rounded-xl border-[1.5px] border-[#FF7900] bg-[#FF7900]/10 p-3 text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-          <CheckCircle2 className="h-5 w-5 text-[#FF7900] shrink-0" />
-          <span>{successBanner}</span>
-        </div>
-      ) : null}
-
-      {/* Section 1 : Langues nationales de la RDC */}
+      {/* Section 1 : Langues de la RDC */}
       {congoleseLanguages.length > 0 ? (
-        <section className="space-y-2.5">
-          <div className="flex items-center gap-2 px-1">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#FF7900] text-[#FFFFFF]">
-              <Sparkles className="h-3 w-3" />
-            </span>
-            <h3 className="font-bold text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] uppercase tracking-wider">
-              {t.languageScreen.congoleseSection} ({congoleseLanguages.length})
-            </h3>
-          </div>
-
-          <div className="divide-y divide-[#D9D9D9] dark:divide-[#1E293B] rounded-2xl border-[1.5px] border-[#FF7900] bg-[#FFFFFF] dark:bg-[#121829] overflow-hidden shadow-sm">
-            {congoleseLanguages.map((lang) => (
+        <section>
+          <h2 className="mb-1 text-[13px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
+            Langues de la RDC
+          </h2>
+          <div className="-mx-4">
+            {congoleseLanguages.map((lang, index) => (
               <LanguageRow
                 key={lang.code}
                 lang={lang}
                 isSelected={language === lang.code}
-                onSelect={() => handleSelectLanguage(lang)}
+                showDivider={index < congoleseLanguages.length - 1}
+                onSelect={() => void handleSelectLanguage(lang)}
               />
             ))}
           </div>
         </section>
       ) : null}
 
-      {/* Section 2 : Autres langues internationales */}
+      {/* Section 2 : Autres langues */}
       {otherLanguages.length > 0 ? (
-        <section className="space-y-2.5 pt-2">
-          <div className="flex items-center gap-2 px-1">
-            <Globe className="h-4 w-4 text-[#737373]" />
-            <h3 className="font-bold text-[0.9375rem] text-[#737373] dark:text-[#94A3B8] uppercase tracking-wider">
-              {t.languageScreen.otherSection} ({otherLanguages.length})
-            </h3>
-          </div>
-
-          <div className="divide-y divide-[#D9D9D9] dark:divide-[#1E293B] rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] overflow-hidden shadow-sm">
-            {otherLanguages.map((lang) => (
+        <section className={congoleseLanguages.length > 0 ? 'mt-7' : ''}>
+          <h2 className="mb-1 text-[13px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
+            Autres langues
+          </h2>
+          <div className="-mx-4">
+            {otherLanguages.map((lang, index) => (
               <LanguageRow
                 key={lang.code}
                 lang={lang}
                 isSelected={language === lang.code}
-                onSelect={() => handleSelectLanguage(lang)}
+                showDivider={index < otherLanguages.length - 1}
+                onSelect={() => void handleSelectLanguage(lang)}
               />
             ))}
           </div>
@@ -115,9 +150,9 @@ export const LanguageSettings: React.FC = () => {
       ) : null}
 
       {filteredLanguages.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#D9D9D9] p-8 text-center text-[#737373]">
-          Aucune langue trouvée pour « {searchQuery} ».
-        </div>
+        <p className="py-14 text-center text-[15px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
+          Aucune langue trouvée
+        </p>
       ) : null}
     </div>
   );
@@ -126,37 +161,57 @@ export const LanguageSettings: React.FC = () => {
 const LanguageRow: React.FC<{
   lang: LanguageMeta;
   isSelected: boolean;
+  showDivider: boolean;
   onSelect: () => void;
-}> = ({ lang, isSelected, onSelect }) => (
-  <button
-    type="button"
-    onClick={onSelect}
-    className={`w-full flex items-center justify-between p-4 text-left transition-colors cursor-pointer ${
-      isSelected
-        ? 'bg-[#FF7900]/10 dark:bg-[#FF7900]/15'
-        : 'hover:bg-[#F2F2F2] dark:hover:bg-[#1E293B]'
-    }`}
-  >
-    <div className="flex items-center gap-3">
-      <span className="font-mono text-[0.75rem] font-bold rounded-md bg-[#000000] text-[#FF7900] px-2 py-1">
-        {lang.code.toUpperCase()}
-      </span>
-      <div>
-        <p className="font-bold text-[1rem] text-[#000000] dark:text-[#FFFFFF] leading-snug">
-          {lang.nativeName}
-        </p>
-        <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
-          {lang.frenchName} {lang.isRTL ? '· (RTL)' : ''}
-        </p>
-      </div>
-    </div>
+}> = ({ lang, isSelected, showDivider, onSelect }) => {
+  const flagCode = LANGUAGE_FLAG_CODE[lang.code] ?? 'un';
+  const nativeFontClass = getNativeFontClass(lang.code);
 
-    {isSelected ? (
-      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FF7900] text-[#FFFFFF] shadow-sm">
-        <Check className="h-4 w-4" />
-      </span>
-    ) : (
-      <span className="h-6 w-6 rounded-full border border-[#D9D9D9] dark:border-[#334155]" />
-    )}
-  </button>
-);
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={isSelected}
+      className="relative flex w-full cursor-pointer items-center justify-between gap-3 bg-transparent px-4 py-3.5 text-start transition-colors duration-100 hover:bg-[#FAFAFA] active:bg-[#F0F0F0] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00] dark:hover:bg-[#1C1C1C] dark:active:bg-[#242424]"
+    >
+      <div className="flex min-w-0 items-center gap-3.5">
+        <span
+          aria-hidden="true"
+          className="inline-flex h-[24px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] text-[24px] leading-none ring-1 ring-[#DEDEDE] dark:ring-[#3A3A3A]"
+        >
+          <span className={`fi fi-${flagCode}`} />
+        </span>
+
+        <div className="min-w-0">
+          <p
+            className={`truncate text-[16px] font-semibold leading-snug ${nativeFontClass} ${
+              isSelected
+                ? 'text-[#FF7A00]'
+                : 'text-[#151515] dark:text-[#FFFFFF]'
+            }`}
+          >
+            {lang.nativeName}
+          </p>
+          <p className="truncate font-['Manrope',sans-serif] text-[13px] font-normal text-[#6E6E6E] dark:text-[#A3A3A3]">
+            {lang.frenchName}
+          </p>
+        </div>
+      </div>
+
+      {isSelected ? (
+        <Check
+          className="h-5 w-5 shrink-0 text-[#FF7A00]"
+          strokeWidth={2.5}
+          aria-hidden="true"
+        />
+      ) : null}
+
+      {showDivider ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 start-[62px] end-4 h-px bg-[#ECECEC] dark:bg-[#2A2A2A]"
+        />
+      ) : null}
+    </button>
+  );
+};

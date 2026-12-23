@@ -117,14 +117,14 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
       role="dialog"
       aria-modal="true"
       aria-labelledby="fullscreen-video-provider-name"
-      className="fixed inset-0 z-50 flex flex-col justify-between bg-[#000000] text-[#FFFFFF]"
+      className="fixed inset-0 z-50 flex flex-col justify-between bg-[#151515] text-[#FFFFFF]"
     >
       {/* Barre supérieure : Retour + badges */}
-      <header className="relative z-10 flex items-center justify-between gap-3 border-b border-[#FFFFFF]/15 bg-[#000000]/85 px-4 py-3 sm:px-6">
+      <header className="relative z-10 flex items-center justify-between gap-3 border-b border-[#FFFFFF]/15 bg-[#151515]/85 px-4 py-3 sm:px-6">
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border border-[#FFFFFF]/25 bg-[#FFFFFF]/10 px-3.5 py-2 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#FF7900] hover:bg-[#FF7900] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
+          className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border border-[#FFFFFF]/25 bg-[#FFFFFF]/10 px-3.5 py-2 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#FF7A00] hover:bg-[#FF7A00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
         >
           <ArrowLeft className="h-5 w-5" aria-hidden="true" />
           <span>Retour</span>
@@ -134,21 +134,21 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
           {target.isPromoted ? <S1Badge size="md" /> : null}
           {target.provider.isVerified ? (
             <span className="inline-flex items-center gap-1 rounded-lg border border-[#FFFFFF]/25 bg-[#FFFFFF]/10 px-2.5 py-1 text-[0.8125rem] font-medium text-[#FFFFFF]">
-              <BadgeCheck className="h-3.5 w-3.5 text-[#FF922E]" aria-hidden="true" />
-              Vérifié (démo)
+              <BadgeCheck className="h-3.5 w-3.5 text-[#E86E00]" aria-hidden="true" />
+              {target.provider.isDemo === false ? 'Vérifié' : 'Vérifié (démo)'}
             </span>
           ) : null}
         </div>
       </header>
 
       {/* Zone vidéo verticale plein écran */}
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#000000] px-3 py-3 sm:px-6">
+      <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#151515] px-3 py-3 sm:px-6">
         {hasError ? (
           <div className="max-w-sm rounded-2xl border border-[#FFFFFF]/20 bg-[#FFFFFF]/10 p-6 text-center">
             <p className="text-[1rem] font-bold text-[#FFFFFF]">
-              Impossible de lire la vidéo de démonstration.
+              Impossible de lire cette vidéo.
             </p>
-            <p className="mt-1.5 text-[0.9375rem] text-[#D9D9D9]">
+            <p className="mt-1.5 text-[0.9375rem] text-[#E5E5E5]">
               Vous pouvez tout de même consulter la fiche complète du prestataire.
             </p>
           </div>
@@ -173,12 +173,12 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
       </div>
 
       {/* Contrôles vidéo + identité prestataire + CTA Voir le profil */}
-      <footer className="relative z-10 border-t border-[#FFFFFF]/15 bg-[#000000]/92 px-4 py-4 sm:px-6">
+      <footer className="relative z-10 border-t border-[#FFFFFF]/15 bg-[#151515]/92 px-4 py-4 sm:px-6">
         <div className="mx-auto max-w-4xl space-y-4">
           {/* Barre de progression & contrôles */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-3">
-              <span className="w-10 text-[0.8125rem] font-medium tabular-nums text-[#D9D9D9]">
+              <span className="w-10 text-[0.8125rem] font-medium tabular-nums text-[#E5E5E5]">
                 {formatSeconds(currentTime)}
               </span>
               <input
@@ -195,9 +195,9 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
                   setCurrentTime(next);
                 }}
                 aria-label="Position de lecture"
-                className="h-2 flex-1 cursor-pointer accent-[#FF7900]"
+                className="h-2 flex-1 cursor-pointer accent-[#FF7A00]"
               />
-              <span className="w-10 text-right text-[0.8125rem] font-medium tabular-nums text-[#D9D9D9]">
+              <span className="w-10 text-right text-[0.8125rem] font-medium tabular-nums text-[#E5E5E5]">
                 {formatSeconds(duration)}
               </span>
             </div>
@@ -208,7 +208,7 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
                   type="button"
                   onClick={togglePlay}
                   aria-label={isPlaying ? 'Mettre en pause' : 'Lire la vidéo'}
-                  className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border border-[#FF7900] bg-[#FF7900] px-4 py-2 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#FF922E] hover:bg-[#FF922E]"
+                  className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border border-[#FF7A00] bg-[#FF7A00] px-4 py-2 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#E86E00] hover:bg-[#E86E00]"
                 >
                   {isPlaying ? (
                     <>
@@ -227,12 +227,12 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
                   type="button"
                   onClick={toggleMute}
                   aria-label={isMuted ? 'Activer le volume' : 'Couper le son'}
-                  className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border border-[#FFFFFF]/25 bg-[#FFFFFF]/10 px-3.5 py-2 text-[0.9375rem] font-medium text-[#FFFFFF] hover:border-[#FF7900]"
+                  className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border border-[#FFFFFF]/25 bg-[#FFFFFF]/10 px-3.5 py-2 text-[0.9375rem] font-medium text-[#FFFFFF] hover:border-[#FF7A00]"
                 >
                   {isMuted || volume === 0 ? (
-                    <VolumeX className="h-4 w-4 text-[#FF922E]" aria-hidden="true" />
+                    <VolumeX className="h-4 w-4 text-[#E86E00]" aria-hidden="true" />
                   ) : (
-                    <Volume2 className="h-4 w-4 text-[#FF922E]" aria-hidden="true" />
+                    <Volume2 className="h-4 w-4 text-[#E86E00]" aria-hidden="true" />
                   )}
                   <span className="hidden sm:inline">
                     {isMuted || volume === 0 ? 'Muet' : 'Volume'}
@@ -251,11 +251,11 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
                     setIsMuted(nextVol === 0);
                   }}
                   aria-label="Niveau sonore"
-                  className="w-24 cursor-pointer accent-[#FF7900]"
+                  className="w-24 cursor-pointer accent-[#FF7A00]"
                 />
               </div>
 
-              <span className="text-[0.875rem] text-[#D9D9D9]">{target.title}</span>
+              <span className="text-[0.875rem] text-[#E5E5E5]">{target.title}</span>
             </div>
           </div>
 
@@ -268,7 +268,7 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
               >
                 {target.provider.fullName}
               </h2>
-              <p className="text-[0.9375rem] font-bold text-[#FF922E]">
+              <p className="text-[0.9375rem] font-bold text-[#E86E00]">
                 {target.provider.profession} · {target.provider.commune}
               </p>
             </div>
@@ -279,7 +279,7 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
                 onClose();
                 onViewProfile(target.provider);
               }}
-              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#FF7900] bg-[#FF7900] px-5 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#FF922E] hover:bg-[#FF922E]"
+              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#FF7A00] bg-[#FF7A00] px-5 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF] transition-colors hover:border-[#E86E00] hover:bg-[#E86E00]"
             >
               <UserCheck className="h-4 w-4" aria-hidden="true" />
               <span>Voir le profil</span>

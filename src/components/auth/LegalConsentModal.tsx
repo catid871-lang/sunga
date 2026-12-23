@@ -25,7 +25,7 @@ export const LegalConsentModal: React.FC<LegalConsentModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#000000]/65 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#151515]/65 p-0 sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
@@ -33,11 +33,11 @@ export const LegalConsentModal: React.FC<LegalConsentModalProps> = ({
         aria-modal="true"
         aria-labelledby="legal-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-[24px] border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 text-[#000000] dark:text-[#FFFFFF] shadow-2xl sm:rounded-[24px] sm:p-6"
+        className="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-[24px] border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 text-[#151515] dark:text-[#FFFFFF] shadow-2xl sm:rounded-[24px] sm:p-6"
       >
-        <div className="mb-4 flex items-center justify-between border-b border-[#D9D9D9] dark:border-[#334155] pb-3">
+        <div className="mb-4 flex items-center justify-between border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-[#FF7900]" aria-hidden="true" />
+            <ShieldCheck className="h-5 w-5 text-[#FF7A00]" aria-hidden="true" />
             <h3 id="legal-modal-title" className="text-[1.125rem] font-bold">
               {isCgu
                 ? "Conditions Générales d'Utilisation (SUNGA)"
@@ -48,13 +48,13 @@ export const LegalConsentModal: React.FC<LegalConsentModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2] dark:bg-[#1E293B]"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#262626]"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="space-y-3 text-[0.9375rem] leading-6 text-[#4D4D4D] dark:text-[#CBD5E1]">
+        <div className="space-y-3 text-[0.9375rem] leading-6 text-[#4A4A4A] dark:text-[#CBD5E1]">
           {isCgu ? (
             <>
               <p>
@@ -93,7 +93,7 @@ export const LegalConsentModal: React.FC<LegalConsentModalProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="mt-5 min-h-[48px] w-full cursor-pointer rounded-xl bg-[#FF7900] px-4 font-bold text-[#FFFFFF] hover:bg-[#FF922E]"
+          className="mt-5 min-h-[48px] w-full cursor-pointer rounded-xl bg-[#FF7A00] px-4 font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
         >
           J&apos;ai compris
         </button>

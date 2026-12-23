@@ -4,15 +4,17 @@ import {
   ArrowLeft,
   Bell,
   ChevronRight,
+  ClipboardList,
   Globe,
   Info,
-  LifeBuoy,
   LogOut,
   Palette,
-  Settings,
 } from 'lucide-react';
 import { useSungaI18n } from '../../i18n';
+import { MissionParticipant } from '../../missions/missionTypes';
 import { useSungaTheme } from '../../theme/ThemeContext';
+import { SupportHeadsetIcon } from '../icons/SupportHeadsetIcon';
+import { WebMissionsScreen } from '../missions/WebMissionsScreen';
 import { AboutSettings } from '../settings/AboutSettings';
 import { AppearanceSettings } from '../settings/AppearanceSettings';
 import { CustomerServiceSettings } from '../settings/CustomerServiceSettings';
@@ -30,32 +32,58 @@ type SettingsRubricId =
 
 interface WebSettingsScreenProps {
   onBackToLogin: () => void;
+  isMissionsOpen?: boolean;
+  onOpenMissions?: () => void;
+  onCloseMissions?: () => void;
+  initialMissionId?: string | null;
+  onClearInitialMission?: () => void;
+  clientParticipant?: MissionParticipant;
+  pendingMissionsCount?: number;
 }
 
 export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
   onBackToLogin,
+  isMissionsOpen = false,
+  onOpenMissions,
+  onCloseMissions,
+  initialMissionId,
+  onClearInitialMission,
+  clientParticipant,
+  pendingMissionsCount = 0,
 }) => {
   const { t, meta } = useSungaI18n();
   const { themeMode } = useSungaTheme();
   const [activeRubric, setActiveRubric] = useState<SettingsRubricId | null>(null);
+  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
+
+  if (isMissionsOpen) {
+    return (
+      <WebMissionsScreen
+        onBack={() => onCloseMissions?.()}
+        initialMissionId={initialMissionId}
+        onClearInitialMission={onClearInitialMission}
+        clientParticipant={clientParticipant}
+      />
+    );
+  }
 
   const rubrics: {
     id: SettingsRubricId;
     title: string;
-    description: string;
     badge?: string;
-    icon: typeof Bell;
+    icon: React.ComponentType<{
+      className?: string;
+      'aria-hidden'?: React.AriaAttributes['aria-hidden'];
+    }>;
   }[] = [
     {
       id: 'notifications',
       title: t.settings.notifications,
-      description: t.settings.notificationsDesc,
       icon: Bell,
     },
     {
       id: 'appearance',
       title: t.settings.appearance,
-      description: t.settings.appearanceDesc,
       badge:
         themeMode === 'light'
           ? t.appearance.lightMode
@@ -67,90 +95,143 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
     {
       id: 'language',
       title: t.settings.language,
-      description: t.settings.languageDesc,
       badge: `${meta.nativeName} (${meta.code.toUpperCase()})`,
       icon: Globe,
     },
     {
       id: 'report',
       title: t.settings.reportProblem,
-      description: t.settings.reportProblemDesc,
       icon: AlertTriangle,
     },
     {
       id: 'about',
       title: t.settings.about,
-      description: t.settings.aboutDesc,
       badge: 'v1.2.0',
       icon: Info,
     },
     {
       id: 'support',
       title: t.settings.customerService,
-      description: t.settings.customerServiceDesc,
-      icon: LifeBuoy,
+      icon: SupportHeadsetIcon,
     },
   ];
 
-  // Si une sous-rubrique est ouverte
   if (activeRubric) {
     const activeItem = rubrics.find((r) => r.id === activeRubric);
+    if (activeRubric === 'appearance') {
+      return (
+        <div className="mx-auto max-w-4xl pb-24">
+          <header className="flex items-center gap-1.5 pb-6">
+            <button
+              type="button"
+              onClick={() => setActiveRubric(null)}
+              aria-label={t.common.back}
+              className="-ms-2 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#151515] active:opacity-60 dark:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+            >
+              <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
+            </button>
+            <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
+              {activeItem?.title ?? 'Apparence'}
+            </h1>
+          </header>
+
+          <AppearanceSettings />
+        </div>
+      );
+    }
+
+    if (activeRubric === 'language') {
+      return (
+        <div className="mx-auto max-w-4xl pb-20 font-['Manrope',sans-serif]">
+          <header className="flex items-center gap-1.5 pb-4">
+            <button
+              type="button"
+              onClick={() => setActiveRubric(null)}
+              aria-label={t.common.back}
+              className="-ms-2 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#151515] active:opacity-60 dark:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+            >
+              <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
+            </button>
+            <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
+              Langue
+            </h1>
+          </header>
+
+          <LanguageSettings />
+        </div>
+      );
+    }
+
+    if (activeRubric === 'report') {
+      return <ReportProblemSettings onBack={() => setActiveRubric(null)} />;
+    }
+
+    if (activeRubric === 'support') {
+      return <CustomerServiceSettings onBack={() => setActiveRubric(null)} />;
+    }
+
     return (
-      <div className="space-y-5 pb-8 max-w-4xl mx-auto">
-        {/* Barre de retour vers la liste des paramètres */}
-        <div className="flex items-center justify-between border-b border-[#D9D9D9] dark:border-[#334155] pb-4">
+      <div className="mx-auto max-w-4xl space-y-5 pb-8">
+        <div className="flex items-center justify-between border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3">
           <button
             type="button"
             onClick={() => setActiveRubric(null)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-4 py-2 text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF] hover:border-[#FF7900] transition-colors"
+            className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-full bg-[#F6F6F6] dark:bg-[#242424] px-3.5 py-1.5 text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:bg-[#EBEBEB] dark:hover:bg-[#2E2E2E]"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>{t.common.back}</span>
           </button>
 
-          <div className="text-right">
-            <h2 className="text-[1.25rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-              {activeItem?.title}
-            </h2>
-            <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8]">
-              {t.settings.title} · SUNGA
-            </p>
-          </div>
+          <h2 className="text-[1.0625rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+            {activeItem?.title}
+          </h2>
         </div>
 
-        {/* Composant de la rubrique active */}
         {activeRubric === 'notifications' && <NotificationsSettings />}
-        {activeRubric === 'appearance' && <AppearanceSettings />}
-        {activeRubric === 'language' && <LanguageSettings />}
-        {activeRubric === 'report' && <ReportProblemSettings />}
         {activeRubric === 'about' && <AboutSettings />}
-        {activeRubric === 'support' && <CustomerServiceSettings />}
       </div>
     );
   }
 
-  // Écran principal des 6 rubriques de Paramètres
   return (
-    <div className="space-y-6 pb-8 max-w-4xl mx-auto">
-      {/* En-tête des Paramètres */}
-      <div className="rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-6 shadow-sm">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#000000] text-[#FF7900] shadow-sm">
-            <Settings className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-[1.5rem] font-bold text-[#000000] dark:text-[#FFFFFF] leading-tight">
-              {t.settings.title}
-            </h1>
-            <p className="text-[0.9375rem] text-[#737373] dark:text-[#94A3B8] mt-0.5">
-              {t.settings.subtitle}
-            </p>
-          </div>
-        </div>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-4 pb-8">
+      <header className="border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3">
+        <h1 className="text-[1.25rem] font-bold leading-tight text-[#151515] dark:text-[#FFFFFF] sm:text-[1.375rem]">
+          {t.settings.title}
+        </h1>
+      </header>
 
-      {/* Grille des 6 rubriques */}
-      <div className="divide-y divide-[#D9D9D9] dark:divide-[#1E293B] rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] overflow-hidden shadow-sm">
+      <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
+        <button
+          type="button"
+          onClick={() => onOpenMissions?.()}
+          className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#F6F6F6]/70 dark:hover:bg-[#1E1E1E]"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <ClipboardList className="h-5 w-5 shrink-0 text-[#FF7A00]" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+                Mes missions
+              </p>
+              <p className="truncate text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                Demandes, devis et suivi
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {pendingMissionsCount > 0 ? (
+              <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#FF7A00] px-1.5 text-[0.75rem] font-bold leading-none text-[#FFFFFF]">
+                {pendingMissionsCount}
+              </span>
+            ) : null}
+            <ChevronRight
+              className="h-4 w-4 text-[#6E6E6E] dark:text-[#A3A3A3]"
+              aria-hidden="true"
+            />
+          </div>
+        </button>
+
         {rubrics.map((rubric) => {
           const Icon = rubric.icon;
           return (
@@ -158,46 +239,88 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
               key={rubric.id}
               type="button"
               onClick={() => setActiveRubric(rubric.id)}
-              className="w-full flex items-center justify-between p-4 sm:p-5 text-left transition-colors cursor-pointer hover:bg-[#F2F2F2]/60 dark:hover:bg-[#1E293B]"
+              className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#F6F6F6]/70 dark:hover:bg-[#1E1E1E]"
             >
-              <div className="flex items-start gap-4">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F2F2F2] dark:bg-[#1E293B] text-[#FF7900] border border-[#D9D9D9] dark:border-[#334155]">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-[1.0625rem] text-[#000000] dark:text-[#FFFFFF]">
-                      {rubric.title}
-                    </h3>
-                    {rubric.badge ? (
-                      <span className="rounded-md bg-[#FF7900]/10 text-[#FF7900] px-2 py-0.5 text-[0.75rem] font-bold">
-                        {rubric.badge}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="text-[0.875rem] text-[#737373] dark:text-[#94A3B8] mt-0.5 leading-relaxed">
-                    {rubric.description}
-                  </p>
-                </div>
+              <div className="flex min-w-0 items-center gap-3">
+                <Icon
+                  className="h-5 w-5 shrink-0 text-[#151515] dark:text-[#FFFFFF]"
+                  aria-hidden="true"
+                />
+                <span className="truncate text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+                  {rubric.title}
+                </span>
               </div>
 
-              <ChevronRight className="h-5 w-5 text-[#737373] dark:text-[#94A3B8] shrink-0 ml-3" />
+              <div className="flex shrink-0 items-center gap-2">
+                {rubric.badge ? (
+                  <span className="text-[0.8125rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
+                    {rubric.badge}
+                  </span>
+                ) : null}
+                <ChevronRight
+                  className="h-4 w-4 text-[#6E6E6E] dark:text-[#A3A3A3]"
+                  aria-hidden="true"
+                />
+              </div>
             </button>
           );
         })}
-      </div>
 
-      {/* Bouton de déconnexion / retour à la connexion */}
-      <div className="pt-2">
         <button
           type="button"
-          onClick={onBackToLogin}
-          className="w-full min-h-[52px] flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-5 py-3 text-[0.9375rem] font-bold text-[#000000] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7900] hover:text-[#FF7900]"
+          onClick={() => setShowSignOutConfirm(true)}
+          className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#FFF4EB]/60 dark:hover:bg-[#241B14]"
         >
-          <LogOut className="h-4 w-4" />
-          <span>{t.profile.logoutButton}</span>
+          <div className="flex items-center gap-3">
+            <LogOut className="h-5 w-5 shrink-0 text-[#FF7A00]" aria-hidden="true" />
+            <span className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+              {t.profile.logoutButton}
+            </span>
+          </div>
+          <ChevronRight className="h-4 w-4 shrink-0 text-[#6E6E6E] dark:text-[#A3A3A3]" aria-hidden="true" />
         </button>
       </div>
+
+      {showSignOutConfirm ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#151515]/55 p-4"
+          onClick={() => setShowSignOutConfirm(false)}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="settings-signout-title"
+            className="w-full max-w-sm rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1C1C1C] p-5 text-[#151515] dark:text-[#FFFFFF] shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="settings-signout-title" className="text-[1rem] font-bold">
+              Se déconnecter ?
+            </h2>
+            <p className="mt-1.5 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+              Vous reviendrez à l’écran de connexion SUNGA.
+            </p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSignOutConfirm(false)}
+                className="min-h-[38px] cursor-pointer rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] px-4 py-1.5 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSignOutConfirm(false);
+                  onBackToLogin();
+                }}
+                className="min-h-[38px] cursor-pointer rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+              >
+                Se déconnecter
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };

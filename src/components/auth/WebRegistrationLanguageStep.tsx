@@ -1,10 +1,12 @@
 import React from 'react';
-import { Check, Globe } from 'lucide-react';
+import { Check } from 'lucide-react';
+import 'flag-icons/css/flag-icons.min.css';
 import { RegisterFlowCopy } from '../../i18n/registerLocales';
 import {
   REGISTRATION_LANGUAGES,
   RegistrationLanguageCode,
 } from '../../utils/authValidation';
+import { WebPrimaryButton } from '../WebPrimaryButton';
 
 interface WebRegistrationLanguageStepProps {
   selectedLanguage: RegistrationLanguageCode;
@@ -13,6 +15,15 @@ interface WebRegistrationLanguageStepProps {
   onContinue: () => void;
   onNavigateToLogin: () => void;
 }
+
+const FLAG_BY_REG_LANGUAGE: Record<RegistrationLanguageCode, string> = {
+  fr: 'fr',
+  ln: 'cd',
+  en: 'gb',
+  sw: 'cd',
+  kg: 'cd',
+  lua: 'cd',
+};
 
 export const WebRegistrationLanguageStep: React.FC<
   WebRegistrationLanguageStepProps
@@ -24,80 +35,90 @@ export const WebRegistrationLanguageStep: React.FC<
   onNavigateToLogin,
 }) => {
   return (
-    <div>
-      <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FF7900]/12 text-[#FF7900]">
-          <Globe className="h-6 w-6" aria-hidden="true" />
-        </div>
-        <h2 className="text-[1.625rem] font-bold leading-tight text-[#000000] dark:text-[#FFFFFF] [text-wrap:balance]">
-          {copy.languageTitle}
-        </h2>
-        <p className="mx-auto mt-2 max-w-[440px] text-[0.9375rem] leading-6 text-[#4D4D4D] dark:text-[#CBD5E1]">
-          {copy.languageSubtitle}
-        </p>
-      </div>
+    <div className="flex flex-1 flex-col font-['Manrope',sans-serif]">
+      <h2 className="text-[24px] font-bold leading-tight text-[#151515] dark:text-[#FFFFFF]">
+        Choisissez votre langue
+      </h2>
 
       <div
         role="radiogroup"
-        aria-label={copy.languageTitle}
-        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+        aria-label="Choisissez votre langue"
+        className="-mx-4 mt-5 flex-1"
       >
-        {REGISTRATION_LANGUAGES.map((lang) => {
+        {REGISTRATION_LANGUAGES.map((lang, idx) => {
           const isSelected = selectedLanguage === lang.code;
-          return (
-            <button
-              key={lang.code}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              onClick={() => onSelectLanguage(lang.code)}
-              className={`flex min-h-[78px] cursor-pointer items-center justify-between gap-3 rounded-2xl border-[1.5px] px-4 py-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900] ${
-                isSelected
-                  ? 'border-[#FF7900] bg-[#FF7900]/[0.08]'
-                  : 'border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C] hover:border-[#FF7900]'
-              }`}
-            >
-              <div className="min-w-0">
-                <p className="text-[1.0625rem] font-bold leading-6 text-[#000000] dark:text-[#FFFFFF]">
-                  {lang.nativeName}
-                </p>
-                <p className="text-[0.8125rem] leading-5 text-[#737373] dark:text-[#94A3B8]">
-                  {lang.frenchName}
-                </p>
-              </div>
+          const isLast = idx === REGISTRATION_LANGUAGES.length - 1;
+          const flagCode = FLAG_BY_REG_LANGUAGE[lang.code] ?? 'cd';
 
-              <span
-                aria-hidden="true"
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                  isSelected
-                    ? 'border-[#FF7900] bg-[#FF7900] text-[#FFFFFF]'
-                    : 'border-[#D9D9D9] dark:border-[#475569] bg-[#F2F2F2] dark:bg-[#0F172A]'
-                }`}
+          return (
+            <div key={lang.code} className="relative">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => onSelectLanguage(lang.code)}
+                className="flex min-h-[64px] w-full cursor-pointer items-center justify-between gap-3.5 px-4 py-3 text-start transition-colors active:bg-[#F5F5F7] dark:active:bg-[#222224] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#FF7A00]"
               >
-                {isSelected ? <Check className="h-4 w-4 stroke-[3]" /> : null}
-              </span>
-            </button>
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <span
+                    aria-hidden="true"
+                    className={`fi fi-${flagCode} fis block h-[24px] w-[32px] shrink-0 overflow-hidden rounded-[4px] bg-cover bg-center ring-1 ring-[#DEDEDE] dark:ring-[#3A3A3D]`}
+                    style={{ width: '32px', height: '24px' }}
+                  />
+                  <div className="min-w-0">
+                    <p
+                      className={`truncate text-[16px] font-semibold leading-5 ${
+                        isSelected
+                          ? 'text-[#FF7A00]'
+                          : 'text-[#151515] dark:text-[#FFFFFF]'
+                      }`}
+                    >
+                      {lang.nativeName}
+                    </p>
+                    <p className="mt-0.5 truncate text-[13px] font-normal leading-4 text-[#8E8E93] dark:text-[#9CA3AF]">
+                      {lang.frenchName}
+                    </p>
+                  </div>
+                </div>
+
+                {isSelected ? (
+                  <Check
+                    className="h-5 w-5 shrink-0 stroke-[2.5] text-[#FF7A00]"
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </button>
+
+              {!isLast ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-0 end-4 start-[62px] h-px bg-[#ECECEC] dark:bg-[#2E2E30]"
+                />
+              ) : null}
+            </div>
           );
         })}
       </div>
 
-      <button
-        type="button"
-        onClick={onContinue}
-        className="mt-6 flex min-h-[54px] w-full cursor-pointer items-center justify-center rounded-2xl bg-[#FF7900] px-5 py-3.5 text-[1rem] font-bold text-[#FFFFFF] shadow-[0_8px_20px_rgba(255,121,0,0.25)] transition-colors hover:bg-[#FF922E] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#000000]"
-      >
-        {copy.continueLabel}
-      </button>
-
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[0.9375rem] leading-6">
-        <span className="text-[#4D4D4D] dark:text-[#CBD5E1]">{copy.loginPrompt}</span>
-        <button
+      <div className="mt-auto pt-8">
+        <WebPrimaryButton
           type="button"
-          onClick={onNavigateToLogin}
-          className="inline-flex min-h-[44px] cursor-pointer items-center px-1.5 font-bold text-[#FF7900] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7900]"
-        >
-          {copy.loginAction}
-        </button>
+          label={copy.continueLabel}
+          onClick={onContinue}
+        />
+
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-1 text-center text-[15px]">
+          <span className="text-[#6E6E6E] dark:text-[#9CA3AF]">
+            {copy.loginPrompt}
+          </span>
+          <button
+            type="button"
+            onClick={onNavigateToLogin}
+            className="inline-flex min-h-[40px] cursor-pointer items-center px-1 font-bold text-[#FF7A00] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+          >
+            {copy.loginAction}
+          </button>
+        </div>
       </div>
     </div>
   );

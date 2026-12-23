@@ -1,21 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ChevronDown,
-  ChevronUp,
-  HelpCircle,
-  LifeBuoy,
-  MessageCircle,
-  Paperclip,
-  Search,
-  Send,
-  ShieldAlert,
-} from 'lucide-react';
-import { useSungaI18n } from '../../i18n';
+import { AlertCircle, ArrowLeft, CheckCircle2, ChevronDown, Search, X } from 'lucide-react';
 import {
   loadSavedSupportTickets,
   saveSupportTicket,
   SupportTicketItem,
 } from '../../utils/settingsPreferences';
+import { SupportHeadsetIcon } from '../icons/SupportHeadsetIcon';
 
 interface FaqItem {
   id: string;
@@ -24,69 +14,86 @@ interface FaqItem {
   answer: string;
 }
 
-const FAQS: FaqItem[] = [
+const FAQS: readonly FaqItem[] = [
   {
     id: 'faq-1',
     category: 'Compte & Profil',
     question: 'Comment obtenir le badge de vérification professionnelle ?',
-    answer: 'Dans votre Profil Prestataire, ouvrez le Centre SUNGA ONE (S1) puis l’onglet « Vérification ». Vous pourrez soumettre vos justificatifs (pièce d’identité, attestation de formation ou diplôme). L’administration examine ensuite votre dossier.',
+    answer:
+      'Dans votre Profil Prestataire, ouvrez le Centre SUNGA ONE (S1) puis l’onglet « Vérification ». Vous pourrez soumettre vos justificatifs (pièce d’identité, attestation de formation ou diplôme). L’administration examine ensuite votre dossier.',
   },
   {
     id: 'faq-2',
     category: 'Recherche & Prestataires',
     question: 'Comment fonctionne la mise en avant À LA UNE ?',
-    answer: 'La mise en avant payante place vos photos et vidéos de réalisation dans la galerie d’accueil de style TikTok. Attention : la mise en avant n’influence jamais les avis ni les classements par note.',
+    answer:
+      'La mise en avant payante place vos photos et vidéos de réalisation dans la galerie d’accueil de style TikTok. Attention : la mise en avant n’influence jamais les avis ni les classements par note.',
   },
   {
     id: 'faq-3',
     category: 'Messagerie & Chat',
     question: 'Puis-je contacter un technicien directement par téléphone ?',
-    answer: 'Pour votre sécurité et la protection de la vie privée, les numéros de téléphone sont partiellement masqués. Utilisez la messagerie instantanée plein écran pour échanger devis, horaires et précisions.',
+    answer:
+      'Pour votre sécurité et la protection de la vie privée, les numéros de téléphone sont partiellement masqués. Utilisez la messagerie instantanée plein écran pour échanger devis, horaires et précisions.',
   },
   {
     id: 'faq-4',
     category: 'Missions & Tarifs',
     question: 'Les prix affichés sont-ils fixes ou indicatifs ?',
-    answer: 'Les tarifs sont annoncés à titre indicatif (« À partir de »). Le montant final de la prestation est confirmé avec le prestataire selon la complexité et le matériel requis sur le chantier.',
+    answer:
+      'Les tarifs sont annoncés à titre indicatif (« À partir de »). Le montant final de la prestation est confirmé avec le prestataire selon la complexité et le matériel requis sur le chantier.',
   },
   {
     id: 'faq-5',
     category: 'SUNGA ONE & Paiements',
     question: 'Quels sont les modes de paiement prévus pour SUNGA ONE ?',
-    answer: 'SUNGA prépare l’intégration des paiements par Mobile Money congolais (M-Pesa, Orange Money, Airtel Money). En phase actuelle de démonstration, les transactions sont enregistrées localement sans prélèvement bancaire réel.',
+    answer:
+      'SUNGA prépare l’intégration des paiements par Mobile Money congolais (M-Pesa, Orange Money, Airtel Money). En phase actuelle de démonstration, les transactions sont enregistrées localement sans prélèvement bancaire réel.',
   },
 ];
 
-export const CustomerServiceSettings: React.FC = () => {
-  const { t } = useSungaI18n();
+interface CustomerServiceSettingsProps {
+  onBack?: () => void;
+}
+
+export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = ({
+  onBack,
+}) => {
   const [searchFaq, setSearchFaq] = useState('');
   const [expandedFaqId, setExpandedFaqId] = useState<string | null>(null);
+  const [showContactScreen, setShowContactScreen] = useState(false);
 
   // Formulaire de contact
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [attachmentName, setAttachmentName] = useState('');
+  const [showAttachmentField, setShowAttachmentField] = useState(false);
   const [tickets, setTickets] = useState<readonly SupportTicketItem[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
     loadSavedSupportTickets().then(setTickets);
   }, []);
 
-  const filteredFaqs = FAQS.filter(
-    (faq) =>
-      faq.question.toLowerCase().includes(searchFaq.toLowerCase()) ||
-      faq.answer.toLowerCase().includes(searchFaq.toLowerCase()) ||
-      faq.category.toLowerCase().includes(searchFaq.toLowerCase()),
-  );
+  const filteredFaqs = FAQS.filter((faq) => {
+    const q = searchFaq.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      faq.question.toLowerCase().includes(q) ||
+      faq.answer.toLowerCase().includes(q) ||
+      faq.category.toLowerCase().includes(q)
+    );
+  });
 
-  const handleSendTicket = async (e: React.FormEvent) => {
+  const handleSaveTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !description.trim()) {
-      setNotice('Veuillez renseigner un sujet et une description pour votre demande.');
+      setErrorMsg('Veuillez renseigner un objet et un message.');
       return;
     }
 
+    setErrorMsg(null);
     const newTicket: SupportTicketItem = {
       id: `ticket-${Date.now()}`,
       subject: subject.trim(),
@@ -106,183 +113,298 @@ export const CustomerServiceSettings: React.FC = () => {
     setSubject('');
     setDescription('');
     setAttachmentName('');
-    setNotice('Votre demande d’assistance a été enregistrée localement.');
-    setTimeout(() => setNotice(null), 4000);
+    setShowAttachmentField(false);
+    setSuccessMsg('Demande enregistrée sur cet appareil.');
+    window.setTimeout(() => setSuccessMsg(null), 3500);
   };
 
-  return (
-    <div className="space-y-6">
-      {/* En-tête d'accueil */}
-      <div className="rounded-2xl border-[1.5px] border-[#FF7900] bg-[#FFF4EA] dark:bg-[#121829] p-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#000000] text-[#FF7900]">
-            <LifeBuoy className="h-6 w-6" />
-          </div>
-          <div>
-            <h3 className="font-bold text-[1.125rem] text-[#000000] dark:text-[#FFFFFF]">
-              {t.support.title}
-            </h3>
-            <p className="text-[0.875rem] text-[#4D4D4D] dark:text-[#CBD5E1]">
-              {t.support.subtitle}
-            </p>
-          </div>
-        </div>
-      </div>
+  // Écran dédié « Nous contacter »
+  if (showContactScreen) {
+    return (
+      <div className="mx-auto max-w-4xl pb-24 font-['Manrope',sans-serif]">
+        <header className="flex items-center gap-1.5 pb-5">
+          <button
+            type="button"
+            onClick={() => {
+              setErrorMsg(null);
+              setShowContactScreen(false);
+            }}
+            aria-label="Retour"
+            className="-ms-2 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#151515] active:opacity-60 dark:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+          >
+            <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
+          </button>
+          <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
+            Nous contacter
+          </h1>
+        </header>
 
-      {/* Barre de recherche d'aide */}
-      <div className="relative">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-[#737373]" />
-        <input
-          type="text"
-          value={searchFaq}
-          onChange={(e) => setSearchFaq(e.target.value)}
-          placeholder={t.support.searchPlaceholder}
-          className="w-full rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] py-3 pl-11 pr-4 text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] focus:border-[#FF7900] focus:outline-none"
-        />
-      </div>
-
-      {/* Foire aux questions (FAQ) */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2">
-          <HelpCircle className="h-5 w-5 text-[#FF7900]" />
-          <h3 className="font-bold text-[1.0625rem] text-[#000000] dark:text-[#FFFFFF]">
-            {t.support.faqTitle} ({filteredFaqs.length})
-          </h3>
-        </div>
-
-        <div className="space-y-2.5">
-          {filteredFaqs.map((faq) => {
-            const isExpanded = expandedFaqId === faq.id;
-            return (
-              <div
-                key={faq.id}
-                className="rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] overflow-hidden"
-              >
-                <button
-                  type="button"
-                  onClick={() => setExpandedFaqId(isExpanded ? null : faq.id)}
-                  className="w-full flex items-center justify-between p-4 text-left cursor-pointer hover:bg-[#F2F2F2]/50 dark:hover:bg-[#1E293B]"
-                >
-                  <div>
-                    <span className="text-[0.75rem] font-bold uppercase text-[#FF7900]">
-                      {faq.category}
-                    </span>
-                    <p className="font-bold text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] mt-0.5">
-                      {faq.question}
-                    </p>
-                  </div>
-                  {isExpanded ? (
-                    <ChevronUp className="h-5 w-5 text-[#737373] shrink-0" />
-                  ) : (
-                    <ChevronDown className="h-5 w-5 text-[#737373] shrink-0" />
-                  )}
-                </button>
-
-                {isExpanded ? (
-                  <div className="px-4 pb-4 pt-1 text-[0.875rem] leading-relaxed text-[#4D4D4D] dark:text-[#CBD5E1] border-t border-[#D9D9D9]/50 dark:border-[#334155]">
-                    {faq.answer}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Formulaire de contact */}
-      <section className="rounded-2xl border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2 border-b border-[#D9D9D9] dark:border-[#1E293B] pb-3">
-          <MessageCircle className="h-5 w-5 text-[#FF7900]" />
-          <h3 className="font-bold text-[1.0625rem] text-[#000000] dark:text-[#FFFFFF]">
-            {t.support.contactTitle}
-          </h3>
-        </div>
-
-        {notice ? (
-          <div className="rounded-xl border border-[#FF7900] bg-[#FF7900]/10 p-3 text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-            {notice}
+        {successMsg ? (
+          <div className="mb-5 flex items-center gap-2 text-[14px] font-semibold text-[#0E8A5C] dark:text-[#34D399]">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{successMsg}</span>
           </div>
         ) : null}
 
-        <form onSubmit={handleSendTicket} className="space-y-3.5">
+        {errorMsg ? (
+          <div
+            role="alert"
+            className="mb-5 flex items-center gap-2 text-[13px] font-semibold text-[#C62828] dark:text-[#FCA5A5]"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{errorMsg}</span>
+          </div>
+        ) : null}
+
+        <form onSubmit={handleSaveTicket} className="space-y-5">
           <div>
-            <label className="block text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF] mb-1">
-              {t.support.subjectLabel}
+            <label
+              htmlFor="support-subject-input"
+              className="mb-2 block text-[14px] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+            >
+              Objet
             </label>
             <input
+              id="support-subject-input"
               type="text"
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="Ex : Question sur l'activation de ma promotion"
-              className="w-full rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] p-3 text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] focus:border-[#FF7900] focus:outline-none"
+              onChange={(e) => {
+                setSubject(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              placeholder="Ex : Question sur mon compte"
+              className="w-full rounded-2xl border-2 border-transparent bg-[#F5F5F7] px-4 py-3.5 text-[15px] text-[#151515] placeholder:text-[#8E8E93] transition-colors focus:border-[#FF7A00] focus:bg-[#FFFFFF] focus:outline-none dark:bg-[#1E1E1F] dark:text-[#FFFFFF] dark:placeholder:text-[#71717A] dark:focus:bg-[#181819]"
             />
           </div>
 
           <div>
-            <label className="block text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF] mb-1">
-              {t.support.messageLabel}
+            <label
+              htmlFor="support-message-input"
+              className="mb-2 block text-[14px] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+            >
+              Message
             </label>
             <textarea
-              rows={3}
+              id="support-message-input"
+              rows={5}
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Expliquez votre situation..."
-              className="w-full rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] p-3 text-[0.9375rem] text-[#000000] dark:text-[#FFFFFF] focus:border-[#FF7900] focus:outline-none leading-relaxed"
+              onChange={(e) => {
+                setDescription(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              placeholder="Expliquez votre demande…"
+              className="w-full resize-none rounded-2xl border-2 border-transparent bg-[#F5F5F7] px-4 py-3.5 text-[15px] leading-relaxed text-[#151515] placeholder:text-[#8E8E93] transition-colors focus:border-[#FF7A00] focus:bg-[#FFFFFF] focus:outline-none dark:bg-[#1E1E1F] dark:text-[#FFFFFF] dark:placeholder:text-[#71717A] dark:focus:bg-[#181819]"
             />
           </div>
 
-          <div>
-            <label className="block text-[0.8125rem] font-medium text-[#737373] dark:text-[#94A3B8] mb-1">
-              Pièce jointe facultative
-            </label>
-            <div className="flex items-center rounded-xl border border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] px-3 py-2">
-              <Paperclip className="h-4 w-4 text-[#737373] mr-2" />
+          {showAttachmentField ? (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <label
+                  htmlFor="support-attachment-input"
+                  className="text-[13px] font-semibold text-[#4A4A4A] dark:text-[#B5B5B5]"
+                >
+                  Pièce jointe
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachmentName('');
+                    setShowAttachmentField(false);
+                  }}
+                  className="cursor-pointer text-[12px] font-medium text-[#7A7A7A] hover:text-[#151515] dark:hover:text-[#FFFFFF]"
+                >
+                  Retirer
+                </button>
+              </div>
               <input
+                id="support-attachment-input"
                 type="text"
+                autoFocus
                 value={attachmentName}
                 onChange={(e) => setAttachmentName(e.target.value)}
                 placeholder="Ex : facture_recu.pdf"
-                className="w-full text-[0.875rem] text-[#000000] dark:text-[#FFFFFF] outline-none bg-transparent"
+                className="w-full rounded-2xl border-2 border-transparent bg-[#F5F5F7] px-4 py-3 text-[15px] text-[#151515] placeholder:text-[#8E8E93] transition-colors focus:border-[#FF7A00] focus:bg-[#FFFFFF] focus:outline-none dark:bg-[#1E1E1F] dark:text-[#FFFFFF] dark:placeholder:text-[#71717A] dark:focus:bg-[#181819]"
               />
             </div>
-          </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowAttachmentField(true)}
+              className="block cursor-pointer text-[14px] font-medium text-[#6E6E6E] transition-colors hover:text-[#FF7A00] dark:text-[#A3A3A3] dark:hover:text-[#FF9E44]"
+            >
+              + Pièce jointe
+            </button>
+          )}
 
-          <div className="flex items-start gap-2.5 rounded-xl bg-[#F2F2F2] dark:bg-[#1E293B] p-3 text-[0.8125rem] text-[#737373] dark:text-[#CBD5E1]">
-            <ShieldAlert className="h-4 w-4 text-[#FF7900] shrink-0 mt-0.5" />
-            <span>{t.support.localNotice}</span>
+          <div className="pt-2">
+            <button
+              type="submit"
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl bg-[#FF7A00] px-4 text-[15px] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] active:bg-[#D96500] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+            >
+              Enregistrer
+            </button>
+            <p className="mt-2.5 text-center text-[12px] text-[#7A7A7A] dark:text-[#9A9A9A]">
+              Enregistré sur cet appareil, pas encore envoyé.
+            </p>
           </div>
-
-          <button
-            type="submit"
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF7900] py-3 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#FF922E] transition-colors"
-          >
-            <Send className="h-4 w-4" />
-            <span>{t.support.sendButton}</span>
-          </button>
         </form>
 
+        {/* Demandes enregistrées (conservées à plat) */}
         {tickets.length > 0 ? (
-          <div className="pt-3 border-t border-[#D9D9D9] dark:border-[#1E293B] space-y-2">
-            <h4 className="text-[0.875rem] font-bold text-[#000000] dark:text-[#FFFFFF]">
-              Demandes récentes enregistrées ({tickets.length})
-            </h4>
-            <div className="space-y-2">
-              {tickets.map((tk) => (
+          <section className="mt-10">
+            <h2 className="mb-1 text-[13px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
+              Demandes enregistrées
+            </h2>
+            <div className="-mx-4">
+              {tickets.map((tk, index) => (
                 <div
                   key={tk.id}
-                  className="rounded-lg border border-[#D9D9D9] dark:border-[#334155] p-3 text-[0.8125rem]"
+                  className="relative flex items-start justify-between gap-3 px-4 py-3.5"
                 >
-                  <div className="flex justify-between font-bold">
-                    <span>{tk.subject}</span>
-                    <span className="text-[#FF7900]">{tk.createdAt}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+                      {tk.subject}
+                    </p>
+                    <p className="mt-0.5 text-[13px] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                      {tk.createdAt}
+                    </p>
                   </div>
-                  <p className="text-[#737373] mt-1 line-clamp-1">{tk.description}</p>
+                  <span className="shrink-0 whitespace-nowrap pt-0.5 text-[12px] font-medium text-[#7A7A7A] dark:text-[#A3A3A3]">
+                    Non envoyé
+                  </span>
+
+                  {index < tickets.length - 1 ? (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-0 inset-x-4 h-px bg-[#ECECEC] dark:bg-[#2A2A2A]"
+                    />
+                  ) : null}
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         ) : null}
+      </div>
+    );
+  }
+
+  // Page principale Service client
+  return (
+    <div className="mx-auto max-w-4xl pb-28 font-['Manrope',sans-serif]">
+      {/* En-tête : flèche retour seule + titre « Service client » */}
+      <header className="flex items-center gap-1.5 pb-4">
+        {onBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Retour"
+            className="-ms-2 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#151515] active:opacity-60 dark:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+          >
+            <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
+          </button>
+        ) : null}
+        <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
+          Service client
+        </h1>
+      </header>
+
+      {/* Icône 72 px orange centrée + « Comment vous aider ? » */}
+      <div className="flex flex-col items-center justify-center pt-3 pb-7 text-center">
+        <SupportHeadsetIcon className="h-[72px] w-[72px] text-[#FF7A00]" />
+        <h2 className="mt-3 text-[18px] font-bold text-[#151515] dark:text-[#FFFFFF]">
+          Comment vous aider ?
+        </h2>
+      </div>
+
+      {/* Recherche : « Rechercher » */}
+      <div className="mb-7 flex h-11 items-center gap-2.5 rounded-2xl bg-[#F5F5F7] ps-3.5 pe-2 transition-colors focus-within:ring-1 focus-within:ring-[#FF7A00] dark:bg-[#1E1E1F]">
+        <Search className="h-4 w-4 shrink-0 text-[#7A7A7A]" aria-hidden="true" />
+        <input
+          type="search"
+          value={searchFaq}
+          onChange={(e) => setSearchFaq(e.target.value)}
+          placeholder="Rechercher"
+          aria-label="Rechercher"
+          className="min-w-0 flex-1 bg-transparent font-['Manrope',sans-serif] text-[15px] text-[#151515] placeholder:text-[#7A7A7A] focus:outline-none dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
+        />
+        {searchFaq ? (
+          <button
+            type="button"
+            onClick={() => setSearchFaq('')}
+            aria-label="Effacer"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#7A7A7A] hover:bg-[#EAEAEA] dark:hover:bg-[#333333]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+
+      {/* FAQ : titre « Questions fréquentes », sans icône ni compteur, liste à séparateurs fins */}
+      <section>
+        <h3 className="mb-1 text-[13px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
+          Questions fréquentes
+        </h3>
+
+        {filteredFaqs.length === 0 ? (
+          <p className="py-10 text-center text-[15px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
+            Aucune question trouvée
+          </p>
+        ) : (
+          <div className="-mx-4">
+            {filteredFaqs.map((faq, index) => {
+              const isExpanded = expandedFaqId === faq.id;
+              return (
+                <div key={faq.id} className="relative">
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() => setExpandedFaqId(isExpanded ? null : faq.id)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 bg-transparent px-4 py-4 text-start transition-colors hover:bg-[#FAFAFA] active:bg-[#F0F0F0] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00] dark:hover:bg-[#1C1C1C] dark:active:bg-[#242424]"
+                  >
+                    <span className="text-[15px] font-semibold leading-snug text-[#151515] dark:text-[#FFFFFF]">
+                      {faq.question}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#8E8E93] transition-transform duration-200 ${
+                        isExpanded ? 'rotate-180 text-[#FF7A00]' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {isExpanded ? (
+                    <div className="px-4 pb-4 text-[14px] leading-relaxed text-[#555555] dark:text-[#B5B5B5]">
+                      {faq.answer}
+                    </div>
+                  ) : null}
+
+                  {index < filteredFaqs.length - 1 ? (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-0 inset-x-4 h-px bg-[#ECECEC] dark:bg-[#2A2A2A]"
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
+
+      {/* Bouton orange fixe « Nous contacter » au-dessus de la navigation */}
+      <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 bg-[#FFFFFF]/95 px-4 pt-2 pb-3 font-['Manrope',sans-serif] backdrop-blur-sm dark:bg-[#151515]/95">
+        <div className="mx-auto max-w-4xl">
+          <button
+            type="button"
+            onClick={() => setShowContactScreen(true)}
+            className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-[#FF7A00] px-4 text-[15px] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] active:bg-[#D96500] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+          >
+            <SupportHeadsetIcon className="h-5 w-5 shrink-0 text-[#FFFFFF]" />
+            <span>Nous contacter</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

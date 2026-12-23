@@ -57,7 +57,7 @@ export const OtpSixBoxInput: React.FC<OtpSixBoxInputProps> = ({
     <div className="mb-5">
       <p
         id={groupId}
-        className="mb-2.5 text-center text-[0.9375rem] font-medium text-[#000000] dark:text-[#FFFFFF]"
+        className="mb-2.5 text-center text-[0.9375rem] font-medium text-[#151515] dark:text-[#FFFFFF]"
       >
         {label}
       </p>
@@ -128,8 +128,8 @@ export const OtpSixBoxInput: React.FC<OtpSixBoxInputProps> = ({
                 error
                   ? 'border-[#C62828] bg-[#FEF2F2] text-[#C62828] dark:bg-[#450A0A]/40 dark:text-[#FCA5A5]'
                   : char
-                    ? 'border-[#FF7900] bg-[#FF7900]/[0.07] text-[#000000] dark:text-[#FFFFFF]'
-                    : 'border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121A2C] text-[#000000] dark:text-[#FFFFFF] focus:border-[#FF7900] focus:ring-2 focus:ring-[#FF7900]/20'
+                    ? 'border-[#FF7A00] bg-[#FF7A00]/[0.07] text-[#151515] dark:text-[#FFFFFF]'
+                    : 'border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#121A2C] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/20'
               }`}
             />
           );

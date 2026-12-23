@@ -15,7 +15,7 @@ export const WebGlassCard: React.FC<WebGlassCardProps> = ({
     <section
       className={`${
         animate ? 'sunga-fade-up ' : ''
-      }relative w-full ${maxWidthClass} overflow-hidden rounded-[22px] border-[1.5px] border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] px-5 py-6 sm:px-7 sm:py-7 transition-colors`}
+      }relative w-full ${maxWidthClass} overflow-hidden rounded-[22px] border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-5 py-6 sm:px-7 sm:py-7 transition-colors`}
       style={{
         animationDelay: animate ? '0.12s' : undefined,
         boxShadow: '0 12px 32px rgba(0, 0, 0, 0.08)',
@@ -24,7 +24,7 @@ export const WebGlassCard: React.FC<WebGlassCardProps> = ({
       {/* Ligne supérieure orange discrète */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 right-6 left-6 h-[2px] bg-gradient-to-r from-transparent via-[#FF7900] to-transparent"
+        className="pointer-events-none absolute top-0 right-6 left-6 h-[2px] bg-gradient-to-r from-transparent via-[#FF7A00] to-transparent"
       />
       {children}
     </section>

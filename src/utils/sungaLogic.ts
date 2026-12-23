@@ -8,6 +8,14 @@ import { sanitizePhoneDigits } from './authValidation';
 
 export type MainTabId = 'home' | 'search' | 'chat' | 'profile' | 'settings';
 
+export const MAIN_TABS: readonly MainTabId[] = [
+  'home',
+  'search',
+  'chat',
+  'profile',
+  'settings',
+];
+
 export type ProviderSortBy = 'relevance' | 'nearest' | 'rating' | 'price_asc';
 
 export interface ProviderSearchFilters {
@@ -125,21 +133,30 @@ export function filterAndSortProviders(
   });
 }
 
+export type ChatFilterTab = 'all' | 'unread' | 'archived';
+
 /**
- * Filtre les conversations de démonstration par recherche et onglet (Tous / Non lus).
+ * Filtre les conversations par recherche et onglet (Toutes / Non lues / Archivées).
  */
 export function filterConversations(
   conversations: readonly DemoConversation[],
   query: string,
-  filterTab: 'all' | 'unread',
+  filterTab: ChatFilterTab,
 ): DemoConversation[] {
   const q = query.trim().toLowerCase();
   return conversations.filter((conv) => {
-    if (filterTab === 'unread' && conv.unreadCount === 0) {
-      return false;
+    const archived = Boolean(conv.isArchived);
+    if (filterTab === 'archived') {
+      if (!archived) return false;
+    } else {
+      if (archived) return false;
+      if (filterTab === 'unread' && conv.unreadCount === 0) {
+        return false;
+      }
     }
+
     if (q) {
-      const haystack = `${conv.participantName} ${conv.participantRole} ${conv.lastMessage}`.toLowerCase();
+      const haystack = `${conv.participantName} ${conv.participantRole} ${conv.locationLabel ?? ''} ${conv.lastMessage}`.toLowerCase();
       if (!haystack.includes(q)) {
         return false;
       }
@@ -148,56 +165,305 @@ export function filterConversations(
   });
 }
 
+function formatCurrentChatTime(date: Date = new Date()): string {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
+export function getMessageDateLabel(message: import('../data/sungaMockData').ChatMessage): string {
+  if (message.dateGroupLabel) {
+    return message.dateGroupLabel;
+  }
+  if (message.createdAt) {
+    const date = new Date(message.createdAt);
+    if (!Number.isNaN(date.getTime())) {
+      const now = new Date();
+      const todayKey = now.toDateString();
+      const yesterday = new Date(now);
+      yesterday.setDate(now.getDate() - 1);
+      if (date.toDateString() === todayKey) return "Aujourd'hui";
+      if (date.toDateString() === yesterday.toDateString()) return 'Hier';
+      return date.toLocaleDateString('fr-FR', {
+        day: 'numeric',
+        month: 'short',
+        year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+      });
+    }
+  }
+  if (message.timestamp === 'Hier') return 'Hier';
+  if (message.timestamp === 'Lun') return 'Lundi';
+  if (message.timestamp === 'Dim') return 'Dimanche';
+  return "Aujourd'hui";
+}
+
+export function resolveConversationAvailability(
+  conversation: Pick<DemoConversation, 'availabilityKnown' | 'isOnline'>,
+): 'Disponible' | 'Hors ligne' | null {
+  if (conversation.availabilityKnown !== true) {
+    return null;
+  }
+  return conversation.isOnline === true ? 'Disponible' : 'Hors ligne';
+}
+
+export function canSendMessageDraft(
+  draftText: string,
+  pendingAttachmentsCount: number,
+): boolean {
+  return draftText.trim().length > 0 || pendingAttachmentsCount > 0;
+}
+
+export function computeComposerTextareaHeight(
+  scrollHeight: number,
+  minHeight = 40,
+  maxHeight = 112,
+): number {
+  if (!Number.isFinite(scrollHeight) || scrollHeight <= minHeight) {
+    return minHeight;
+  }
+  return Math.min(Math.ceil(scrollHeight), maxHeight);
+}
+
 /**
- * Ajoute localement un message de démonstration dans une conversation en mémoire.
+ * Ajoute localement un message (texte et/ou pièces jointes) dans une conversation en mémoire.
  */
 export function appendDemoMessage(
   conversations: readonly DemoConversation[],
   conversationId: string,
   rawText: string,
-  timestamp = "À l'instant",
+  timestamp?: string,
+  attachments: readonly import('../chat/chatTypes').ChatAttachment[] = [],
 ): DemoConversation[] {
   const trimmed = rawText.trim();
-  if (!trimmed) {
+  if (!trimmed && attachments.length === 0) {
     return [...conversations];
   }
+
+  const now = new Date();
+  const timeLabel = timestamp ?? formatCurrentChatTime(now);
+  const summaryText = trimmed
+    ? trimmed
+    : attachments.length === 1
+      ? `Pièce jointe : ${attachments[0].name}`
+      : `${attachments.length} pièces jointes`;
 
   return conversations.map((conv) => {
     if (conv.id !== conversationId) {
       return conv;
     }
-    const nextMsg = {
+    const nextMsg: import('../data/sungaMockData').ChatMessage = {
       id: `local-${Date.now()}-${conv.messages.length + 1}`,
-      sender: 'me' as const,
+      sender: 'me',
       text: trimmed,
-      timestamp,
+      timestamp: timeLabel,
+      createdAt: now.toISOString(),
+      dateGroupLabel: "Aujourd'hui",
+      deliveryStatus: 'sent_local',
+      ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
     };
     return {
       ...conv,
-      lastMessage: trimmed,
-      lastTime: timestamp,
+      lastMessage: summaryText,
+      lastTime: timeLabel,
       unreadCount: 0,
+      isArchived: false,
+      updatedAt: now.toISOString(),
       messages: [...conv.messages, nextMsg],
     };
   });
 }
 
 /**
- * Marque une conversation comme lue localement lors de son ouverture.
+ * Marque une conversation comme lue localement.
  */
 export function markConversationAsRead(
   conversations: readonly DemoConversation[],
   conversationId: string,
 ): DemoConversation[] {
+  return conversations.map((conv) => {
+    if (conv.id !== conversationId) return conv;
+    const hasUnread = conv.unreadCount > 0;
+    const hasSentUnread = conv.messages.some(
+      (m) => m.sender === 'me' && m.deliveryStatus === 'sent_local',
+    );
+    if (!hasUnread && !hasSentUnread) return conv;
+    return {
+      ...conv,
+      unreadCount: 0,
+      messages: conv.messages.map((m) =>
+        m.sender === 'me' && m.deliveryStatus === 'sent_local'
+          ? { ...m, deliveryStatus: 'read_local' as const }
+          : m,
+      ),
+    };
+  });
+}
+
+/**
+ * Archive ou désarchive une conversation localement.
+ */
+export function archiveConversation(
+  conversations: readonly DemoConversation[],
+  conversationId: string,
+  archived = true,
+): DemoConversation[] {
   return conversations.map((conv) =>
-    conv.id === conversationId && conv.unreadCount > 0
-      ? { ...conv, unreadCount: 0 }
+    conv.id === conversationId
+      ? {
+          ...conv,
+          isArchived: archived,
+          unreadCount: archived ? 0 : conv.unreadCount,
+          updatedAt: new Date().toISOString(),
+        }
       : conv,
   );
 }
 
+export type MessagesScreenState =
+  | 'loading'
+  | 'error'
+  | 'list'
+  | 'empty_search'
+  | 'empty_unread'
+  | 'empty_archived'
+  | 'empty_all';
+
+export interface MessagesScreenStateInput {
+  isLoading: boolean;
+  loadError?: string | null;
+  searchQuery: string;
+  filterTab: ChatFilterTab;
+  filteredCount: number;
+}
+
 /**
- * Ouvre ou crée localement une conversation avec un prestataire de démonstration.
+ * Détermine les 7 états de l'écran Messages de façon déterministe :
+ * loading, error, list, empty_search, empty_unread, empty_archived, empty_all.
+ */
+export function resolveMessagesScreenState({
+  isLoading,
+  loadError,
+  searchQuery,
+  filterTab,
+  filteredCount,
+}: MessagesScreenStateInput): MessagesScreenState {
+  if (isLoading) {
+    return 'loading';
+  }
+  if (loadError && loadError.trim().length > 0) {
+    return 'error';
+  }
+  if (filteredCount > 0) {
+    return 'list';
+  }
+  if (searchQuery.trim().length > 0) {
+    return 'empty_search';
+  }
+  if (filterTab === 'unread') {
+    return 'empty_unread';
+  }
+  if (filterTab === 'archived') {
+    return 'empty_archived';
+  }
+  return 'empty_all';
+}
+
+const ATTACHMENT_KIND_PREVIEW_LABELS: Record<
+  import('../chat/chatTypes').ChatAttachmentKind,
+  string
+> = {
+  image: 'Photo',
+  video: 'Vidéo',
+  pdf: 'Document PDF',
+  audio: 'Fichier audio',
+  word: 'Document',
+  file: 'Pièce jointe',
+};
+
+function inferAttachmentLabelFromLegacySummary(rawSummary: string): string {
+  const lower = rawSummary.toLowerCase();
+  if (/\.(png|jpe?g|webp|gif|heic)\b/.test(lower)) return 'Photo';
+  if (/\.(mp4|mov|webm|mkv)\b/.test(lower)) return 'Vidéo';
+  if (/\.pdf\b/.test(lower)) return 'Document PDF';
+  if (/\.(mp3|wav|m4a|ogg|aac)\b/.test(lower)) return 'Fichier audio';
+  if (/\.(docx?|odt)\b/.test(lower)) return 'Document';
+  return 'Pièce jointe';
+}
+
+export interface ConversationPreviewResult {
+  text: string;
+  isAttachment: boolean;
+  attachmentKind?: import('../chat/chatTypes').ChatAttachmentKind;
+}
+
+/**
+ * Formate l'aperçu du dernier message sur 1 ligne sans exposer les noms bruts de fichiers.
+ */
+export function getConversationLastMessagePreview(
+  conversation: DemoConversation,
+): ConversationPreviewResult {
+  const lastMsg = conversation.messages[conversation.messages.length - 1];
+  const attachments = lastMsg?.attachments ?? [];
+
+  if (attachments.length > 0) {
+    const trimmedText = lastMsg?.text?.trim() ?? '';
+    if (trimmedText) {
+      return {
+        text: trimmedText,
+        isAttachment: true,
+        attachmentKind: attachments[0].kind,
+      };
+    }
+    const firstKind = attachments[0].kind;
+    const label =
+      attachments.length === 1
+        ? ATTACHMENT_KIND_PREVIEW_LABELS[firstKind]
+        : `${attachments.length} pièces jointes`;
+    return {
+      text: label,
+      isAttachment: true,
+      attachmentKind: firstKind,
+    };
+  }
+
+  const summary = (conversation.lastMessage ?? '').trim();
+  if (summary.startsWith('Pièce jointe :')) {
+    return {
+      text: inferAttachmentLabelFromLegacySummary(summary),
+      isAttachment: true,
+    };
+  }
+
+  return {
+    text: summary || 'Nouvelle discussion',
+    isAttachment: false,
+  };
+}
+
+/**
+ * Supprime localement une conversation de la liste de session sans modifier DEMO_CONVERSATIONS.
+ */
+export function deleteConversation(
+  conversations: readonly DemoConversation[],
+  conversationId: string,
+): DemoConversation[] {
+  return conversations.filter((conv) => conv.id !== conversationId);
+}
+
+/**
+ * Active ou coupe les notifications locales d'une conversation.
+ */
+export function toggleConversationMute(
+  conversations: readonly DemoConversation[],
+  conversationId: string,
+): DemoConversation[] {
+  return conversations.map((conv) =>
+    conv.id === conversationId ? { ...conv, muted: !conv.muted } : conv,
+  );
+}
+
+/**
+ * Ouvre ou crée localement une conversation avec un prestataire.
  */
 export function openOrCreateProviderConversation(
   conversations: readonly DemoConversation[],
@@ -205,22 +471,36 @@ export function openOrCreateProviderConversation(
 ): { conversations: DemoConversation[]; conversationId: string } {
   const existing = conversations.find((c) => c.providerId === provider.id);
   if (existing) {
+    const unarchived = existing.isArchived
+      ? archiveConversation(conversations, existing.id, false)
+      : conversations;
     return {
-      conversations: markConversationAsRead(conversations, existing.id),
+      conversations: markConversationAsRead(unarchived, existing.id),
       conversationId: existing.id,
     };
   }
+
+  const availabilityKnown = provider.availabilityKnown !== false;
+  const locationLabel = [provider.commune, provider.quartier].filter(Boolean).join(', ');
+  const now = new Date();
 
   const newConv: DemoConversation = {
     id: `conv-prov-${provider.id}`,
     providerId: provider.id,
     participantName: provider.fullName,
-    participantRole: `${provider.profession} · ${provider.commune}`,
+    participantRole: provider.profession,
+    locationLabel: locationLabel || undefined,
+    avatarUrl: provider.avatarMediaUrl,
     initials: provider.initials,
-    lastMessage: 'Nouvelle conversation de démonstration prête.',
-    lastTime: 'Maintenant',
+    lastMessage: 'Discussion prête localement.',
+    lastTime: formatCurrentChatTime(now),
     unreadCount: 0,
-    isOnline: provider.isAvailableNow,
+    availabilityKnown,
+    isOnline: availabilityKnown ? provider.isAvailableNow : undefined,
+    isArchived: false,
+    isDemo: false,
+    dataSource: 'local_session',
+    updatedAt: now.toISOString(),
     messages: [],
   };
 
@@ -365,6 +645,53 @@ export function filterPromotedShowcase(
   });
 }
 
+export type HomeFeedState =
+  | 'loading'
+  | 'error'
+  | 'results'
+  | 'empty_search'
+  | 'initial_empty';
+
+export interface HomeFeedStateInput {
+  isLoading: boolean;
+  loadError?: string | null;
+  searchQuery: string;
+  mediaFilter: ShowcaseMediaFilter;
+  filteredItemsCount: number;
+}
+
+/**
+ * Détermine de façon déterministe l'un des 5 états de l'écran Accueil :
+ * 1. loading : chargement en cours
+ * 2. error : erreur de récupération des données
+ * 3. results : résultats à afficher
+ * 4. empty_search : recherche ou filtre actif sans correspondance
+ * 5. initial_empty : écran initial sans recherche active et sans publication disponible
+ */
+export function resolveHomeFeedState({
+  isLoading,
+  loadError,
+  searchQuery,
+  mediaFilter,
+  filteredItemsCount,
+}: HomeFeedStateInput): HomeFeedState {
+  if (isLoading) {
+    return 'loading';
+  }
+  if (loadError && loadError.trim().length > 0) {
+    return 'error';
+  }
+  if (filteredItemsCount > 0) {
+    return 'results';
+  }
+  const hasActiveSearchOrFilter =
+    searchQuery.trim().length > 0 || mediaFilter !== 'all';
+  if (hasActiveSearchOrFilter) {
+    return 'empty_search';
+  }
+  return 'initial_empty';
+}
+
 /**
  * Découpe progressivement la grille pour limiter l'usage réseau mobile.
  */
@@ -441,3 +768,179 @@ export function getDiscoverProviders(
     .slice(0, limit);
 }
 
+export type ProfileRoleView = 'visitor' | 'client' | 'provider';
+
+export type ProfileScreenState =
+  | 'loading'
+  | 'error'
+  | 'visitor'
+  | 'client'
+  | 'provider';
+
+export function resolveProfileRoleView(profile: UserProfileState): ProfileRoleView {
+  if (profile.isVisitor) {
+    return 'visitor';
+  }
+  return profile.accountType === 'provider' ? 'provider' : 'client';
+}
+
+export function resolveProfileScreenState(input: {
+  isLoading?: boolean;
+  loadError?: string | null;
+  profile: UserProfileState;
+}): ProfileScreenState {
+  if (input.isLoading) {
+    return 'loading';
+  }
+  if (input.loadError && input.loadError.trim().length > 0) {
+    return 'error';
+  }
+  return resolveProfileRoleView(input.profile);
+}
+
+export interface ProfileHeaderSummary {
+  fullName: string;
+  initials: string;
+  roleLabel: string;
+  roleView: ProfileRoleView;
+  showVerifiedBadge: boolean;
+}
+
+export function getProfileHeaderSummary(profile: UserProfileState): ProfileHeaderSummary {
+  const roleView = resolveProfileRoleView(profile);
+  if (roleView === 'visitor') {
+    return {
+      fullName: 'Visiteur',
+      initials: 'VS',
+      roleLabel: 'Accès libre',
+      roleView,
+      showVerifiedBadge: false,
+    };
+  }
+
+  const fullName =
+    [profile.firstName, profile.middleName, profile.lastName]
+      .filter((part) => part.trim().length > 0)
+      .join(' ') || 'Utilisateur SUNGA';
+
+  const initials =
+    `${profile.firstName.trim().slice(0, 1)}${profile.lastName.trim().slice(0, 1)}`.toUpperCase() ||
+    'SG';
+
+  const isProvider = roleView === 'provider';
+  const showVerifiedBadge =
+    isProvider &&
+    Boolean(profile.providerDetails.isVerifiedDemo) &&
+    profile.providerDetails.verificationBadgeStatus !== 'unverified';
+
+  return {
+    fullName,
+    initials,
+    roleLabel: isProvider ? 'Prestataire' : 'Client',
+    roleView,
+    showVerifiedBadge,
+  };
+}
+
+/**
+ * Formate le nom complet d'un expéditeur de notification système
+ * en ajoutant un indicateur explicite de vérification uniquement si le compte est vérifié.
+ */
+export function formatSystemNotificationSender(
+  fullName: string,
+  isVerified = false,
+): string {
+  const normalizedName = fullName.trim() || 'SUNGA';
+  if (!isVerified) {
+    return normalizedName;
+  }
+  return normalizedName.endsWith(' (Vérifié)')
+    ? normalizedName
+    : `${normalizedName} (Vérifié)`;
+}
+
+export function toggleFavoriteProviderId(
+  favoriteIds: readonly string[],
+  providerId: string,
+): string[] {
+  if (!providerId.trim()) return [...favoriteIds];
+  return favoriteIds.includes(providerId)
+    ? favoriteIds.filter((id) => id !== providerId)
+    : [providerId, ...favoriteIds];
+}
+
+export function getFavoriteProviders(
+  providers: readonly DemoProvider[],
+  favoriteIds: readonly string[],
+): DemoProvider[] {
+  const map = new Map(providers.map((p) => [p.id, p]));
+  return favoriteIds
+    .map((id) => map.get(id))
+    .filter((p): p is DemoProvider => Boolean(p));
+}
+
+export interface LocalClientReview {
+  id: string;
+  missionId: string;
+  providerId: string;
+  providerName: string;
+  providerProfession: string;
+  rating: number;
+  comment: string;
+  createdAtLabel: string;
+}
+
+export function addLocalClientReview(
+  existing: readonly LocalClientReview[],
+  input: {
+    missionId: string;
+    providerId: string;
+    providerName: string;
+    providerProfession: string;
+    rating: number;
+    comment: string;
+  },
+): { reviews: LocalClientReview[]; error?: string } {
+  const trimmed = input.comment.trim();
+  if (input.rating < 1 || input.rating > 5) {
+    return { reviews: [...existing], error: 'Veuillez choisir une note entre 1 et 5.' };
+  }
+  if (trimmed.length < 3) {
+    return { reviews: [...existing], error: 'Veuillez rédiger un court avis.' };
+  }
+  if (existing.some((r) => r.missionId === input.missionId)) {
+    return { reviews: [...existing], error: 'Un avis existe déjà pour cette mission.' };
+  }
+
+  const nextReview: LocalClientReview = {
+    id: `rev-local-${Date.now()}`,
+    missionId: input.missionId,
+    providerId: input.providerId,
+    providerName: input.providerName,
+    providerProfession: input.providerProfession,
+    rating: input.rating,
+    comment: trimmed,
+    createdAtLabel: new Date().toLocaleDateString('fr-FR', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }),
+  };
+
+  return { reviews: [nextReview, ...existing] };
+}
+
+export function getClientHistoryMissions(
+  missions: readonly import('../missions/missionTypes').MissionRecord[],
+): import('../missions/missionTypes').MissionRecord[] {
+  return missions
+    .filter(
+      (m) =>
+        m.stage === 'completed' ||
+        m.stage === 'cancelled' ||
+        m.stage === 'disputed' ||
+        m.stage === 'work_declared_completed',
+    )
+    .slice()
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}

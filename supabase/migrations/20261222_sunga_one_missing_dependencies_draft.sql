@@ -1,0 +1,111 @@
+-- ============================================================================
+-- DRAFT LOCAL — NE PAS EXÉCUTER SUR SUPABASE SANS AUDIT DU SCHÉMA DISTANT
+-- ============================================================================
+-- Date : 2026-12-22
+-- Objet : Inventaire exact des dépendances SUNGA ONE & alignements de schéma
+--         référencés par le frontend mais ABSENTS ou DIVERGENTS dans les
+--         migrations SQL locales existantes :
+--           - supabase/migrations/20261213_sunga_production_schema.sql
+--           - supabase/migrations/20261213_add_profiles_avatar_path.sql
+--           - supabase/migrations/20261213_security_and_rls_hardening.sql
+--
+-- RÈGLE STRICTE : Ce fichier n'invente aucune colonne métier, aucune table
+-- fictive ni aucune implémentation de fonction RPC de paiement/vérification.
+-- Il sert uniquement de brouillon d'audit local non destructif avant
+-- inspection du schéma PostgreSQL réel.
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- 1. DÉPENDANCES SUNGA ONE ABSENTES DES MIGRATIONS LOCALES
+-- ----------------------------------------------------------------------------
+-- Les 6 objets suivants sont appelés par `src/services/sungaOneService.ts`
+-- mais ne sont définis dans aucun fichier SQL local du dépôt :
+--
+--   1.1  public.s1_public_catalog       (VUE ou TABLE lue en SELECT)
+--        Colonnes attendues par le client :
+--        offer_code/code/slug, name/title, price_usd, price_fc,
+--        exchange_rate, duration_hours, duration_label, description.
+--
+--   1.2  public.my_s1_entitlements      (VUE filtrée par auth.uid())
+--        Le schéma local définit uniquement `public.s1_entitlements`
+--        (id, user_id, feature_key, is_active, expires_at, created_at).
+--        Le client attend en plus : offer_code, offer_name,
+--        entitlement_type, status, starts_at, order_id,
+--        target_content_id, target_content_title.
+--
+--   1.3  public.s1_payment_events       (TABLE lue en SELECT)
+--        Colonnes attendues par le client :
+--        id, event_type/type, title, description/message,
+--        created_at, is_read.
+--
+--   1.4  public.s1_verification_requests (TABLE lue en SELECT)
+--        Colonnes attendues par le client :
+--        id, status, professional_name, main_activity, description,
+--        identity_document_path, trade_proof_path, additional_info,
+--        created_at, reviewed_at, admin_comment.
+--
+--   1.5  public.create_s1_order(...)    (RPC SECURITY DEFINER)
+--        Signature appelée par le client :
+--        p_offer_code, p_currency, p_target_content_id,
+--        p_target_content_title, p_idempotency_key.
+--        Doit être exécutée côté serveur uniquement avec vérification
+--        des prix catalogue, taux de change et idempotence.
+--
+--   1.6  public.submit_s1_verification(...) (RPC SECURITY DEFINER)
+--        Signature appelée par le client :
+--        p_professional_name, p_main_activity, p_description,
+--        p_identity_document_path, p_trade_proof_path, p_additional_info.
+--        Doit vérifier la propriété des chemins dans le bucket privé
+--        `s1-verification-docs` et l'existence d'un droit ONE VERIFIED
+--        ou ONE ZRALALA actif.
+
+-- ----------------------------------------------------------------------------
+-- 2. DIVERGENCES DE COLONNES CONSTATÉES ENTRE FRONTEND ET SQL LOCAL
+-- ----------------------------------------------------------------------------
+--   2.1  public.s1_absence_settings
+--        Schéma local (`20261213_sunga_production_schema.sql`) :
+--          user_id (PK uuid), is_active (boolean), message (text), updated_at (timestamptz)
+--        Ancien payload frontend (corrigé côté client en Phase 1) :
+--          envoyait provider_id, enabled, available_from, available_until.
+--        Action requise côté backend si les plages de dates sont souhaitées :
+--        -- ALTER TABLE public.s1_absence_settings
+--        --   ADD COLUMN IF NOT EXISTS available_from timestamptz,
+--        --   ADD COLUMN IF NOT EXISTS available_until timestamptz;
+--        (À décommenter uniquement après validation produit et audit distant.)
+--
+--   2.2  public.s1_orders
+--        Schéma local :
+--          id, user_id, offer_code, amount_usd, amount_fc, payment_method,
+--          status CHECK ('pending','paid','failed','expired'), created_at.
+--        Colonnes attendues en lecture par `sungaOneService.ts` mais absentes localement :
+--          order_reference, offer_name, currency, exchange_rate, duration_label,
+--          activated_at, expires_at, target_content_id, target_content_title.
+--        Statuts frontend étendus :
+--          pending_payment, payment_confirmed, activating, active, expired, failed, cancelled.
+--
+--   2.3  public.profiles & public.provider_profiles (inscription)
+--        Schéma local :
+--          profiles.email text NOT NULL
+--          profiles.commune text NOT NULL (le flux client autorise commune vide -> null)
+--          profiles.city absent (mais géré dynamiquement en migration v1.9)
+--          provider_profiles.main_profession text NOT NULL (non envoyé si aucune catégorie)
+--          provider_profiles.city absent (mais géré dynamiquement en migration v1.9)
+--          provider_services : pas de min_price, max_price, currency, is_active en schéma initial
+--          service_areas : pas de colonne city en schéma initial
+--
+--   2.4  public.provider_profiles.account_status
+--        Schéma initial : CHECK (account_status IN ('pending', 'approved', 'suspended')).
+--        Migration v1.9 : WHERE account_status IN ('active', 'approved').
+--        `providerService.ts` a été aligné sur IN ('approved', 'active').
+--
+--   2.5  public.provider_profiles.is_available_now / category_id
+--        Absents du schéma SQL local ; le frontend ne suppose plus de disponibilité
+--        ou de catégorie 'plomberie' par défaut lorsque ces colonnes sont absentes.
+
+-- ----------------------------------------------------------------------------
+-- 3. AUCUNE MODIFICATION EXÉCUTABLE DANS CE DRAFT
+-- ----------------------------------------------------------------------------
+-- Ce fichier ne contient volontairement aucune instruction DDL active
+-- (CREATE / ALTER / DROP / GRANT) afin de garantir zéro invention de schéma
+-- et zéro risque d'exécution accidentelle.
+SELECT 'DRAFT_AUDIT_ONLY_NO_SCHEMA_CHANGES' AS draft_status;

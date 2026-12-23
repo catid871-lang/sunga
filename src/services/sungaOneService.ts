@@ -24,6 +24,9 @@ export interface S1BackendSnapshot {
   userId: string | null;
   userEmail: string | null;
   configError?: string;
+  catalogSource?: 'backend' | 'reference_readonly';
+  missingDependencies?: readonly string[];
+  errors?: Readonly<Record<string, string>>;
   catalog: readonly S1CatalogOffer[];
   orders: readonly S1OrderRecord[];
   entitlements: readonly S1EntitlementRecord[];
@@ -52,6 +55,36 @@ export interface SaveAbsenceResult {
   success: boolean;
   settings?: S1AbsenceSettingsRecord;
   errorMessage?: string;
+  warningMessage?: string;
+}
+
+export interface S1AbsenceUpsertClient {
+  from: (table: string) => {
+    upsert: (
+      values: Record<string, unknown>,
+      options: { onConflict: string },
+    ) => {
+      select: () => {
+        single: () => Promise<{
+          data: Record<string, unknown> | null;
+          error: { message: string } | null;
+        }>;
+      };
+    };
+  };
+}
+
+function isMissingBackendRelationError(error?: { message?: string; code?: string } | null): boolean {
+  if (!error) return false;
+  const code = String(error.code ?? '');
+  const lower = String(error.message ?? '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    lower.includes('does not exist') ||
+    lower.includes('could not find the table') ||
+    lower.includes('schema cache')
+  );
 }
 
 export interface SubmitVerificationInput {
@@ -157,6 +190,9 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
       userEmail: null,
       configError:
         "Configuration Supabase incomplète : la variable d'environnement publique VITE_SUPABASE_ANON_KEY n'est pas encore définie. Les prix affichés proviennent du catalogue de référence en lecture seule sans connexion active ni simulation de paiement.",
+      catalogSource: 'reference_readonly',
+      missingDependencies: [],
+      errors: {},
       catalog: S1_REFERENCE_CATALOG,
       orders: [],
       entitlements: [],
@@ -173,6 +209,10 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
       isAuthenticated: false,
       userId: null,
       userEmail: null,
+      configError: 'Client Supabase indisponible.',
+      catalogSource: 'reference_readonly',
+      missingDependencies: [],
+      errors: {},
       catalog: S1_REFERENCE_CATALOG,
       orders: [],
       entitlements: [],
@@ -182,10 +222,20 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
     };
   }
 
-  // 1. Catalogue public via la vue s1_public_catalog
+  const errors: Record<string, string> = {};
+  const missingDependencies: string[] = [];
+
+  // 1. Catalogue public via la vue s1_public_catalog (absente des migrations locales)
   let catalog: readonly S1CatalogOffer[] = S1_REFERENCE_CATALOG;
+  let catalogSource: 'backend' | 'reference_readonly' = 'reference_readonly';
   const catalogRes = await client.from('s1_public_catalog').select('*');
-  if (!catalogRes.error && Array.isArray(catalogRes.data) && catalogRes.data.length > 0) {
+  if (catalogRes.error) {
+    errors.s1_public_catalog = catalogRes.error.message;
+    if (isMissingBackendRelationError(catalogRes.error)) {
+      missingDependencies.push('s1_public_catalog');
+    }
+  } else if (Array.isArray(catalogRes.data) && catalogRes.data.length > 0) {
+    catalogSource = 'backend';
     catalog = catalogRes.data.map((row: Record<string, unknown>) => {
       const code = mapOfferCode(row.offer_code ?? row.code ?? row.slug);
       const ref = getOfferByCode(code);
@@ -215,6 +265,9 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
       isAuthenticated: false,
       userId: null,
       userEmail: null,
+      catalogSource,
+      missingDependencies,
+      errors,
       catalog,
       orders: [],
       entitlements: [],
@@ -238,6 +291,7 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
     client
       .from('s1_absence_settings')
       .select('*')
+      .eq('user_id', userId)
       .maybeSingle(),
     client
       .from('s1_payment_events')
@@ -246,7 +300,32 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
       .limit(30),
   ]);
 
-  const orders: S1OrderRecord[] = Array.isArray(ordersRes.data)
+  if (ordersRes.error) {
+    errors.s1_orders = ordersRes.error.message;
+    if (isMissingBackendRelationError(ordersRes.error)) {
+      missingDependencies.push('s1_orders');
+    }
+  }
+  if (entitlementsRes.error) {
+    errors.my_s1_entitlements = entitlementsRes.error.message;
+    if (isMissingBackendRelationError(entitlementsRes.error)) {
+      missingDependencies.push('my_s1_entitlements');
+    }
+  }
+  if (absenceRes.error) {
+    errors.s1_absence_settings = absenceRes.error.message;
+    if (isMissingBackendRelationError(absenceRes.error)) {
+      missingDependencies.push('s1_absence_settings');
+    }
+  }
+  if (eventsRes.error) {
+    errors.s1_payment_events = eventsRes.error.message;
+    if (isMissingBackendRelationError(eventsRes.error)) {
+      missingDependencies.push('s1_payment_events');
+    }
+  }
+
+  const orders: S1OrderRecord[] = !ordersRes.error && Array.isArray(ordersRes.data)
     ? ordersRes.data.map((r: Record<string, unknown>) => {
         const offerCode = mapOfferCode(r.offer_code ?? r.product_code);
         const ref = getOfferByCode(offerCode, catalog);
@@ -306,9 +385,9 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
       })
     : [];
 
-  const absenceSettings: S1AbsenceSettingsRecord = absenceRes.data
+  const absenceSettings: S1AbsenceSettingsRecord = !absenceRes.error && absenceRes.data
     ? {
-        enabled: Boolean(absenceRes.data.enabled ?? absenceRes.data.is_enabled ?? false),
+        enabled: Boolean(absenceRes.data.is_active ?? absenceRes.data.enabled ?? false),
         message: String(absenceRes.data.message ?? ''),
         availableFrom: absenceRes.data.available_from
           ? String(absenceRes.data.available_from)
@@ -320,7 +399,7 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
       }
     : DEFAULT_ABSENCE_SETTINGS;
 
-  // Statut de vérification (s'il existe sur la table/vue dédiée)
+  // Statut de vérification (s'il existe sur la table/vue dédiée — absente des migrations locales)
   let verificationRequest = DEFAULT_VERIFICATION_REQUEST;
   const verifRes = await client
     .from('s1_verification_requests')
@@ -328,7 +407,12 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (!verifRes.error && verifRes.data) {
+  if (verifRes.error) {
+    errors.s1_verification_requests = verifRes.error.message;
+    if (isMissingBackendRelationError(verifRes.error)) {
+      missingDependencies.push('s1_verification_requests');
+    }
+  } else if (verifRes.data) {
     verificationRequest = {
       id: String(verifRes.data.id),
       status: mapVerificationStatus(verifRes.data.status),
@@ -350,7 +434,7 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
     };
   }
 
-  const notifications: S1NotificationItem[] = Array.isArray(eventsRes.data)
+  const notifications: S1NotificationItem[] = !eventsRes.error && Array.isArray(eventsRes.data)
     ? eventsRes.data.map(mapPaymentEventToNotification)
     : [];
 
@@ -359,6 +443,9 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
     isAuthenticated: true,
     userId,
     userEmail: session.user.email ?? null,
+    catalogSource,
+    missingDependencies,
+    errors,
     catalog,
     orders,
     entitlements,
@@ -459,8 +546,56 @@ export async function createSungaOneOrder(
 }
 
 /**
- * Enregistre les paramètres du message d'absence dans `s1_absence_settings` (protégé par RLS + droit ONE ZRALALA).
+ * Enregistre les paramètres du message d'absence dans `s1_absence_settings`
+ * en utilisant strictement les colonnes définies dans le schéma SQL local :
+ * `user_id`, `is_active`, `message`, `updated_at`.
+ * Les champs `available_from` / `available_until` étant absents du schéma SQL local,
+ * ils ne sont pas envoyés ni déclarés enregistrés tant que le schéma distant n'est pas confirmé.
  */
+export async function saveAbsenceSettingsWithClient(
+  client: S1AbsenceUpsertClient,
+  userId: string,
+  settings: S1AbsenceSettingsRecord,
+): Promise<SaveAbsenceResult> {
+  const hasUnpersistedDates = Boolean(settings.availableFrom || settings.availableUntil);
+  const warningMessage = hasUnpersistedDates
+    ? 'Les dates available_from / available_until ne sont pas présentes dans le schéma SQL local de s1_absence_settings et n’ont pas été enregistrées.'
+    : undefined;
+
+  const { data, error } = await client
+    .from('s1_absence_settings')
+    .upsert(
+      {
+        user_id: userId,
+        is_active: settings.enabled,
+        message: settings.message.trim(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' },
+    )
+    .select()
+    .single();
+
+  if (error || !data) {
+    return {
+      success: false,
+      errorMessage: `Enregistrement refusé par le serveur : ${error?.message ?? 'réponse vide'}`,
+    };
+  }
+
+  return {
+    success: true,
+    warningMessage,
+    settings: {
+      enabled: Boolean(data.is_active ?? data.enabled ?? false),
+      message: String(data.message ?? ''),
+      availableFrom: data.available_from ? String(data.available_from) : null,
+      availableUntil: data.available_until ? String(data.available_until) : null,
+      updatedAt: data.updated_at ? String(data.updated_at) : null,
+    },
+  };
+}
+
 export async function saveAbsenceSettings(
   settings: S1AbsenceSettingsRecord,
 ): Promise<SaveAbsenceResult> {
@@ -481,39 +616,11 @@ export async function saveAbsenceSettings(
     };
   }
 
-  const { data, error } = await client
-    .from('s1_absence_settings')
-    .upsert(
-      {
-        provider_id: session.user.id,
-        enabled: settings.enabled,
-        message: settings.message.trim(),
-        available_from: settings.availableFrom || null,
-        available_until: settings.availableUntil || null,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'provider_id' },
-    )
-    .select()
-    .single();
-
-  if (error) {
-    return {
-      success: false,
-      errorMessage: `Enregistrement refusé par le serveur : ${error.message}`,
-    };
-  }
-
-  return {
-    success: true,
-    settings: {
-      enabled: Boolean(data.enabled),
-      message: String(data.message ?? ''),
-      availableFrom: data.available_from ? String(data.available_from) : null,
-      availableUntil: data.available_until ? String(data.available_until) : null,
-      updatedAt: data.updated_at ? String(data.updated_at) : new Date().toISOString(),
-    },
-  };
+  return saveAbsenceSettingsWithClient(
+    client as unknown as S1AbsenceUpsertClient,
+    session.user.id,
+    settings,
+  );
 }
 
 /**

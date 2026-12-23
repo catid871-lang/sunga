@@ -1,142 +1,147 @@
 import React from 'react';
-import { Check, Laptop, Moon, Sun } from 'lucide-react';
-import { useSungaI18n } from '../../i18n';
+import { Check } from 'lucide-react';
 import { useSungaTheme } from '../../theme/ThemeContext';
-import { AppThemeMode } from '../../utils/settingsPreferences';
+
+type ThemeChoice = 'light' | 'dark';
+
+interface PhonePreviewProps {
+  variant: ThemeChoice;
+}
+
+const PhonePreview: React.FC<PhonePreviewProps> = ({ variant }) => {
+  const isDarkPreview = variant === 'dark';
+
+  const screenBg = isDarkPreview ? 'bg-[#151515]' : 'bg-[#FFFFFF]';
+  const notchBg = isDarkPreview ? 'bg-[#2C2C2E]' : 'bg-[#E5E5E5]';
+  const barStrong = isDarkPreview ? 'bg-[#E5E5E5]' : 'bg-[#1D1D1F]';
+  const barMuted = isDarkPreview ? 'bg-[#3F3F46]' : 'bg-[#D9D9DE]';
+  const surfaceBg = isDarkPreview ? 'bg-[#222224]' : 'bg-[#F5F5F7]';
+  const dividerBg = isDarkPreview ? 'bg-[#2A2A2E]' : 'bg-[#ECECEF]';
+  const navDotBg = isDarkPreview ? 'bg-[#52525B]' : 'bg-[#CFCFD4]';
+
+  return (
+    <div
+      className={`flex h-full w-full flex-col justify-between overflow-hidden rounded-[20px] px-3 pt-2.5 pb-2.5 ${screenBg}`}
+      aria-hidden="true"
+    >
+      {/* Barre supérieure téléphone */}
+      <div className="space-y-3.5">
+        <div className="flex justify-center">
+          <span className={`h-1 w-9 rounded-full ${notchBg}`} />
+        </div>
+
+        {/* En-tête miniature SUNGA */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <span className="h-3.5 w-3.5 rounded-full bg-[#FF7A00]" />
+            <span className={`h-2 w-11 rounded-full ${barStrong}`} />
+          </div>
+          <span className={`h-2 w-4 rounded-full ${barMuted}`} />
+        </div>
+
+        {/* Bloc d'aperçu avec touche orange */}
+        <div className={`rounded-xl p-2.5 ${surfaceBg}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="space-y-1.5">
+              <span className={`block h-2 w-14 rounded-full ${barStrong}`} />
+              <span className={`block h-1.5 w-10 rounded-full ${barMuted}`} />
+            </div>
+            <span className="h-5 w-7 shrink-0 rounded-md bg-[#FF7A00]" />
+          </div>
+        </div>
+
+        {/* Quelques barres de liste épurées */}
+        <div className="space-y-2.5 px-0.5">
+          <div className="flex items-center gap-2">
+            <span className={`h-5 w-5 shrink-0 rounded-full ${surfaceBg}`} />
+            <div className="flex-1 space-y-1.5">
+              <span className={`block h-1.5 w-16 rounded-full ${barStrong} opacity-80`} />
+              <span className={`block h-1.5 w-10 rounded-full ${barMuted}`} />
+            </div>
+          </div>
+
+          <span className={`block h-px w-full ${dividerBg}`} />
+
+          <div className="flex items-center gap-2">
+            <span className={`h-5 w-5 shrink-0 rounded-full ${surfaceBg}`} />
+            <div className="flex-1 space-y-1.5">
+              <span className={`block h-1.5 w-14 rounded-full ${barStrong} opacity-80`} />
+              <span className={`block h-1.5 w-9 rounded-full ${barMuted}`} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Barre de navigation miniature */}
+      <div className={`mt-2 flex items-center justify-around border-t pt-2 ${isDarkPreview ? 'border-[#262629]' : 'border-[#EFEFF2]'}`}>
+        <span className="h-1.5 w-4 rounded-full bg-[#FF7A00]" />
+        <span className={`h-1.5 w-1.5 rounded-full ${navDotBg}`} />
+        <span className={`h-1.5 w-1.5 rounded-full ${navDotBg}`} />
+        <span className={`h-1.5 w-1.5 rounded-full ${navDotBg}`} />
+      </div>
+    </div>
+  );
+};
 
 export const AppearanceSettings: React.FC = () => {
-  const { t } = useSungaI18n();
-  const { themeMode, isDark, setThemeMode } = useSungaTheme();
+  const { isDark, setThemeMode } = useSungaTheme();
 
-  const themes: {
-    id: AppThemeMode;
-    label: string;
-    desc: string;
-    icon: typeof Sun;
-    previewBg: string;
-    previewCard: string;
-    previewText: string;
-    previewBorder: string;
-  }[] = [
-    {
-      id: 'light',
-      label: t.appearance.lightMode,
-      desc: t.appearance.lightDesc,
-      icon: Sun,
-      previewBg: '#FFFFFF',
-      previewCard: '#F2F2F2',
-      previewText: '#000000',
-      previewBorder: '#D9D9D9',
-    },
-    {
-      id: 'dark',
-      label: t.appearance.darkMode,
-      desc: t.appearance.darkDesc,
-      icon: Moon,
-      previewBg: '#0A0E1A',
-      previewCard: '#1C2337',
-      previewText: '#FFFFFF',
-      previewBorder: '#2D3748',
-    },
-    {
-      id: 'system',
-      label: t.appearance.systemMode,
-      desc: t.appearance.systemDesc,
-      icon: Laptop,
-      previewBg: 'linear-gradient(135deg, #FFFFFF 50%, #0A0E1A 50%)',
-      previewCard: '#E2E8F0',
-      previewText: isDark ? '#FFFFFF' : '#000000',
-      previewBorder: '#94A3B8',
-    },
+  const options: ReadonlyArray<{ id: ThemeChoice; label: string }> = [
+    { id: 'light', label: 'Clair' },
+    { id: 'dark', label: 'Sombre' },
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {themes.map((item) => {
-          const isSelected = themeMode === item.id;
-          const Icon = item.icon;
+    <div className="mx-auto w-full max-w-[360px] pt-4">
+      <div
+        className="grid grid-cols-2 gap-5 sm:gap-6"
+        role="radiogroup"
+        aria-label="Apparence"
+      >
+        {options.map((option) => {
+          const isSelected = option.id === 'dark' ? isDark : !isDark;
+
           return (
             <button
-              key={item.id}
+              key={option.id}
               type="button"
-              onClick={() => setThemeMode(item.id)}
-              className={`flex flex-col justify-between rounded-2xl border-[2px] p-5 text-left transition-all cursor-pointer shadow-sm ${
-                isSelected
-                  ? 'border-[#FF7900] bg-[#FF7900]/[0.05] ring-2 ring-[#FF7900]/20'
-                  : 'border-[#D9D9D9] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#121829] hover:border-[#FF7900]'
-              }`}
+              role="radio"
+              aria-checked={isSelected}
+              onClick={() => void setThemeMode(option.id)}
+              className="group flex cursor-pointer flex-col items-center focus:outline-none"
             >
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#000000] text-[#FF7900]">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  {isSelected ? (
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#FF7900] text-[#FFFFFF]">
-                      <Check className="h-4 w-4" />
-                    </span>
-                  ) : (
-                    <span className="h-6 w-6 rounded-full border border-[#D9D9D9] dark:border-[#334155]" />
-                  )}
-                </div>
-
-                <h3 className="font-bold text-[1rem] text-[#000000] dark:text-[#FFFFFF]">
-                  {item.label}
-                </h3>
-                <p className="text-[0.8125rem] text-[#737373] dark:text-[#94A3B8] mt-1 leading-relaxed">
-                  {item.desc}
-                </p>
-              </div>
-
-              {/* Aperçu visuel miniature du thème */}
               <div
-                className="mt-5 rounded-xl border p-3 flex flex-col gap-2"
-                style={{
-                  background: item.previewBg,
-                  borderColor: item.previewBorder,
-                }}
+                className={`h-[220px] w-full rounded-[22px] transition-colors duration-200 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[#FF7A00] ${
+                  isSelected
+                    ? 'border-2 border-[#FF7A00]'
+                    : 'border border-[#E6E6E6] dark:border-[#2C2C2E]'
+                }`}
               >
-                <div className="flex items-center justify-between">
-                  <div className="h-2 w-14 rounded-full bg-[#FF7900]" />
-                  <div
-                    className="h-2 w-6 rounded-full"
-                    style={{ background: item.previewBorder }}
-                  />
-                </div>
-                <div
-                  className="rounded-lg p-2 flex items-center justify-between"
-                  style={{ background: item.previewCard }}
-                >
-                  <div
-                    className="h-2.5 w-16 rounded"
-                    style={{ background: item.previewText, opacity: 0.8 }}
-                  />
-                  <div className="h-3 w-8 rounded bg-[#FF7900]" />
-                </div>
+                <PhonePreview variant={option.id} />
               </div>
+
+              <span
+                className={`mt-3 text-[0.9375rem] leading-tight transition-colors duration-200 ${
+                  isSelected
+                    ? 'font-bold text-[#151515] dark:text-[#FFFFFF]'
+                    : 'font-medium text-[#6E6E6E] dark:text-[#A3A3A3]'
+                }`}
+              >
+                {option.label}
+              </span>
+
+              <span className="mt-1 flex h-5 items-center justify-center">
+                {isSelected ? (
+                  <Check
+                    className="h-4 w-4 text-[#FF7A00]"
+                    strokeWidth={2.75}
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </span>
             </button>
           );
         })}
-      </div>
-
-      {/* Résumé du thème actif */}
-      <div className="rounded-2xl border border-[#D9D9D9] dark:border-[#334155] bg-[#F2F2F2] dark:bg-[#121829] p-4 flex items-center justify-between">
-        <div>
-          <p className="text-[0.75rem] font-bold uppercase tracking-wider text-[#737373] dark:text-[#94A3B8]">
-            {t.appearance.currentPreview}
-          </p>
-          <p className="font-bold text-[#000000] dark:text-[#FFFFFF] text-[1rem] mt-0.5">
-            {themeMode === 'light'
-              ? t.appearance.lightMode
-              : themeMode === 'dark'
-                ? t.appearance.darkMode
-                : `${t.appearance.systemMode} — ${isDark ? 'Actuellement sombre' : 'Actuellement clair'}`}
-          </p>
-        </div>
-        <span className="rounded-xl bg-[#FF7900] px-3.5 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF]">
-          Orange officiel #FF7900
-        </span>
       </div>
     </div>
   );
