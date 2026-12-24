@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -8,8 +8,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Path } from 'react-native-svg';
-import { SUNGA_COLORS } from '../theme/colors';
+import { SUNGA_ICON_192 } from '../../utils/sungaBrandAssets';
 import { SUNGA_TYPOGRAPHY } from '../theme/typography';
 
 interface BrandHeaderProps {
@@ -55,33 +54,12 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({
       accessibilityLabel="SUNGA. Trouvez la bonne personne pour vous aider."
     >
       <View style={styles.brandRow}>
-        <View style={styles.emblemContainer} importantForAccessibility="no">
-          <Svg width={32} height={32} viewBox="0 0 28 28">
-            <Circle
-              cx={14}
-              cy={14}
-              r={11.5}
-              fill="none"
-              stroke={SUNGA_COLORS.border}
-              strokeWidth={1.8}
-            />
-            <Path
-              d="M8.5 17.5C10.1 19.6 12.1 20.5 14 20.5C16.8 20.5 19.2 18.7 19.8 16.1"
-              fill="none"
-              stroke={SUNGA_COLORS.orangePrimary}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-            />
-            <Path
-              d="M19.5 10.5C17.9 8.4 15.9 7.5 14 7.5C11.2 7.5 8.8 9.3 8.2 11.9"
-              fill="none"
-              stroke={SUNGA_COLORS.black}
-              strokeWidth={2.2}
-              strokeLinecap="round"
-            />
-            <Circle cx={14} cy={14} r={2.6} fill={SUNGA_COLORS.orangePrimary} />
-          </Svg>
-        </View>
+        <Image
+          source={{ uri: SUNGA_ICON_192 }}
+          resizeMode="cover"
+          style={[styles.brandIcon, compact && styles.brandIconCompact]}
+          importantForAccessibility="no"
+        />
 
         <Text style={[SUNGA_TYPOGRAPHY.brandName, compact && styles.brandNameCompact]}>
           SUNGA
@@ -113,11 +91,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
   },
-  emblemContainer: {
+  brandIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+  },
+  brandIconCompact: {
     width: 32,
     height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: 8,
   },
   brandNameCompact: {
     fontSize: 28,

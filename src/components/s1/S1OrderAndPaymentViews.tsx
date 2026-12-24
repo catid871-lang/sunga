@@ -20,6 +20,7 @@ import {
   S1OrderRecord,
   S1OrderStatus,
 } from '../../utils/sungaOneRules';
+import { SungaSystemStateScreen } from '../../systemStates';
 
 /**
  * Écran 4 — Création d'une commande
@@ -229,6 +230,21 @@ export const S1PaymentScreen: React.FC<{
   onGoToOrders: () => void;
 }> = ({ pendingOrder, onRefreshStatus, onGoToOrders }) => {
   const [selectedMethod, setSelectedMethod] = useState<string>('mpesa');
+
+  if (pendingOrder?.status === 'failed') {
+    return (
+      <SungaSystemStateScreen
+        variant="inline"
+        stateId="payment_failed"
+        payload={{
+          paymentRef: pendingOrder.orderReference,
+          onPrimary: onRefreshStatus,
+          secondaryLabel: 'Voir mes commandes',
+          onSecondary: onGoToOrders,
+        }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-5">

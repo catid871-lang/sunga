@@ -1,4 +1,6 @@
 import { ChatMessage, DemoConversation } from '../data/sungaMockData';
+import { getSungaAvatarPublicUrl } from '../services/supabaseClient';
+import { PUBLIC_PROFILE_SELECT_COLUMNS } from '../services/providerService';
 import {
   buildChatAttachmentObjectPath,
   CHAT_SIGNED_URL_TTL_SECONDS,
@@ -189,13 +191,38 @@ function classifySupabaseError(err: SupabaseQueryError | null | undefined): {
       message: 'Accès refusé par les politiques de sécurité Supabase.',
     };
   }
-  if (err.code === 'PGRST116' || lower.includes('not found')) {
-    return { code: 'NOT_FOUND', message: 'Élément introuvable.' };
+  if (
+    lower.includes('soi-même') ||
+    lower.includes('soi-meme') ||
+    lower.includes('same user') ||
+    lower.includes('cannot start a conversation with yourself')
+  ) {
+    return {
+      code: 'SELF_CONVERSATION_FORBIDDEN',
+      message: 'Impossible de créer une conversation avec vous-même.',
+    };
   }
-  if (lower.includes('jwt') || lower.includes('auth') || err.code === '401') {
+  if (
+    err.code === 'PGRST301' ||
+    err.code === 'PGRST303' ||
+    err.code === '401' ||
+    lower.includes('jwt') ||
+    lower.includes('auth') ||
+    lower.includes('token expired')
+  ) {
     return { code: 'UNAUTHENTICATED', message: 'Session expirée ou authentification requise.' };
   }
-  if (lower.includes('network') || lower.includes('fetch') || lower.includes('timeout')) {
+  if (err.code === 'PGRST116' || lower.includes('not found') || lower.includes('introuvable')) {
+    return { code: 'NOT_FOUND', message: 'Élément ou interlocuteur introuvable.' };
+  }
+  if (
+    lower.includes('network') ||
+    lower.includes('fetch') ||
+    lower.includes('load failed') ||
+    lower.includes('err_network') ||
+    lower.includes('offline') ||
+    lower.includes('timeout')
+  ) {
     return { code: 'NETWORK_ERROR', message: 'Erreur réseau lors de la communication avec Supabase.' };
   }
   return { code: 'UNKNOWN_ERROR', message: err.message };
@@ -399,7 +426,7 @@ async function defaultResolveUserSummaries(
       account_type: string | null;
     }>;
     const { data, error } = await query
-      .select('id, first_name, last_name, commune, neighborhood, avatar_path, account_type')
+      .select(PUBLIC_PROFILE_SELECT_COLUMNS)
       .in('id', userIds)
       .limit(userIds.length);
 
@@ -411,11 +438,11 @@ async function defaultResolveUserSummaries(
     try {
       const ppQuery = client.from('provider_profiles') as SelectChain<{
         user_id: string;
-        main_profession?: string | null;
+        display_name?: string | null;
         verification_badge_status?: string | null;
       }>;
       const ppRes = await ppQuery
-        .select('user_id, main_profession, verification_badge_status')
+        .select('user_id, display_name, verification_badge_status')
         .in('user_id', userIds)
         .limit(userIds.length);
 
@@ -425,8 +452,8 @@ async function defaultResolveUserSummaries(
           if (pp.verification_badge_status === 'verified') {
             verifiedSet.add(pp.user_id);
           }
-          if (pp.main_profession) {
-            professionByUser.set(pp.user_id, pp.main_profession);
+          if (pp.display_name) {
+            professionByUser.set(pp.user_id, pp.display_name);
           }
         }
       }
@@ -445,6 +472,7 @@ async function defaultResolveUserSummaries(
           roleLabel:
             professionByUser.get(row.id) ??
             (row.account_type === 'provider' ? 'Prestataire SUNGA' : 'Client SUNGA'),
+          avatarUrl: getSungaAvatarPublicUrl(row.avatar_path) ?? undefined,
           locationLabel: locationLabel || undefined,
           isVerified: verifiedSet.has(row.id),
         });

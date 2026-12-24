@@ -58,16 +58,47 @@ export interface SaveAbsenceResult {
   warningMessage?: string;
 }
 
+export const CONFIRMED_S1_ABSENCE_SETTINGS_COLUMNS = [
+  'user_id',
+  'enabled',
+  'message',
+  'schedule_start',
+  'schedule_end',
+  'updated_at',
+] as const;
+
+export const S1_ABSENCE_SETTINGS_SELECT_COLUMNS =
+  'user_id, enabled, message, schedule_start, schedule_end, updated_at';
+
+export function mapS1AbsenceSettingsRow(
+  row: Record<string, unknown> | null | undefined,
+): S1AbsenceSettingsRecord {
+  if (!row) {
+    return { ...DEFAULT_ABSENCE_SETTINGS };
+  }
+  const scheduleStart = row.schedule_start ? String(row.schedule_start) : null;
+  const scheduleEnd = row.schedule_end ? String(row.schedule_end) : null;
+  return {
+    enabled: Boolean(row.enabled),
+    message: String(row.message ?? ''),
+    scheduleStart,
+    scheduleEnd,
+    availableFrom: scheduleStart,
+    availableUntil: scheduleEnd,
+    updatedAt: row.updated_at ? String(row.updated_at) : null,
+  };
+}
+
 export interface S1AbsenceUpsertClient {
   from: (table: string) => {
     upsert: (
       values: Record<string, unknown>,
       options: { onConflict: string },
     ) => {
-      select: () => {
+      select: (columns?: string) => {
         single: () => Promise<{
           data: Record<string, unknown> | null;
-          error: { message: string } | null;
+          error: { message: string; code?: string } | null;
         }>;
       };
     };
@@ -107,6 +138,8 @@ export interface SubmitVerificationResult {
 const DEFAULT_ABSENCE_SETTINGS: S1AbsenceSettingsRecord = {
   enabled: false,
   message: '',
+  scheduleStart: null,
+  scheduleEnd: null,
   availableFrom: null,
   availableUntil: null,
   updatedAt: null,
@@ -290,7 +323,7 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
       .select('*'),
     client
       .from('s1_absence_settings')
-      .select('*')
+      .select(S1_ABSENCE_SETTINGS_SELECT_COLUMNS)
       .eq('user_id', userId)
       .maybeSingle(),
     client
@@ -385,19 +418,10 @@ export async function fetchSungaOneSnapshot(): Promise<S1BackendSnapshot> {
       })
     : [];
 
-  const absenceSettings: S1AbsenceSettingsRecord = !absenceRes.error && absenceRes.data
-    ? {
-        enabled: Boolean(absenceRes.data.is_active ?? absenceRes.data.enabled ?? false),
-        message: String(absenceRes.data.message ?? ''),
-        availableFrom: absenceRes.data.available_from
-          ? String(absenceRes.data.available_from)
-          : null,
-        availableUntil: absenceRes.data.available_until
-          ? String(absenceRes.data.available_until)
-          : null,
-        updatedAt: absenceRes.data.updated_at ? String(absenceRes.data.updated_at) : null,
-      }
-    : DEFAULT_ABSENCE_SETTINGS;
+  const absenceSettings: S1AbsenceSettingsRecord =
+    !absenceRes.error && absenceRes.data
+      ? mapS1AbsenceSettingsRow(absenceRes.data as Record<string, unknown>)
+      : { ...DEFAULT_ABSENCE_SETTINGS };
 
   // Statut de vérification (s'il existe sur la table/vue dédiée — absente des migrations locales)
   let verificationRequest = DEFAULT_VERIFICATION_REQUEST;
@@ -547,33 +571,33 @@ export async function createSungaOneOrder(
 
 /**
  * Enregistre les paramètres du message d'absence dans `s1_absence_settings`
- * en utilisant strictement les colonnes définies dans le schéma SQL local :
- * `user_id`, `is_active`, `message`, `updated_at`.
- * Les champs `available_from` / `available_until` étant absents du schéma SQL local,
- * ils ne sont pas envoyés ni déclarés enregistrés tant que le schéma distant n'est pas confirmé.
+ * en utilisant strictement les colonnes confirmées du schéma Supabase distant :
+ * `user_id`, `enabled`, `message`, `schedule_start`, `schedule_end`, `updated_at`.
  */
 export async function saveAbsenceSettingsWithClient(
   client: S1AbsenceUpsertClient,
   userId: string,
   settings: S1AbsenceSettingsRecord,
 ): Promise<SaveAbsenceResult> {
-  const hasUnpersistedDates = Boolean(settings.availableFrom || settings.availableUntil);
-  const warningMessage = hasUnpersistedDates
-    ? 'Les dates available_from / available_until ne sont pas présentes dans le schéma SQL local de s1_absence_settings et n’ont pas été enregistrées.'
-    : undefined;
+  const scheduleStart =
+    String(settings.scheduleStart ?? settings.availableFrom ?? '').trim() || null;
+  const scheduleEnd =
+    String(settings.scheduleEnd ?? settings.availableUntil ?? '').trim() || null;
 
   const { data, error } = await client
     .from('s1_absence_settings')
     .upsert(
       {
         user_id: userId,
-        is_active: settings.enabled,
+        enabled: Boolean(settings.enabled),
         message: settings.message.trim(),
+        schedule_start: scheduleStart,
+        schedule_end: scheduleEnd,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'user_id' },
     )
-    .select()
+    .select(S1_ABSENCE_SETTINGS_SELECT_COLUMNS)
     .single();
 
   if (error || !data) {
@@ -585,14 +609,7 @@ export async function saveAbsenceSettingsWithClient(
 
   return {
     success: true,
-    warningMessage,
-    settings: {
-      enabled: Boolean(data.is_active ?? data.enabled ?? false),
-      message: String(data.message ?? ''),
-      availableFrom: data.available_from ? String(data.available_from) : null,
-      availableUntil: data.available_until ? String(data.available_until) : null,
-      updatedAt: data.updated_at ? String(data.updated_at) : null,
-    },
+    settings: mapS1AbsenceSettingsRow(data),
   };
 }
 

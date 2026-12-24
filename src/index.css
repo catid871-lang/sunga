@@ -26,6 +26,28 @@
   }
 }
 
+:root {
+  --sunga-bg: #FFFFFF;
+  --sunga-surface: #F8F8F7;
+  --sunga-border: #EAEAE8;
+  --sunga-ink: #151515;
+  --sunga-muted: #666664;
+  --sunga-accent: #FF7A00;
+  --sunga-duration-micro: 150ms;
+  --sunga-duration-component: 220ms;
+  --sunga-duration-panel: 280ms;
+  --sunga-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --sunga-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html.dark {
+  --sunga-bg: #151515;
+  --sunga-surface: #1C1C1B;
+  --sunga-border: #282826;
+  --sunga-ink: #FFFFFF;
+  --sunga-muted: #A3A3A0;
+}
+
 @keyframes sungaFadeIn {
   from {
     opacity: 0;
@@ -46,9 +68,78 @@
   }
 }
 
+@keyframes sungaScreenEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sungaListItemEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sungaPanelEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sungaSheetEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sungaBackdropEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sungaFeedbackEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .sunga-fade-in {
   opacity: 0;
   animation: sungaFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sunga-fade-in-150 {
+  opacity: 0;
+  animation: sungaFadeIn 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .sunga-fade-up {
@@ -56,9 +147,91 @@
   animation: sungaFadeUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.sunga-screen-enter {
+  animation: sungaScreenEnter 260ms var(--sunga-ease-out) both;
+}
+
+.sunga-list-item-enter {
+  animation: sungaListItemEnter 220ms var(--sunga-ease-out) both;
+}
+
+.sunga-panel-enter {
+  animation: sungaPanelEnter 240ms var(--sunga-ease-out) both;
+}
+
+.sunga-sheet-enter {
+  animation: sungaSheetEnter 280ms var(--sunga-ease-out) both;
+}
+
+.sunga-backdrop-enter {
+  animation: sungaBackdropEnter 200ms var(--sunga-ease-standard) both;
+}
+
+.sunga-feedback-enter {
+  animation: sungaFeedbackEnter 220ms var(--sunga-ease-out) both;
+}
+
+.sunga-pressable {
+  transition:
+    transform var(--sunga-duration-micro) var(--sunga-ease-out),
+    background-color var(--sunga-duration-micro) var(--sunga-ease-standard),
+    border-color var(--sunga-duration-micro) var(--sunga-ease-standard),
+    color var(--sunga-duration-micro) var(--sunga-ease-standard);
+}
+
+.sunga-pressable:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
 .sunga-orb-top,
 .sunga-orb-bottom {
   opacity: 1;
+}
+
+@keyframes sungaStateWavesDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes sungaStateEmblemEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sungaStateIconDraw {
+  from {
+    opacity: 0;
+    stroke-dasharray: 120;
+    stroke-dashoffset: 120;
+  }
+  to {
+    opacity: 1;
+    stroke-dasharray: 120;
+    stroke-dashoffset: 0;
+  }
+}
+
+.sunga-state-waves-drift {
+  animation: sungaStateWavesDrift 7s ease-in-out infinite;
+}
+
+.sunga-state-emblem-enter {
+  animation: sungaStateEmblemEnter 320ms var(--sunga-ease-out) both;
+}
+
+.sunga-state-icon-draw {
+  animation: sungaStateIconDraw 480ms var(--sunga-ease-out) 60ms both;
 }
 
 .sunga-theme-transition,
@@ -75,12 +248,30 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sunga-fade-in,
+  .sunga-fade-in-150,
   .sunga-fade-up,
+  .sunga-screen-enter,
+  .sunga-list-item-enter,
+  .sunga-panel-enter,
+  .sunga-sheet-enter,
+  .sunga-backdrop-enter,
+  .sunga-feedback-enter,
+  .sunga-state-waves-drift,
+  .sunga-state-emblem-enter,
+  .sunga-state-icon-draw,
   .sunga-orb-top,
   .sunga-orb-bottom {
     opacity: 1 !important;
     transform: none !important;
     animation: none !important;
+    stroke-dasharray: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+
+  .sunga-pressable,
+  .sunga-pressable:active:not(:disabled) {
+    transform: none !important;
+    transition: none !important;
   }
 
   .sunga-theme-transition,

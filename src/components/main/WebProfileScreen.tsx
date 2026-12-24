@@ -9,15 +9,19 @@ import {
   ClipboardList,
   Clock,
   CreditCard,
+  Film,
   Heart,
   Layers,
+  QrCode,
   RefreshCw,
+  ScanLine,
   ShieldCheck,
   Sparkles,
   Star,
   User,
   X,
 } from 'lucide-react';
+import { SungaFadeIn, SungaLoader } from '../SungaLoader';
 import { KINSHASA_COMMUNES } from '../../data/kinshasaCommunes';
 import {
   DEMO_PROVIDERS,
@@ -36,8 +40,14 @@ import { S1ScreenId, WebS1CenterScreen } from './S1CenterComponents';
 import { SungaOneBrand } from '../SungaOneBrand';
 import { WebProfileHeader } from './WebProfileHeader';
 import {
+  ProfileQrCodeSubPage,
+  ProfileQrScannerSubPage,
+} from './WebProfileQrViews';
+import { QrResolvedProfile } from '../../qr';
+import {
   ClientFavoritesSubPage,
   ClientHistorySubPage,
+  ClientPaymentsSubPage,
   ClientReviewsSubPage,
   PersonalInfoSubPage,
   ProfileSubPageId,
@@ -49,6 +59,7 @@ import {
 
 interface WebProfileScreenProps {
   profile: UserProfileState;
+  allowRoleSwitch?: boolean;
   isLoading?: boolean;
   loadError?: string | null;
   onRetryLoad?: () => void;
@@ -58,6 +69,8 @@ interface WebProfileScreenProps {
   onNavigateToRegister?: () => void;
   onOpenMissions?: (role?: 'client' | 'provider') => void;
   onOpenMissionDetail?: (missionId: string) => void;
+  onOpenProviderWorkspace?: () => void;
+  onOpenRealisations?: () => void;
   pendingMissionsCount?: number;
   favoriteProviderIds?: readonly string[];
   onToggleFavoriteProvider?: (providerId: string) => void;
@@ -72,6 +85,10 @@ interface WebProfileScreenProps {
     rating: number;
     comment: string;
   }) => { error?: string };
+  onStartDirectChatFromQr?: (resolved: QrResolvedProfile) => Promise<{
+    success: boolean;
+    error?: string;
+  }>;
 }
 
 interface ProfileNavRowProps {
@@ -145,6 +162,7 @@ const ProfileNavRow: React.FC<ProfileNavRowProps> = ({
 
 export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   profile,
+  allowRoleSwitch = false,
   isLoading = false,
   loadError = null,
   onRetryLoad,
@@ -154,6 +172,8 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   onNavigateToRegister,
   onOpenMissions,
   onOpenMissionDetail,
+  onOpenProviderWorkspace,
+  onOpenRealisations,
   pendingMissionsCount = 0,
   favoriteProviderIds = [],
   onToggleFavoriteProvider,
@@ -161,6 +181,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   onExploreSearch,
   clientReviews = [],
   onAddClientReview,
+  onStartDirectChatFromQr,
 }) => {
   const { missions } = useMissions();
   const [activeSubPage, setActiveSubPage] = useState<ProfileSubPageId | null>(null);
@@ -199,6 +220,15 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
       ) {
         setActiveSubPage(null);
       }
+    } else if (screenState === 'provider') {
+      if (
+        activeSubPage === 'favorites' ||
+        activeSubPage === 'reviews' ||
+        activeSubPage === 'history' ||
+        activeSubPage === 'payments'
+      ) {
+        setActiveSubPage(null);
+      }
     }
   }, [activeSubPage, screenState]);
 
@@ -221,14 +251,17 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const check = validateProfileEdit(draft);
+    const safeDraft: UserProfileState = allowRoleSwitch
+      ? draft
+      : { ...draft, accountType: profile.accountType };
+    const check = validateProfileEdit(safeDraft);
     if (!check.isValid) {
       setErrors(check.errors);
       return;
     }
-    onUpdateProfile(draft);
+    onUpdateProfile(safeDraft);
     setIsEditing(false);
-    setSavedBanner('Profil mis à jour localement.');
+    setSavedBanner('Profil mis à jour.');
   };
 
   const handlePublishService = (e: React.FormEvent) => {
@@ -273,20 +306,8 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 
   if (screenState === 'loading') {
     return (
-      <div className="mx-auto w-full max-w-4xl space-y-4 pb-6" role="status" aria-live="polite">
-        <div className="flex items-center gap-3.5 border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-4">
-          <div className="h-14 w-14 animate-pulse rounded-full bg-[#F2F2F2] dark:bg-[#242424]" />
-          <div className="space-y-2">
-            <div className="h-4 w-44 animate-pulse rounded bg-[#F2F2F2] dark:bg-[#242424]" />
-            <div className="h-3 w-24 animate-pulse rounded bg-[#F6F6F6] dark:bg-[#1E1E1E]" />
-          </div>
-        </div>
-        <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
-          {[0, 1, 2, 3].map((idx) => (
-            <div key={idx} className="h-14 animate-pulse py-3" />
-          ))}
-        </div>
-        <span className="sr-only">Chargement du profil...</span>
+      <div className="mx-auto w-full max-w-4xl">
+        <SungaLoader variant="screen" label="Chargement du profil..." />
       </div>
     );
   }
@@ -356,7 +377,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   const publishedCount = details.publishedServices?.length ?? 0;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-4 pb-8">
+    <SungaFadeIn className="mx-auto w-full max-w-4xl space-y-4 pb-8">
       {savedBanner ? (
         <div
           role="status"
@@ -377,7 +398,27 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
         </div>
       ) : null}
 
-      {activeSubPage === 'personal_info' ? (
+      {activeSubPage === 'qr_code' ? (
+        <ProfileQrCodeSubPage
+          profile={profile}
+          onBack={() => setActiveSubPage(null)}
+          onOpenScanner={() => setActiveSubPage('qr_scanner')}
+          onNavigateToLogin={onNavigateToLogin ?? onSignOutToLogin}
+        />
+      ) : activeSubPage === 'qr_scanner' ? (
+        <ProfileQrScannerSubPage
+          profile={profile}
+          onBack={() => setActiveSubPage(null)}
+          onOpenMyQr={() => setActiveSubPage('qr_code')}
+          onStartDirectChat={
+            onStartDirectChatFromQr ??
+            (async () => ({
+              success: false,
+              error: 'Messagerie indisponible depuis cet écran.',
+            }))
+          }
+        />
+      ) : activeSubPage === 'personal_info' ? (
         <PersonalInfoSubPage
           profile={profile}
           onBack={() => setActiveSubPage(null)}
@@ -423,6 +464,18 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
             }
           }}
         />
+      ) : activeSubPage === 'payments' && !isProvider ? (
+        <ClientPaymentsSubPage
+          missions={missions}
+          onBack={() => setActiveSubPage(null)}
+          onOpenMissionDetail={(missionId) => {
+            if (onOpenMissionDetail) {
+              onOpenMissionDetail(missionId);
+            } else {
+              onOpenMissions?.('client');
+            }
+          }}
+        />
       ) : activeSubPage === 'verification' && isProvider ? (
         <ProviderVerificationSubPage
           profile={profile}
@@ -451,6 +504,26 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
             onEditProfile={openEditor}
             onRequestSignOut={() => setShowSignOutConfirm(true)}
           />
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setActiveSubPage('qr_code')}
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-4 py-2 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00]"
+            >
+              <QrCode className="h-4 w-4 shrink-0 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
+              <span>Mon QR code</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveSubPage('qr_scanner')}
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#FF7A00] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E86E00]"
+            >
+              <ScanLine className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Scanner un QR</span>
+            </button>
+          </div>
 
           <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
             {onOpenMissions ? (
@@ -498,6 +571,11 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                   title="Historique utile"
                   onClick={() => setActiveSubPage('history')}
                 />
+                <ProfileNavRow
+                  icon={CreditCard}
+                  title="Paiements"
+                  onClick={() => setActiveSubPage('payments')}
+                />
               </>
             ) : (
               <ProfileNavRow
@@ -543,8 +621,23 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                   icon={Layers}
                   title="Mes prestations"
                   badgeText={publishedCount > 0 ? String(publishedCount) : undefined}
-                  onClick={() => setActiveSubPage('services')}
+                  onClick={() => {
+                    if (onOpenProviderWorkspace) {
+                      onOpenProviderWorkspace();
+                    } else {
+                      setActiveSubPage('services');
+                    }
+                  }}
                 />
+                {onOpenRealisations ? (
+                  <ProfileNavRow
+                    icon={Film}
+                    iconAccent={true}
+                    title="Mes réalisations"
+                    subtitle="Vidéos professionnelles & statistiques"
+                    onClick={onOpenRealisations}
+                  />
+                ) : null}
                 <ProfileNavRow
                   icon={CreditCard}
                   title="Abonnement"
@@ -636,32 +729,34 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
             </div>
 
             <form onSubmit={handleSave} className="space-y-3.5">
-              <div>
-                <p className="mb-1.5 text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                  Type de compte
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['client', 'provider'] as const).map((type) => {
-                    const active = draft.accountType === type;
-                    return (
-                      <button
-                        key={type}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setDraft((p) => ({ ...p, accountType: type }))}
-                        className={`inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 text-[0.875rem] transition-colors ${
-                          active
-                            ? 'border-[#FF7A00] bg-[#FF7A00] font-bold text-[#FFFFFF]'
-                            : 'border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#242424] font-medium text-[#151515] dark:text-[#FFFFFF]'
-                        }`}
-                      >
-                        {active ? <Check className="h-4 w-4" aria-hidden="true" /> : null}
-                        <span>{type === 'client' ? 'Client' : 'Prestataire'}</span>
-                      </button>
-                    );
-                  })}
+              {allowRoleSwitch ? (
+                <div>
+                  <p className="mb-1.5 text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                    Type de compte
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['client', 'provider'] as const).map((type) => {
+                      const active = draft.accountType === type;
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setDraft((p) => ({ ...p, accountType: type }))}
+                          className={`inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 text-[0.875rem] transition-colors ${
+                            active
+                              ? 'border-[#FF7A00] bg-[#FF7A00] font-bold text-[#FFFFFF]'
+                              : 'border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#242424] font-medium text-[#151515] dark:text-[#FFFFFF]'
+                          }`}
+                        >
+                          {active ? <Check className="h-4 w-4" aria-hidden="true" /> : null}
+                          <span>{type === 'client' ? 'Client' : 'Prestataire'}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              ) : null}
 
               <Field
                 id="edit-lastName"
@@ -924,7 +1019,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
           </div>
         </div>
       ) : null}
-    </div>
+    </SungaFadeIn>
   );
 };
 

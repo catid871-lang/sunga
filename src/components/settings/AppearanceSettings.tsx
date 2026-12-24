@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check } from 'lucide-react';
 import { useSungaTheme } from '../../theme/ThemeContext';
+import { SungaBrandMark } from '../SungaBrandMark';
 
 type ThemeChoice = 'light' | 'dark';
 
@@ -33,7 +34,7 @@ const PhonePreview: React.FC<PhonePreviewProps> = ({ variant }) => {
         {/* En-tête miniature SUNGA */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <span className="h-3.5 w-3.5 rounded-full bg-[#FF7A00]" />
+            <SungaBrandMark sizePx={14} roundedClass="rounded-[4px]" />
             <span className={`h-2 w-11 rounded-full ${barStrong}`} />
           </div>
           <span className={`h-2 w-4 rounded-full ${barMuted}`} />

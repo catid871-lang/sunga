@@ -234,6 +234,8 @@ export interface S1VerificationRequestRecord {
 export interface S1AbsenceSettingsRecord {
   enabled: boolean;
   message: string;
+  scheduleStart?: string | null;
+  scheduleEnd?: string | null;
   availableFrom?: string | null;
   availableUntil?: string | null;
   updatedAt?: string | null;

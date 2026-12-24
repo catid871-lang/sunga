@@ -27,6 +27,7 @@ import {
   SubmitQuoteInput,
 } from '../../missions/missionTypes';
 import { formatMissionDateTime } from './MissionTimeline';
+import { SungaActionFeedback, SungaPressButton } from './SungaMotion';
 
 interface MissionQuotePanelProps {
   mission: MissionRecord;
@@ -79,7 +80,11 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
 
   const [showDeclineBox, setShowDeclineBox] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
-  const [panelError, setPanelError] = useState<string | null>(null);
+  const [panelFeedback, setPanelFeedback] = useState<{
+    tone: 'success' | 'error' | 'info';
+    message: string;
+    detail?: string;
+  } | null>(null);
 
   const counterHistoryEvents = useMemo(
     () =>
@@ -96,26 +101,46 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
     [mission.timeline],
   );
 
+  const parsedPreviewAmount = useMemo(() => {
+    const n = Number(String(amount).replace(',', '.').trim());
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }, [amount]);
+
+  const hasIndicativeBudget =
+    mission.indicativeBudget !== null &&
+    mission.indicativeBudget !== undefined &&
+    Boolean(mission.indicativeBudgetCurrency);
+
   const handleQuoteSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setPanelError(null);
+    setPanelFeedback(null);
     const check = validateQuoteInput({ amount, currency, description, estimatedDelay, conditions });
     if (!check.isValid) {
       setQuoteErrors(check.errors);
       return;
     }
     setQuoteErrors({});
+    const wasUpdate = Boolean(mission.quote);
     const res = onSubmitQuote({ amount, currency, description, estimatedDelay, conditions });
     if (!res.success) {
-      setPanelError(res.error ?? 'Impossible d’enregistrer le devis.');
+      setPanelFeedback({
+        tone: 'error',
+        message: res.error ?? 'Impossible d’enregistrer le devis.',
+      });
       return;
     }
     setIsEditingQuote(false);
+    setShowQuoteDetails(true);
+    setPanelFeedback({
+      tone: 'success',
+      message: wasUpdate ? 'Devis mis à jour' : 'Devis envoyé',
+      detail: `${formatMissionAmount(Number(String(amount).replace(',', '.').trim()), currency)} · En attente de réponse du client.`,
+    });
   };
 
   const handleCounterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setPanelError(null);
+    setPanelFeedback(null);
     const check = validateCounterOfferInput({
       amount: coAmount,
       currency: coCurrency,
@@ -134,11 +159,19 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
       note: coNote,
     });
     if (!res.success) {
-      setPanelError(res.error ?? 'Impossible d’envoyer la contre-offre.');
+      setPanelFeedback({
+        tone: 'error',
+        message: res.error ?? 'Impossible d’envoyer la contre-offre.',
+      });
       return;
     }
     setShowCounterForm(false);
     setCoNote('');
+    setPanelFeedback({
+      tone: 'success',
+      message: 'Contre-proposition envoyée',
+      detail: 'Votre interlocuteur a été notifié de votre proposition.',
+    });
   };
 
   const quoteStatusLabel = mission.quote
@@ -152,74 +185,131 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
     : null;
 
   return (
-    <section className="space-y-3 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-          <Wallet className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
-          <span>Montant et devis</span>
+    <section aria-labelledby="mission-quote-heading" className="space-y-4 py-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2
+          id="mission-quote-heading"
+          className="flex items-center gap-2 text-[1rem] font-bold tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]"
+        >
+          <Wallet className="h-4 w-4 text-[#FF7A00]" strokeWidth={1.85} aria-hidden="true" />
+          <span>Budget et proposition commerciale</span>
         </h2>
 
         {mission.quote ? (
-          <span className="rounded-full bg-[#F5F5F5] dark:bg-[#242424] px-2.5 py-0.5 text-[0.75rem] font-semibold text-[#4A4A4A] dark:text-[#D4D4D4]">
-            v{mission.quote.version} · {quoteStatusLabel}
+          <span className="text-[0.75rem] font-semibold tabular-nums text-[#666664] dark:text-[#A3A3A0]">
+            Version {mission.quote.version}
+            <span className="mx-1.5 text-[#C7C7C3] dark:text-[#555552]" aria-hidden="true">
+              ·
+            </span>
+            {quoteStatusLabel}
           </span>
         ) : null}
       </div>
 
-      {panelError ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-[#FECDCA] bg-[#FEF3F2] px-3.5 py-2.5 text-[0.8125rem] font-medium text-[#B42318]"
-        >
-          {panelError}
+      {/* Budget indicatif transmis par le client */}
+      {hasIndicativeBudget ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#EFEFEB] pb-3 text-[0.8125rem] dark:border-[#262624]">
+          <span className="text-[#666664] dark:text-[#A3A3A0]">Budget indicatif du client</span>
+          <span className="font-bold tabular-nums text-[#151515] dark:text-[#FFFFFF]">
+            {formatMissionDualAmount(mission.indicativeBudget!, mission.indicativeBudgetCurrency!)}
+          </span>
         </div>
+      ) : null}
+
+      {panelFeedback ? (
+        <SungaActionFeedback
+          tone={panelFeedback.tone}
+          message={panelFeedback.message}
+          detail={panelFeedback.detail}
+          onDismiss={() => setPanelFeedback(null)}
+        />
       ) : null}
 
       {/* Synthèse du devis actif */}
       {mission.quote && !isEditingQuote ? (
-        <div className="rounded-2xl bg-[#F8F8F8] dark:bg-[#1C1C1C] p-4 space-y-2.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-[1.125rem] font-extrabold text-[#151515] dark:text-[#FFFFFF]">
-              {formatMissionDualAmount(mission.quote.amount, mission.quote.currency)}
-            </p>
-            <span className="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-[#4A4A4A] dark:text-[#D4D4D4]">
-              <Clock className="h-3.5 w-3.5 text-[#FF7A00]" aria-hidden="true" />
+        <div className="sunga-panel-enter space-y-3 rounded-2xl border border-[#EAEAE8] bg-[#F8F8F7] p-4 dark:border-[#2A2A28] dark:bg-[#1B1B1A] sm:p-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-[0.75rem] font-medium text-[#666664] dark:text-[#A3A3A0]">
+                Montant proposé
+              </p>
+              <p className="mt-0.5 text-[1.375rem] font-extrabold tabular-nums leading-tight tracking-[-0.025em] text-[#151515] dark:text-[#FFFFFF]">
+                {formatMissionAmount(mission.quote.amount, mission.quote.currency)}
+              </p>
+              <p className="mt-0.5 text-[0.75rem] tabular-nums text-[#666664] dark:text-[#A3A3A0]">
+                {formatMissionDualAmount(mission.quote.amount, mission.quote.currency)}
+              </p>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-[#3F3F3D] dark:text-[#D4D4D0]">
+              <Clock className="h-3.5 w-3.5 text-[#FF7A00]" strokeWidth={1.85} aria-hidden="true" />
               <span>{mission.quote.estimatedDelay}</span>
-            </span>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowQuoteDetails((prev) => !prev)}
-            aria-expanded={showQuoteDetails}
-            className="inline-flex cursor-pointer items-center gap-1 text-[0.8125rem] font-semibold text-[#FF7A00] hover:underline"
-          >
-            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{showQuoteDetails ? 'Masquer les détails du devis' : 'Consulter le détail du devis'}</span>
-            {showQuoteDetails ? (
-              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E6E2] pt-3 dark:border-[#2A2A28]">
+            <button
+              type="button"
+              onClick={() => setShowQuoteDetails((prev) => !prev)}
+              aria-expanded={showQuoteDetails}
+              className="inline-flex cursor-pointer items-center gap-1.5 text-[0.8125rem] font-semibold text-[#D96500] transition-colors hover:text-[#FF7A00] dark:text-[#FF9838]"
+            >
+              <FileText className="h-3.5 w-3.5" strokeWidth={1.85} aria-hidden="true" />
+              <span>
+                {showQuoteDetails ? 'Masquer le détail' : 'Voir le détail de la proposition'}
+              </span>
+              {showQuoteDetails ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+
+            {canEditQuote ? (
+              <SungaPressButton
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setAmount(String(mission.quote!.amount));
+                  setCurrency(mission.quote!.currency);
+                  setDescription(mission.quote!.description);
+                  setEstimatedDelay(mission.quote!.estimatedDelay);
+                  setConditions(mission.quote!.conditions);
+                  setIsEditingQuote(true);
+                }}
+              >
+                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Modifier</span>
+              </SungaPressButton>
+            ) : null}
+          </div>
 
           {showQuoteDetails ? (
-            <div className="space-y-2.5 border-t border-[#E5E5E5] dark:border-[#2E2E2E] pt-3">
-              <p className="text-[0.875rem] leading-6 text-[#151515] dark:text-[#FFFFFF]">
-                {mission.quote.description}
-              </p>
+            <div className="sunga-panel-enter space-y-3 border-t border-[#E6E6E2] pt-3 dark:border-[#2A2A28]">
+              <div>
+                <p className="text-[0.75rem] font-semibold text-[#666664] dark:text-[#A3A3A0]">
+                  Prestation incluse
+                </p>
+                <p className="mt-1 text-[0.875rem] leading-relaxed text-[#151515] dark:text-[#FFFFFF]">
+                  {mission.quote.description}
+                </p>
+              </div>
 
               {mission.quote.conditions ? (
-                <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                  <strong className="text-[#151515] dark:text-[#FFFFFF]">Conditions :</strong>{' '}
-                  {mission.quote.conditions}
-                </p>
+                <div>
+                  <p className="text-[0.75rem] font-semibold text-[#666664] dark:text-[#A3A3A0]">
+                    Conditions
+                  </p>
+                  <p className="mt-0.5 text-[0.8125rem] leading-relaxed text-[#3F3F3D] dark:text-[#D4D4D0]">
+                    {mission.quote.conditions}
+                  </p>
+                </div>
               ) : null}
 
               {counterHistoryEvents.length > 0 ? (
-                <div className="border-t border-[#E5E5E5] dark:border-[#2E2E2E] pt-2.5">
-                  <p className="mb-1.5 text-[0.75rem] font-semibold uppercase tracking-wide text-[#6E6E6E] dark:text-[#A3A3A3]">
-                    Historique des propositions
+                <div className="border-t border-[#E6E6E2] pt-3 dark:border-[#2A2A28]">
+                  <p className="mb-2 text-[0.75rem] font-semibold text-[#666664] dark:text-[#A3A3A0]">
+                    Historique commercial
                   </p>
                   <ul className="space-y-1.5">
                     {counterHistoryEvents.map((evt, index) => {
@@ -230,232 +320,286 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
                           className={`flex flex-wrap items-baseline justify-between gap-2 text-[0.8125rem] ${
                             isLatest
                               ? 'font-semibold text-[#151515] dark:text-[#FFFFFF]'
-                              : 'text-[#6E6E6E] dark:text-[#A3A3A3]'
+                              : 'text-[#666664] dark:text-[#A3A3A0]'
                           }`}
                         >
                           <span>
                             {evt.label}
                             {evt.detail ? ` — ${evt.detail}` : ''}
                           </span>
-                          <span className="text-[0.75rem]">
+                          <time className="text-[0.75rem] tabular-nums">
                             {formatMissionDateTime(evt.timestamp)}
-                          </span>
+                          </time>
                         </li>
                       );
                     })}
                   </ul>
                 </div>
               ) : null}
-
-              {canEditQuote ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAmount(String(mission.quote!.amount));
-                    setCurrency(mission.quote!.currency);
-                    setDescription(mission.quote!.description);
-                    setEstimatedDelay(mission.quote!.estimatedDelay);
-                    setConditions(mission.quote!.conditions);
-                    setIsEditingQuote(true);
-                  }}
-                  className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] px-3.5 py-1.5 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00] hover:text-[#FF7A00]"
-                >
-                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Modifier le devis</span>
-                </button>
-              ) : null}
             </div>
           ) : null}
         </div>
       ) : null}
 
-      {/* Contre-proposition active mise en évidence */}
+      {/* Contre-proposition active */}
       {mission.counterOffer ? (
         <div
-          className={`rounded-2xl p-4 ${
+          className={`sunga-panel-enter space-y-2.5 rounded-2xl border p-4 sm:p-5 ${
             mission.counterOffer.status === 'pending'
-              ? 'border border-[#FF7A00]/40 bg-[#FFF4EB] dark:bg-[#2B1C11]'
-              : 'bg-[#F5F5F5] dark:bg-[#242424]'
+              ? 'border-[#F0CFAF] bg-[#FFF8F1] dark:border-[#5C3616] dark:bg-[#261B12]'
+              : 'border-[#EAEAE8] bg-[#F8F8F7] dark:border-[#2A2A28] dark:bg-[#1B1B1A]'
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="flex items-center gap-1.5 text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-              <ArrowLeftRight className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
+              <ArrowLeftRight className="h-4 w-4 text-[#FF7A00]" strokeWidth={1.85} aria-hidden="true" />
               <span>
                 Contre-proposition ({mission.counterOffer.proposedBy === 'client' ? 'Client' : 'Prestataire'})
               </span>
             </p>
-            <span className="rounded-full bg-[#FFFFFF] dark:bg-[#1C1C1C] px-2.5 py-0.5 text-[0.75rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+            <span className="text-[0.75rem] font-semibold text-[#5C5C5A] dark:text-[#BDBDBA]">
               {mission.counterOffer.status === 'pending'
-                ? 'Active · En attente'
+                ? 'En attente de réponse'
                 : mission.counterOffer.status === 'accepted'
                   ? 'Acceptée'
                   : 'Refusée'}
             </span>
           </div>
 
-          <p className="mt-1.5 text-[1rem] font-extrabold text-[#151515] dark:text-[#FFFFFF]">
-            {formatMissionAmount(mission.counterOffer.amount, mission.counterOffer.currency)} ·{' '}
-            <span className="font-semibold">{mission.counterOffer.estimatedDelay}</span>
+          <p className="text-[1.125rem] font-extrabold tabular-nums text-[#151515] dark:text-[#FFFFFF]">
+            {formatMissionAmount(mission.counterOffer.amount, mission.counterOffer.currency)}
+            <span className="mx-2 text-[#C7C7C3] dark:text-[#555552]" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-[0.875rem] font-semibold text-[#3F3F3D] dark:text-[#D4D4D0]">
+              {mission.counterOffer.estimatedDelay}
+            </span>
           </p>
-          <p className="mt-0.5 text-[0.8125rem] text-[#4A4A4A] dark:text-[#D4D4D4]">
+          <p className="text-[0.8125rem] leading-relaxed text-[#4A4A48] dark:text-[#D4D4D0]">
             {mission.counterOffer.note}
           </p>
 
           {canAcceptCO || canDeclineCO ? (
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 pt-2">
               {canAcceptCO ? (
-                <button
-                  type="button"
+                <SungaPressButton
+                  variant="primary"
+                  size="sm"
                   onClick={() => {
                     const res = onAcceptCounterOffer();
-                    if (!res.success) setPanelError(res.error ?? null);
+                    if (!res.success) {
+                      setPanelFeedback({ tone: 'error', message: res.error ?? 'Action refusée.' });
+                    } else {
+                      setPanelFeedback({
+                        tone: 'success',
+                        message: 'Contre-proposition acceptée',
+                        detail: 'Le montant convenu a été mis à jour.',
+                      });
+                    }
                   }}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E56D00]"
                 >
                   <Check className="h-4 w-4" aria-hidden="true" />
                   <span>Accepter la contre-offre</span>
-                </button>
+                </SungaPressButton>
               ) : null}
               {canDeclineCO ? (
-                <button
-                  type="button"
+                <SungaPressButton
+                  variant="outline"
+                  size="sm"
                   onClick={() => {
                     const res = onDeclineCounterOffer();
-                    if (!res.success) setPanelError(res.error ?? null);
+                    if (!res.success) {
+                      setPanelFeedback({ tone: 'error', message: res.error ?? 'Action refusée.' });
+                    } else {
+                      setPanelFeedback({
+                        tone: 'info',
+                        message: 'Contre-proposition refusée',
+                      });
+                    }
                   }}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#1C1C1C] px-4 py-1.5 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF] hover:bg-[#F5F5F5]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                   <span>Refuser</span>
-                </button>
+                </SungaPressButton>
               ) : null}
             </div>
           ) : null}
         </div>
       ) : null}
 
-      {/* Formulaire de devis épuré (Prestataire) */}
+      {/* Formulaire professionnel de proposition / révision de devis (Prestataire) */}
       {(canSendQuote || canEditQuote) && isEditingQuote ? (
         <form
           onSubmit={handleQuoteSubmit}
-          className="space-y-3 rounded-2xl bg-[#F8F8F8] dark:bg-[#1C1C1C] p-4"
+          noValidate
+          className="sunga-panel-enter space-y-4 rounded-2xl border border-[#EAEAE8] bg-[#F8F8F7] p-4 dark:border-[#2A2A28] dark:bg-[#1B1B1A] sm:p-5"
         >
-          <p className="text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-            {mission.quote ? 'Modifier le devis' : 'Proposer un devis'}
-          </p>
+          <div>
+            <h3 className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+              {mission.quote ? 'Réviser le devis' : 'Rédiger un devis'}
+            </h3>
+            <p className="mt-0.5 text-[0.75rem] text-[#666664] dark:text-[#A3A3A0]">
+              Indiquez un montant clair, la prestation incluse et le délai prévu.
+            </p>
+          </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_120px]">
-            <div>
-              <label className="mb-1 block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-                Montant *
-              </label>
+          {/* Montant proéminent + sélecteur de devise segmenté USD / FC */}
+          <div className="space-y-1.5">
+            <label
+              htmlFor="sunga-quote-amount"
+              className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+            >
+              Montant proposé *
+            </label>
+            <div className="flex items-stretch gap-2">
               <input
+                id="sunga-quote-amount"
                 type="number"
+                inputMode="decimal"
                 min="1"
                 step="any"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder={currency === 'USD' ? 'Ex. 40' : 'Ex. 65000'}
-                className="min-h-[42px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] px-3 text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  if (quoteErrors.amount) {
+                    setQuoteErrors((prev) => ({ ...prev, amount: '' }));
+                  }
+                }}
+                placeholder={currency === 'USD' ? '40' : '65000'}
+                className="min-h-[50px] min-w-0 flex-1 rounded-xl border border-[#DCDCD8] bg-[#FFFFFF] px-3.5 text-[1.25rem] font-extrabold tabular-nums text-[#151515] placeholder:font-medium placeholder:text-[#A8A8A4] focus:border-[#FF7A00] focus:outline-none dark:border-[#343430] dark:bg-[#232321] dark:text-[#FFFFFF]"
               />
-              {quoteErrors.amount ? (
-                <p className="mt-1 text-[0.75rem] font-medium text-[#B42318]">
-                  {quoteErrors.amount}
-                </p>
-              ) : null}
+
+              <div
+                role="group"
+                aria-label="Devise du devis"
+                className="flex shrink-0 items-center rounded-xl border border-[#DCDCD8] bg-[#FFFFFF] p-1 dark:border-[#343430] dark:bg-[#232321]"
+              >
+                {(['USD', 'FC'] as const).map((curr) => {
+                  const active = currency === curr;
+                  return (
+                    <button
+                      key={curr}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setCurrency(curr)}
+                      className={`sunga-pressable min-h-[40px] cursor-pointer rounded-lg px-3.5 text-[0.8125rem] font-bold transition-colors ${
+                        active
+                          ? 'bg-[#151515] text-[#FFFFFF] dark:bg-[#FF7A00] dark:text-[#FFFFFF]'
+                          : 'text-[#666664] hover:text-[#151515] dark:text-[#A3A3A0] dark:hover:text-[#FFFFFF]'
+                      }`}
+                    >
+                      {curr}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-                Devise *
-              </label>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as MissionCurrency)}
-                className="min-h-[42px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] px-3 text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
-              >
-                <option value="USD">USD</option>
-                <option value="FC">FC</option>
-              </select>
-            </div>
+            {quoteErrors.amount ? (
+              <p className="text-[0.75rem] font-medium text-[#A6281E] dark:text-[#F89C95]">
+                {quoteErrors.amount}
+              </p>
+            ) : parsedPreviewAmount ? (
+              <p className="text-[0.75rem] tabular-nums text-[#666664] dark:text-[#A3A3A0]">
+                {formatMissionDualAmount(parsedPreviewAmount, currency)}
+              </p>
+            ) : null}
           </div>
 
-          <div>
-            <label className="mb-1 block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-              Description du travail *
+          <div className="space-y-1.5">
+            <label
+              htmlFor="sunga-quote-desc"
+              className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+            >
+              Description de la prestation *
             </label>
             <textarea
+              id="sunga-quote-desc"
               rows={3}
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Diagnostic, tâches incluses, pièces éventuelles..."
-              className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] p-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
+              onChange={(e) => {
+                setDescription(e.target.value);
+                if (quoteErrors.description) {
+                  setQuoteErrors((prev) => ({ ...prev, description: '' }));
+                }
+              }}
+              placeholder="Diagnostic, tâches incluses, déplacement ou pièces éventuelles..."
+              className="w-full rounded-xl border border-[#DCDCD8] bg-[#FFFFFF] p-3 text-[0.875rem] leading-relaxed text-[#151515] placeholder:text-[#9A9A96] focus:border-[#FF7A00] focus:outline-none dark:border-[#343430] dark:bg-[#232321] dark:text-[#FFFFFF]"
             />
             {quoteErrors.description ? (
-              <p className="mt-1 text-[0.75rem] font-medium text-[#B42318]">
+              <p className="text-[0.75rem] font-medium text-[#A6281E] dark:text-[#F89C95]">
                 {quoteErrors.description}
               </p>
             ) : null}
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="sunga-quote-delay"
+                className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+              >
                 Délai estimé *
               </label>
               <input
+                id="sunga-quote-delay"
                 type="text"
                 value={estimatedDelay}
-                onChange={(e) => setEstimatedDelay(e.target.value)}
+                onChange={(e) => {
+                  setEstimatedDelay(e.target.value);
+                  if (quoteErrors.estimatedDelay) {
+                    setQuoteErrors((prev) => ({ ...prev, estimatedDelay: '' }));
+                  }
+                }}
                 placeholder="Ex. 1 demi-journée"
-                className="min-h-[42px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
+                className="min-h-[44px] w-full rounded-xl border border-[#DCDCD8] bg-[#FFFFFF] px-3 text-[0.875rem] text-[#151515] placeholder:text-[#9A9A96] focus:border-[#FF7A00] focus:outline-none dark:border-[#343430] dark:bg-[#232321] dark:text-[#FFFFFF]"
               />
               {quoteErrors.estimatedDelay ? (
-                <p className="mt-1 text-[0.75rem] font-medium text-[#B42318]">
+                <p className="text-[0.75rem] font-medium text-[#A6281E] dark:text-[#F89C95]">
                   {quoteErrors.estimatedDelay}
                 </p>
               ) : null}
             </div>
-            <div>
-              <label className="mb-1 block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-                Conditions
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="sunga-quote-conditions"
+                className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+              >
+                Conditions (facultatif)
               </label>
               <input
+                id="sunga-quote-conditions"
                 type="text"
                 value={conditions}
                 onChange={(e) => setConditions(e.target.value)}
-                placeholder="Facultatif"
-                className="min-h-[42px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
+                placeholder="Ex. Paiement après intervention"
+                className="min-h-[44px] w-full rounded-xl border border-[#DCDCD8] bg-[#FFFFFF] px-3 text-[0.875rem] text-[#151515] placeholder:text-[#9A9A96] focus:border-[#FF7A00] focus:outline-none dark:border-[#343430] dark:bg-[#232321] dark:text-[#FFFFFF]"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="submit"
-              className="inline-flex min-h-[42px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#FF7A00] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF] hover:bg-[#E56D00]"
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-              <span>{mission.quote ? 'Mettre à jour le devis' : 'Envoyer le devis'}</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <SungaPressButton type="submit" variant="primary" className="flex-1">
+              <Send className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+              <span>{mission.quote ? 'Enregistrer la révision' : 'Envoyer le devis'}</span>
+            </SungaPressButton>
 
             {mission.quote ? (
-              <button
-                type="button"
+              <SungaPressButton
+                variant="ghost"
                 onClick={() => setIsEditingQuote(false)}
-                className="min-h-[42px] cursor-pointer rounded-full px-4 text-[0.8125rem] font-semibold text-[#6E6E6E] hover:text-[#151515]"
               >
                 Annuler
-              </button>
+              </SungaPressButton>
             ) : onDeclineRequest ? (
-              <button
-                type="button"
+              <SungaPressButton
+                variant="outline"
                 onClick={onDeclineRequest}
-                className="min-h-[42px] cursor-pointer rounded-full px-4 text-[0.8125rem] font-semibold text-[#B42318] hover:bg-[#FEF3F2]"
+                className="text-[#A6281E] hover:bg-[#FDF5F4] dark:text-[#F89C95] dark:hover:bg-[#281615]"
               >
                 Refuser
-              </button>
+              </SungaPressButton>
             ) : null}
           </div>
         </form>
@@ -466,50 +610,57 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             {canAcceptQuote ? (
-              <button
-                type="button"
+              <SungaPressButton
+                variant="primary"
+                className="flex-1"
                 onClick={() => {
                   const res = onAcceptQuote();
-                  if (!res.success) setPanelError(res.error ?? null);
+                  if (!res.success) {
+                    setPanelFeedback({ tone: 'error', message: res.error ?? 'Action refusée.' });
+                  } else {
+                    setPanelFeedback({
+                      tone: 'success',
+                      message: 'Devis accepté',
+                      detail: 'La mission est confirmée avec le prestataire.',
+                    });
+                  }
                 }}
-                className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#FF7A00] px-5 py-2 text-[0.875rem] font-bold text-[#FFFFFF] hover:bg-[#E56D00]"
               >
                 <Check className="h-4 w-4" aria-hidden="true" />
                 <span>Accepter le devis</span>
-              </button>
+              </SungaPressButton>
             ) : null}
 
             {canCounter ? (
-              <button
-                type="button"
+              <SungaPressButton
+                variant="outline"
                 onClick={() => {
                   setShowCounterForm((prev) => !prev);
                   setShowDeclineBox(false);
                 }}
-                className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] px-4 py-2 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00]"
               >
                 <ArrowLeftRight className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
                 <span>Contre-proposition</span>
-              </button>
+              </SungaPressButton>
             ) : null}
 
             {canDeclineQuote ? (
-              <button
-                type="button"
+              <SungaPressButton
+                variant="ghost"
                 onClick={() => {
                   setShowDeclineBox((prev) => !prev);
                   setShowCounterForm(false);
                 }}
-                className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1 rounded-full px-3.5 py-2 text-[0.8125rem] font-semibold text-[#6E6E6E] dark:text-[#A3A3A3] hover:text-[#B42318]"
+                className="hover:text-[#A6281E]"
               >
-                <span>Refuser</span>
-              </button>
+                Refuser
+              </SungaPressButton>
             ) : null}
           </div>
 
           {showDeclineBox ? (
-            <div className="space-y-2.5 rounded-2xl border border-[#FECDCA] bg-[#FEF3F2] p-3.5">
-              <label className="block text-[0.8125rem] font-semibold text-[#B42318]">
+            <div className="sunga-panel-enter space-y-2.5 rounded-2xl border border-[#F0CBC8] bg-[#FDF5F4] p-4 dark:border-[#4D2421] dark:bg-[#281615]">
+              <label className="block text-[0.8125rem] font-semibold text-[#9A2218] dark:text-[#F89C95]">
                 Motif du refus (facultatif)
               </label>
               <input
@@ -517,27 +668,31 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
                 value={declineReason}
                 onChange={(e) => setDeclineReason(e.target.value)}
                 placeholder="Ex. Hors budget..."
-                className="min-h-[40px] w-full rounded-xl border border-[#FECDCA] bg-[#FFFFFF] px-3 text-[0.875rem] text-[#151515] focus:border-[#B42318] focus:outline-none"
+                className="min-h-[42px] w-full rounded-xl border border-[#EBC0BC] bg-[#FFFFFF] px-3 text-[0.875rem] text-[#151515] focus:border-[#B42318] focus:outline-none dark:border-[#5D2E2A] dark:bg-[#1E1413] dark:text-[#FFFFFF]"
               />
-              <button
-                type="button"
+              <SungaPressButton
+                variant="danger"
+                size="sm"
                 onClick={() => {
                   const res = onDeclineQuote(declineReason);
-                  if (!res.success) setPanelError(res.error ?? null);
+                  if (!res.success) {
+                    setPanelFeedback({ tone: 'error', message: res.error ?? 'Action refusée.' });
+                  } else {
+                    setPanelFeedback({ tone: 'info', message: 'Devis refusé.' });
+                  }
                   setShowDeclineBox(false);
                   setDeclineReason('');
                 }}
-                className="min-h-[38px] cursor-pointer rounded-full bg-[#B42318] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF]"
               >
                 Confirmer le refus
-              </button>
+              </SungaPressButton>
             </div>
           ) : null}
 
           {showCounterForm ? (
             <form
               onSubmit={handleCounterSubmit}
-              className="space-y-2.5 rounded-2xl border border-[#FF7A00]/35 bg-[#FFF4EB] dark:bg-[#2B1C11] p-4"
+              className="sunga-panel-enter space-y-3 rounded-2xl border border-[#F0CFAF] bg-[#FFF8F1] p-4 dark:border-[#5C3616] dark:bg-[#261B12]"
             >
               <p className="text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
                 Proposer une contre-offre
@@ -546,15 +701,16 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
                 <div>
                   <input
                     type="number"
+                    inputMode="decimal"
                     min="1"
                     step="any"
                     value={coAmount}
                     onChange={(e) => setCoAmount(e.target.value)}
                     placeholder="Montant"
-                    className="min-h-[40px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
+                    className="min-h-[42px] w-full rounded-xl border border-[#E2E2DE] bg-[#FFFFFF] px-3 text-[0.9375rem] font-bold tabular-nums text-[#151515] focus:border-[#FF7A00] focus:outline-none dark:border-[#343430] dark:bg-[#232321] dark:text-[#FFFFFF]"
                   />
                   {coErrors.amount ? (
-                    <p className="mt-1 text-[0.75rem] font-medium text-[#B42318]">
+                    <p className="mt-1 text-[0.75rem] font-medium text-[#A6281E] dark:text-[#F89C95]">
                       {coErrors.amount}
                     </p>
                   ) : null}
@@ -562,7 +718,7 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
                 <select
                   value={coCurrency}
                   onChange={(e) => setCoCurrency(e.target.value as MissionCurrency)}
-                  className="min-h-[40px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] px-3 text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
+                  className="min-h-[42px] w-full rounded-xl border border-[#E2E2DE] bg-[#FFFFFF] px-3 text-[0.875rem] font-bold text-[#151515] dark:border-[#343430] dark:bg-[#232321] dark:text-[#FFFFFF]"
                 >
                   <option value="USD">USD</option>
                   <option value="FC">FC</option>
@@ -573,10 +729,10 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
                 value={coDelay}
                 onChange={(e) => setCoDelay(e.target.value)}
                 placeholder="Délai souhaité"
-                className="min-h-[40px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF]"
+                className="min-h-[42px] w-full rounded-xl border border-[#E2E2DE] bg-[#FFFFFF] px-3 text-[0.875rem] text-[#151515] dark:border-[#343430] dark:bg-[#232321] dark:text-[#FFFFFF]"
               />
               {coErrors.estimatedDelay ? (
-                <p className="text-[0.75rem] font-medium text-[#B42318]">
+                <p className="text-[0.75rem] font-medium text-[#A6281E] dark:text-[#F89C95]">
                   {coErrors.estimatedDelay}
                 </p>
               ) : null}
@@ -585,25 +741,24 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
                 value={coNote}
                 onChange={(e) => setCoNote(e.target.value)}
                 placeholder="Justification de votre proposition..."
-                className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] p-2.5 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF]"
+                className="w-full rounded-xl border border-[#E2E2DE] bg-[#FFFFFF] p-2.5 text-[0.875rem] text-[#151515] dark:border-[#343430] dark:bg-[#232321] dark:text-[#FFFFFF]"
               />
               {coErrors.note ? (
-                <p className="text-[0.75rem] font-medium text-[#B42318]">{coErrors.note}</p>
+                <p className="text-[0.75rem] font-medium text-[#A6281E] dark:text-[#F89C95]">
+                  {coErrors.note}
+                </p>
               ) : null}
               <div className="flex items-center gap-2">
-                <button
-                  type="submit"
-                  className="min-h-[40px] cursor-pointer rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E56D00]"
-                >
+                <SungaPressButton type="submit" variant="primary" size="sm">
                   Envoyer la contre-offre
-                </button>
-                <button
-                  type="button"
+                </SungaPressButton>
+                <SungaPressButton
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setShowCounterForm(false)}
-                  className="min-h-[40px] cursor-pointer rounded-full px-3 text-[0.8125rem] font-semibold text-[#6E6E6E]"
                 >
                   Annuler
-                </button>
+                </SungaPressButton>
               </div>
             </form>
           ) : null}
@@ -611,8 +766,8 @@ export const MissionQuotePanel: React.FC<MissionQuotePanelProps> = ({
       ) : null}
 
       {!mission.quote && !canSendQuote ? (
-        <p className="text-[0.875rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-          Aucun devis transmis — montant à définir.
+        <p className="text-[0.875rem] text-[#666664] dark:text-[#A3A3A0]">
+          Aucun devis transmis pour cette mission.
         </p>
       ) : null}
     </section>

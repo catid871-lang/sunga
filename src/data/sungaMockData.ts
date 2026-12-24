@@ -91,6 +91,9 @@ export interface DemoProvider {
   availabilityKnown?: boolean;
   yearsExperienceKnown?: boolean;
   categoryKnown?: boolean;
+  coveredCommunes?: readonly string[];
+  serviceCategoryIds?: readonly string[];
+  searchablePersonName?: string;
 }
 
 export interface ChatMessage {

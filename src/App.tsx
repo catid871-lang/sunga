@@ -10,11 +10,11 @@ import {
   UserProfileState,
 } from './data/sungaMockData';
 import {
-  buildRegistrationPayloadFromDraftOrUser,
   clearPendingRegistrationDraft,
   fetchSignedInProfileSnapshot,
-  finalizeSungaRegistration,
+  isProfileFinalizationInFlight,
   loadPendingRegistrationDraft,
+  resolveAuthenticatedAccountRegistration,
   SignedInProfileSnapshot,
 } from './services/registrationService';
 import {
@@ -42,7 +42,6 @@ import {
   deleteConversation,
   INITIAL_SEARCH_FILTERS,
   LocalClientReview,
-  MainTabId,
   markConversationAsRead,
   openOrCreateProviderConversation,
   ProviderSearchFilters,
@@ -63,31 +62,45 @@ import {
   mergePaginatedMessages,
   SupabaseChatClientLike,
 } from './chat';
+import { QrResolvedProfile } from './qr';
 import { WebAuthCallbackScreen } from './components/auth/WebAuthCallbackScreen';
 import { WebAuthInput } from './components/WebAuthInput';
-import { WebBackgroundEffects } from './components/WebBackgroundEffects';
 import { WebBrandHeader } from './components/WebBrandHeader';
 import { WebPrimaryButton } from './components/WebPrimaryButton';
+import { SungaFadeIn, SungaLoader } from './components/SungaLoader';
 import { SungaSplashScreen } from './components/SungaSplashScreen';
 import {
   RegisterSuccessSeed,
   WebRegisterScreen,
 } from './components/WebRegisterScreen';
-import { WebBottomNavigation } from './components/main/WebBottomNavigation';
-import { WebChatScreen } from './components/main/WebChatScreen';
-import { WebHomeScreen } from './components/main/WebHomeScreen';
-import { WebProfileScreen } from './components/main/WebProfileScreen';
-import { WebProviderDetailModal } from './components/main/WebProviderDetailModal';
-import { WebProviderSetupAssistant } from './components/main/WebProviderSetupAssistant';
-import { WebSearchScreen } from './components/main/WebSearchScreen';
-import { WebSettingsScreen } from './components/main/WebSettingsScreen';
-import { NewMissionRequestModal } from './components/missions/MissionModals';
 import { MissionProvider, useMissions } from './missions/MissionContext';
 import { DEMO_CLIENT_PARTICIPANT } from './missions/missionDemoData';
 import { SungaI18nProvider, useSungaI18n } from './i18n';
 import { SungaThemeProvider } from './theme/ThemeContext';
+import { ClientLayout } from './spaces/client/ClientLayout';
+import { ClientRouteId } from './spaces/client/ClientRoutes';
+import {
+  guardedCreateClientMission,
+  updateClientPersonalProfile,
+} from './spaces/client/ClientServices';
+import { ProviderLayout } from './spaces/provider/ProviderLayout';
+import { ProviderRouteId } from './spaces/provider/ProviderRoutes';
+import { ProfileResolutionErrorScreen } from './spaces/shared/ProfileResolutionErrorScreen';
+import { RoleLoadingScreen } from './spaces/shared/RoleLoadingScreen';
+import {
+  resolveAuthoritativeRoleFromSnapshot,
+  resolveEffectiveSpaceRole,
+  RoleResolutionPhase,
+} from './spaces/shared/roleAccess';
+import {
+  classifySystemError,
+  SungaErrorBoundary,
+  SungaSystemStateScreen,
+  SystemStateProvider,
+  useSystemState,
+} from './systemStates';
 
-type AppRoute = 'login' | 'register' | 'auth_callback' | 'main';
+type AppRoute = 'login' | 'register' | 'auth_callback' | 'main' | 'not_found';
 
 function getInitialRoute(): AppRoute {
   if (typeof window !== 'undefined') {
@@ -103,41 +116,16 @@ function getInitialRoute(): AppRoute {
     if (cleanPath === AUTH_CALLBACK_PATH || callbackParams.hasAnyAuthParams) {
       return 'auth_callback';
     }
+    if (
+      cleanPath !== '' &&
+      cleanPath !== '/' &&
+      cleanPath !== '/index.html' &&
+      !cleanPath.startsWith('/q/')
+    ) {
+      return 'not_found';
+    }
   }
   return 'login';
-}
-
-function hydrateProfileFromSupabaseUser(
-  prev: UserProfileState,
-  user: User,
-): UserProfileState {
-  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-  const accountType: AccountType =
-    meta.account_type === 'provider' ? 'provider' : prev.accountType;
-  return {
-    ...prev,
-    authUserId: user.id,
-    email: user.email ?? prev.email ?? '',
-    accountType,
-    lastName:
-      typeof meta.last_name === 'string' && meta.last_name
-        ? meta.last_name
-        : prev.lastName,
-    middleName:
-      typeof meta.middle_name === 'string' ? meta.middle_name : prev.middleName,
-    firstName:
-      typeof meta.first_name === 'string' && meta.first_name
-        ? meta.first_name
-        : prev.firstName,
-    commune:
-      typeof meta.commune === 'string' && meta.commune
-        ? meta.commune
-        : prev.commune,
-    quartier:
-      typeof meta.quartier === 'string' && meta.quartier
-        ? meta.quartier
-        : prev.quartier,
-  };
 }
 
 function hydrateProfileFromDbSnapshot(
@@ -249,7 +237,9 @@ function buildProfileFromRegisterSeed(
 
 function AppContent() {
   const { t, isRTL, setLanguage } = useSungaI18n();
+  const { showState, clearState } = useSystemState();
   const {
+    missions,
     actionableCountForActiveRole,
     createMission,
     setActiveRole,
@@ -259,7 +249,23 @@ function AppContent() {
   const [activeRoute, setActiveRoute] = useState<AppRoute>(getInitialRoute);
   const activeRouteRef = useRef<AppRoute>(activeRoute);
   activeRouteRef.current = activeRoute;
-  const [activeTab, setActiveTab] = useState<MainTabId>('home');
+  const getCurrentRoute = (): AppRoute => activeRouteRef.current;
+  const isAuthRecoveryInProgressRef = useRef(false);
+  const isExplicitSignOutRef = useRef(false);
+
+  const [roleResolutionPhase, setRoleResolutionPhase] = useState<RoleResolutionPhase>(() => {
+    const initial = getInitialRoute();
+    if (initial === 'main') {
+      return isSupabaseConfigured() ? 'resolving_role' : 'resolved';
+    }
+    return 'unauthenticated';
+  });
+  const [authoritativeDbRole, setAuthoritativeDbRole] = useState<AccountType | null>(null);
+  const [profileResolutionError, setProfileResolutionError] = useState<string | null>(null);
+  const [isRetryingProfile, setIsRetryingProfile] = useState(false);
+
+  const [clientRoute, setClientRoute] = useState<ClientRouteId>('home');
+  const [providerRoute, setProviderRoute] = useState<ProviderRouteId>('dashboard');
   const [isMissionsOpen, setIsMissionsOpen] = useState(false);
   const [pendingOpenMissionId, setPendingOpenMissionId] = useState<string | null>(null);
   const [missionRequestProvider, setMissionRequestProvider] = useState<DemoProvider | null>(null);
@@ -268,22 +274,6 @@ function AppContent() {
   const [registrationWarnings, setRegistrationWarnings] = useState<
     readonly string[]
   >([]);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    if (activeRoute === 'login') {
-      document.title = `SUNGA — ${t.auth.loginButton}`;
-    } else if (activeRoute === 'register') {
-      document.title = `SUNGA — ${t.auth.registerTitle}`;
-    } else if (activeRoute === 'auth_callback') {
-      document.title = 'SUNGA — Confirmation de votre adresse e-mail';
-    } else if (activeTab === 'settings' && isMissionsOpen) {
-      document.title = 'SUNGA — Mes missions';
-    } else {
-      const navLabel = (t.nav as Record<string, string>)[activeTab] ?? 'SUNGA';
-      document.title = `SUNGA — ${navLabel}`;
-    }
-  }, [activeRoute, activeTab, isMissionsOpen, t]);
 
   // Connexion e-mail + mot de passe
   const [email, setEmail] = useState('');
@@ -336,7 +326,64 @@ function AppContent() {
   const [searchFilters, setSearchFilters] = useState<ProviderSearchFilters>(
     INITIAL_SEARCH_FILTERS,
   );
-  const isRemoteChatMode = isSupabaseConfigured() && Boolean(profile.authUserId);
+  const isSupabaseSessionActive = Boolean(profile.authUserId && isSupabaseConfigured());
+  const effectiveRole = useMemo(
+    () =>
+      resolveEffectiveSpaceRole({
+        profile,
+        isSupabaseSessionActive,
+        authoritativeDbRole,
+      }),
+    [profile, isSupabaseSessionActive, authoritativeDbRole],
+  );
+
+  useEffect(() => {
+    if (effectiveRole === 'provider') {
+      setActiveRole('provider');
+    } else {
+      setActiveRole('client');
+    }
+  }, [effectiveRole, setActiveRole]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (activeRoute === 'login') {
+      document.title = `SUNGA — ${t.auth.loginButton}`;
+    } else if (activeRoute === 'register') {
+      document.title = `SUNGA — ${t.auth.registerTitle}`;
+    } else if (activeRoute === 'auth_callback') {
+      document.title = 'SUNGA — Confirmation de votre adresse e-mail';
+    } else if (roleResolutionPhase === 'resolving_role') {
+      document.title = 'SUNGA — Vérification du compte';
+    } else if (roleResolutionPhase === 'profile_error' || !effectiveRole) {
+      document.title = 'SUNGA — Profil inaccessible';
+    } else if (effectiveRole === 'provider') {
+      const providerTitles: Record<ProviderRouteId, string> = {
+        dashboard: 'Tableau de bord pro',
+        services: 'Prestations & tarifs',
+        missions: 'Missions pro',
+        chat: t.nav.chat,
+        profile: 'Profil prestataire',
+        settings: t.nav.settings,
+      };
+      document.title = `SUNGA Prestataire — ${providerTitles[providerRoute]}`;
+    } else if (clientRoute === 'settings' && isMissionsOpen) {
+      document.title = 'SUNGA — Mes missions';
+    } else {
+      const navLabel = (t.nav as Record<string, string>)[clientRoute] ?? 'SUNGA';
+      document.title = `SUNGA — ${navLabel}`;
+    }
+  }, [
+    activeRoute,
+    roleResolutionPhase,
+    effectiveRole,
+    providerRoute,
+    clientRoute,
+    isMissionsOpen,
+    t,
+  ]);
+
+  const isRemoteChatMode = isSupabaseSessionActive;
   const remoteChatService = useMemo(() => {
     const adapter = createSupabaseChatAdapter(() => {
       const client = getSupabaseClient();
@@ -392,14 +439,18 @@ function AppContent() {
     }
   }, [clientReviews]);
 
+  const lastRemoteSyncRef = useRef<number>(0);
+
   const reloadConversations = async () => {
     setChatLoaded(false);
     setChatLoadError(null);
+    setChatActionError(null);
     if (isRemoteChatMode && profile.authUserId) {
       const res = await remoteChatService.loadConversations({
         currentUserId: profile.authUserId,
       });
       if (res.success && res.data) {
+        lastRemoteSyncRef.current = Date.now();
         setConversations(res.data);
       } else {
         setConversations([]);
@@ -425,6 +476,7 @@ function AppContent() {
         .then((res) => {
           if (!active) return;
           if (res.success && res.data) {
+            lastRemoteSyncRef.current = Date.now();
             setConversations(res.data);
           } else {
             // Aucun fallback silencieux vers DEMO_CONVERSATIONS en mode Supabase.
@@ -445,6 +497,50 @@ function AppContent() {
       active = false;
     };
   }, [isRemoteChatMode, profile.authUserId, remoteChatService]);
+
+  const isChatRouteActive =
+    effectiveRole === 'provider' ? providerRoute === 'chat' : clientRoute === 'chat';
+
+  // Actualise silencieusement la liste à l'ouverture de l'onglet Messages (ex. nouveau message ou fil créé par l'autre compte)
+  useEffect(() => {
+    if (
+      activeRoute !== 'main' ||
+      !isChatRouteActive ||
+      activeConversationId !== null ||
+      !isRemoteChatMode ||
+      !profile.authUserId ||
+      !chatLoaded
+    ) {
+      return;
+    }
+    if (Date.now() - lastRemoteSyncRef.current < 1500) {
+      return;
+    }
+    let active = true;
+    void remoteChatService
+      .loadConversations({ currentUserId: profile.authUserId })
+      .then((res) => {
+        if (!active) return;
+        if (res.success && res.data) {
+          lastRemoteSyncRef.current = Date.now();
+          setConversations(res.data);
+          setChatLoadError(null);
+        } else if (res.error) {
+          setChatActionError(res.error);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    activeRoute,
+    isChatRouteActive,
+    activeConversationId,
+    isRemoteChatMode,
+    profile.authUserId,
+    chatLoaded,
+    remoteChatService,
+  ]);
 
   useEffect(() => {
     if (!chatLoaded || isRemoteChatMode) return;
@@ -556,56 +652,176 @@ function AppContent() {
     return () => window.clearInterval(timer);
   }, [resendCooldown]);
 
-  // Persistance et suivi réactif de session Supabase (auth.uid() + profiles)
+  // Persistance et suivi réactif de session Supabase (auth.uid() + profiles.account_type strict)
   useEffect(() => {
     let active = true;
 
     const syncUser = async (user: User) => {
-      const snapshot = await fetchSignedInProfileSnapshot(
-        user.id,
-        user.email ?? '',
-      );
-      if (!active) return;
-      if (snapshot?.found) {
-        setProfile((prev) => hydrateProfileFromDbSnapshot(prev, snapshot));
-        void setLanguage(snapshot.preferredLanguage);
-      } else {
-        setProfile((prev) => hydrateProfileFromSupabaseUser(prev, user));
+      if (
+        activeRouteRef.current === 'register' ||
+        activeRouteRef.current === 'auth_callback' ||
+        isAuthRecoveryInProgressRef.current ||
+        isProfileFinalizationInFlight()
+      ) {
+        return;
+      }
+
+      if (active) {
+        setRoleResolutionPhase('resolving_role');
+        setProfileResolutionError(null);
+      }
+      try {
+        const userEmail = (user.email ?? '').trim().toLowerCase();
+        const matchingDraft = loadPendingRegistrationDraft(userEmail || undefined);
+        const resolution = await resolveAuthenticatedAccountRegistration({
+          userId: user.id,
+          email: userEmail,
+          userMetadata: (user.user_metadata ?? {}) as Record<string, unknown>,
+          draft: matchingDraft,
+          clearDraftOnSuccess: clearPendingRegistrationDraft,
+        });
+        const latestRoute = getCurrentRoute();
+        if (
+          !active ||
+          latestRoute === 'register' ||
+          latestRoute === 'auth_callback' ||
+          isAuthRecoveryInProgressRef.current
+        ) {
+          return;
+        }
+
+        if (resolution.status === 'ready' && resolution.snapshot?.found) {
+          const snapshot = resolution.snapshot;
+          const resolvedRole = resolveAuthoritativeRoleFromSnapshot(snapshot);
+          setProfile((prev) => ({
+            ...hydrateProfileFromDbSnapshot(prev, snapshot),
+            isVisitor: false,
+          }));
+          setAuthoritativeDbRole(resolvedRole);
+          setProfileResolutionError(null);
+          setRoleResolutionPhase('resolved');
+          void setLanguage(snapshot.preferredLanguage);
+        } else {
+          // Fail-closed : aucune bascule silencieuse vers user_metadata ; afficher l'erreur exacte
+          setProfile((prev) => ({
+            ...prev,
+            authUserId: user.id,
+            email: user.email ?? prev.email ?? '',
+            isVisitor: false,
+          }));
+          setAuthoritativeDbRole(null);
+          setProfileResolutionError(
+            resolution.errorMessage ||
+              resolution.failure?.message ||
+              'Votre compte est authentifié mais votre fiche `profiles` est introuvable ou inaccessible.',
+          );
+          setRoleResolutionPhase('profile_error');
+        }
+      } catch (err) {
+        const latestRoute = getCurrentRoute();
+        if (
+          !active ||
+          latestRoute === 'register' ||
+          latestRoute === 'auth_callback' ||
+          isAuthRecoveryInProgressRef.current
+        ) {
+          return;
+        }
+        setProfile((prev) => ({
+          ...prev,
+          authUserId: user.id,
+          email: user.email ?? prev.email ?? '',
+          isVisitor: false,
+        }));
+        setAuthoritativeDbRole(null);
+        setProfileResolutionError(
+          err instanceof Error
+            ? err.message
+            : 'Erreur lors de la vérification du rôle utilisateur.',
+        );
+        setRoleResolutionPhase('profile_error');
       }
     };
 
     if (activeRoute !== 'auth_callback') {
-      void getActiveSupabaseSession()
-        .then(async (session) => {
-          if (!active || !session?.user) return;
-          if (!session.user.email_confirmed_at) return;
-          await syncUser(session.user);
-          if (active) {
-            setActiveRoute('main');
-          }
-        })
-        .catch(() => {
-          // Ignorer silencieusement si la session initiale n'est pas disponible
-        });
+      if (!isSupabaseConfigured()) {
+        if (activeRoute === 'main') {
+          setRoleResolutionPhase('resolved');
+        }
+      } else {
+        void getActiveSupabaseSession()
+          .then(async (session) => {
+            if (!active) return;
+            if (!session?.user || !session.user.email_confirmed_at) {
+              if (activeRouteRef.current === 'main') {
+                const isExplicitVisitor =
+                  typeof window !== 'undefined' &&
+                  new URLSearchParams(window.location.search).get('visitor') === '1';
+                if (isExplicitVisitor) {
+                  setProfile((prev) => ({ ...prev, isVisitor: true, authUserId: null }));
+                  setAuthoritativeDbRole(null);
+                  setRoleResolutionPhase('resolved');
+                } else {
+                  setRoleResolutionPhase('unauthenticated');
+                  setActiveRoute('login');
+                }
+              }
+              return;
+            }
+            await syncUser(session.user);
+            if (active && activeRouteRef.current !== 'register') {
+              setActiveRoute('main');
+            }
+          })
+          .catch(() => {
+            if (!active) return;
+            if (activeRouteRef.current === 'main') {
+              setRoleResolutionPhase('unauthenticated');
+              setActiveRoute('login');
+            }
+          });
+      }
     }
 
     const unsubscribe = subscribeToSupabaseAuthChanges((event, session) => {
       if (!active) return;
       if (event === 'SIGNED_OUT' || !session?.user) {
+        const hadActiveAuthenticatedUser =
+          activeRouteRef.current === 'main' && !isExplicitSignOutRef.current;
+        isExplicitSignOutRef.current = false;
+        setAuthoritativeDbRole(null);
+        setProfileResolutionError(null);
+        setRoleResolutionPhase('unauthenticated');
         setProfile((prev) => ({
           ...prev,
           authUserId: null,
         }));
+        if (hadActiveAuthenticatedUser) {
+          showState('session_expired', {
+            nonDismissable: true,
+            onPrimary: () => {
+              clearState('session_expired');
+              navigateTo('login');
+            },
+          });
+        }
         return;
       }
-      // Ne jamais court-circuiter WebAuthCallbackScreen pendant le traitement du callback
-      if (activeRouteRef.current === 'auth_callback') {
+      // Ne jamais court-circuiter le callback, l'inscription ou une connexion/finalisation en cours
+      if (
+        activeRouteRef.current === 'auth_callback' ||
+        activeRouteRef.current === 'register' ||
+        isAuthRecoveryInProgressRef.current ||
+        isProfileFinalizationInFlight()
+      ) {
         return;
       }
       if (session.user.email_confirmed_at) {
         void syncUser(session.user);
         if (event === 'TOKEN_REFRESHED') {
-          setActiveRoute((curr) => (curr === 'auth_callback' ? curr : 'main'));
+          setActiveRoute((curr) =>
+            curr === 'auth_callback' || curr === 'register' ? curr : 'main',
+          );
         }
       }
     });
@@ -615,6 +831,61 @@ function AppContent() {
       unsubscribe();
     };
   }, []);
+
+  const handleRetryProfileResolution = async () => {
+    setIsRetryingProfile(true);
+    setRoleResolutionPhase('resolving_role');
+    setProfileResolutionError(null);
+    isAuthRecoveryInProgressRef.current = true;
+    try {
+      const session = await getActiveSupabaseSession();
+      if (!session?.user) {
+        setAuthoritativeDbRole(null);
+        setRoleResolutionPhase('unauthenticated');
+        navigateTo('login');
+        return;
+      }
+      const userEmail = (session.user.email ?? '').trim().toLowerCase();
+      const resolution = await resolveAuthenticatedAccountRegistration({
+        userId: session.user.id,
+        email: userEmail,
+        userMetadata: (session.user.user_metadata ?? {}) as Record<string, unknown>,
+        draft: loadPendingRegistrationDraft(userEmail || undefined),
+        clearDraftOnSuccess: clearPendingRegistrationDraft,
+      });
+
+      if (resolution.status === 'ready' && resolution.snapshot?.found) {
+        const snapshot = resolution.snapshot;
+        setProfile((prev) => ({
+          ...hydrateProfileFromDbSnapshot(prev, snapshot),
+          isVisitor: false,
+        }));
+        setAuthoritativeDbRole(resolveAuthoritativeRoleFromSnapshot(snapshot));
+        setProfileResolutionError(null);
+        setRoleResolutionPhase('resolved');
+        void setLanguage(snapshot.preferredLanguage);
+      } else {
+        setAuthoritativeDbRole(null);
+        setProfileResolutionError(
+          resolution.errorMessage ||
+            resolution.failure?.message ||
+            'Votre fiche `profiles` reste inaccessible depuis Supabase. Veuillez réessayer ou vous reconnecter.',
+        );
+        setRoleResolutionPhase('profile_error');
+      }
+    } catch (err) {
+      setAuthoritativeDbRole(null);
+      setProfileResolutionError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de joindre Supabase pour vérifier votre profil.',
+      );
+      setRoleResolutionPhase('profile_error');
+    } finally {
+      isAuthRecoveryInProgressRef.current = false;
+      setIsRetryingProfile(false);
+    }
+  };
 
   const unreadChatCount = useMemo(
     () =>
@@ -650,6 +921,7 @@ function AppContent() {
     setEmailError(undefined);
     setPasswordError(undefined);
     setIsLoading(true);
+    isAuthRecoveryInProgressRef.current = true;
 
     try {
       const outcome = await signInWithEmailPassword({
@@ -658,61 +930,121 @@ function AppContent() {
       });
 
       if (!outcome.success || !outcome.user) {
+        const errMsg =
+          outcome.errorMessage ||
+          'Adresse e-mail ou mot de passe incorrect.';
         if (outcome.emailNotConfirmed) {
           setUnconfirmedEmail(emailCheck.normalizedEmail);
+          showState('email_unverified', {
+            targetEmail: emailCheck.normalizedEmail,
+            onPrimary: async () => {
+              clearState('email_unverified');
+              const resendRes = await resendSignupConfirmationEmail({
+                email: emailCheck.normalizedEmail,
+                emailRedirectTo: getAuthCallbackRedirectUrl(),
+              });
+              if (resendRes.success) {
+                setResendCooldown(60);
+                setLoginErrorMessage(null);
+                setNoticeMessage(
+                  `Un nouveau lien de confirmation vient d'être envoyé à ${emailCheck.normalizedEmail}. Ouvrez votre boîte e-mail et cliquez sur le lien pour activer votre compte.`,
+                );
+              } else {
+                const msg =
+                  resendRes.errorMessage ||
+                  "Impossible de renvoyer l'e-mail de confirmation.";
+                setLoginErrorMessage(msg);
+                const c = classifySystemError(msg, { scope: 'auth' });
+                if (c.kind === 'system_state' && c.stateId === 'rate_limited') {
+                  showState('rate_limited', {
+                    retryAfterSeconds: c.retryAfterSeconds ?? 60,
+                    onPrimary: () => clearState('rate_limited'),
+                  });
+                }
+              }
+            },
+            secondaryLabel: 'Retour',
+            onSecondary: () => clearState('email_unverified'),
+          });
+        } else {
+          const classified = classifySystemError(errMsg, { scope: 'auth' });
+          if (classified.kind === 'system_state') {
+            if (classified.stateId === 'invalid_credentials') {
+              showState('invalid_credentials', {
+                onPrimary: () => clearState('invalid_credentials'),
+              });
+            } else if (classified.stateId === 'rate_limited') {
+              showState('rate_limited', {
+                retryAfterSeconds: classified.retryAfterSeconds ?? 60,
+                onPrimary: () => clearState('rate_limited'),
+              });
+            }
+          }
         }
-        setLoginErrorMessage(
-          outcome.errorMessage ||
-            'Adresse e-mail ou mot de passe incorrect.',
-        );
+        setLoginErrorMessage(errMsg);
         return;
       }
 
       const loggedUser = outcome.user;
-      const confirmedEmail = loggedUser.email ?? emailCheck.normalizedEmail;
-      let snapshot = await fetchSignedInProfileSnapshot(
-        loggedUser.id,
-        confirmedEmail,
-      );
+      const confirmedEmail = (loggedUser.email ?? emailCheck.normalizedEmail)
+        .trim()
+        .toLowerCase();
+      const matchingDraft = loadPendingRegistrationDraft(confirmedEmail);
 
-      // Si l'utilisateur vient de confirmer son e-mail ailleurs et se connecte pour la 1re fois,
-      // finaliser son profil de façon idempotente sans créer de doublon
-      if (!snapshot?.found) {
-        const matchingDraft = loadPendingRegistrationDraft(confirmedEmail);
-        const payload = buildRegistrationPayloadFromDraftOrUser({
-          userId: loggedUser.id,
-          email: confirmedEmail,
-          userMetadata: (loggedUser.user_metadata ?? {}) as Record<string, unknown>,
-          draft: matchingDraft,
-        });
-        const finRes = await finalizeSungaRegistration(payload);
-        if (finRes.success) {
-          clearPendingRegistrationDraft();
-          snapshot = await fetchSignedInProfileSnapshot(
-            loggedUser.id,
-            confirmedEmail,
-          );
-          if (payload.accountType === 'provider') {
-            setShowProviderSetupAssistant(true);
-          }
-        }
-      }
+      setRoleResolutionPhase('resolving_role');
+      setProfileResolutionError(null);
 
-      if (snapshot?.found) {
-        setProfile((prev) => hydrateProfileFromDbSnapshot(prev, snapshot));
+      const resolution = await resolveAuthenticatedAccountRegistration({
+        userId: loggedUser.id,
+        email: confirmedEmail,
+        userMetadata: (loggedUser.user_metadata ?? {}) as Record<string, unknown>,
+        draft: matchingDraft,
+        clearDraftOnSuccess: clearPendingRegistrationDraft,
+      });
+
+      if (resolution.status === 'ready' && resolution.snapshot?.found) {
+        const snapshot = resolution.snapshot;
+        const resolvedRole = resolveAuthoritativeRoleFromSnapshot(snapshot);
+        setProfile((prev) => ({
+          ...hydrateProfileFromDbSnapshot(prev, snapshot),
+          isVisitor: false,
+        }));
+        setAuthoritativeDbRole(resolvedRole);
+        setProfileResolutionError(null);
+        setRoleResolutionPhase('resolved');
+        setRegistrationWarnings(resolution.warnings);
+        setShowProviderSetupAssistant(
+          resolution.wasNewlyFinalized && resolvedRole === 'provider',
+        );
         void setLanguage(snapshot.preferredLanguage);
       } else {
-        setProfile((prev) => hydrateProfileFromSupabaseUser(prev, loggedUser));
+        // Fail-closed : ne jamais déduire le rôle depuis user_metadata et ne jamais masquer finRes.failure
+        setProfile((prev) => ({
+          ...prev,
+          authUserId: loggedUser.id,
+          email: confirmedEmail,
+          isVisitor: false,
+        }));
+        setAuthoritativeDbRole(null);
+        setProfileResolutionError(
+          resolution.errorMessage ||
+            resolution.failure?.message ||
+            'Votre compte est connecté, mais votre profil Supabase n’a pas pu être chargé ou finalisé.',
+        );
+        setRoleResolutionPhase('profile_error');
       }
 
-      setProfile((prev) => ({ ...prev, isVisitor: false }));
       setPassword('');
       setNoticeMessage(null);
       setLoginErrorMessage(null);
       setUnconfirmedEmail(null);
-      setActiveTab('home');
+      setClientRoute('home');
+      setProviderRoute('dashboard');
+      setIsMissionsOpen(false);
+      setPendingOpenMissionId(null);
       navigateTo('main');
     } finally {
+      isAuthRecoveryInProgressRef.current = false;
       setIsLoading(false);
     }
   };
@@ -745,12 +1077,19 @@ function AppContent() {
   };
 
   const handleSignOut = async () => {
+    isExplicitSignOutRef.current = true;
     await signOutSupabase();
-    setProfile((prev) => ({
-      ...prev,
-      authUserId: null,
-      isVisitor: false,
-    }));
+    setProfile(DEFAULT_DEMO_PROFILE);
+    setAuthoritativeDbRole(null);
+    setProfileResolutionError(null);
+    setRoleResolutionPhase('unauthenticated');
+    setClientRoute('home');
+    setProviderRoute('dashboard');
+    setIsMissionsOpen(false);
+    setPendingOpenMissionId(null);
+    setActiveConversationId(null);
+    setSelectedProvider(null);
+    setMissionRequestProvider(null);
     setShowProviderSetupAssistant(false);
     setRegistrationWarnings([]);
     setPassword('');
@@ -768,7 +1107,7 @@ function AppContent() {
       categoryId: categoryId ?? prev.categoryId,
       userCommune: profile.commune,
     }));
-    setActiveTab('search');
+    setClientRoute('search');
   };
 
   const loadRemoteMessagesPage = async (
@@ -814,7 +1153,7 @@ function AppContent() {
         },
       }));
     } else {
-      setChatLoadError(res.error || 'Impossible de charger les messages.');
+      setChatActionError(res.error || 'Impossible de charger les messages.');
       setChatPaginationByConv((prev) => ({
         ...prev,
         [conversationId]: {
@@ -896,8 +1235,42 @@ function AppContent() {
             );
           } else {
             const errMsg = res.error || 'Échec de l’envoi du message.';
-            setChatLoadError(errMsg);
             setChatActionError(errMsg);
+            const classified = classifySystemError(errMsg, {
+              scope: rawFiles && rawFiles.length > 0 ? 'upload' : 'general',
+            });
+            if (classified.kind === 'system_state') {
+              if (
+                classified.stateId === 'upload_interrupted' &&
+                rawFiles &&
+                rawFiles.length > 0
+              ) {
+                showState('upload_interrupted', {
+                  fileName: rawFiles[0]?.name,
+                  onPrimary: () => {
+                    clearState('upload_interrupted');
+                    handleSendMessage(
+                      conversationId,
+                      text,
+                      attachments,
+                      replyTo,
+                      rawFiles,
+                    );
+                  },
+                  secondaryLabel: 'Fermer',
+                  onSecondary: () => clearState('upload_interrupted'),
+                });
+              } else if (
+                classified.stateId === 'access_denied' ||
+                classified.stateId === 'offline' ||
+                classified.stateId === 'timeout' ||
+                classified.stateId === 'content_unavailable'
+              ) {
+                showState(classified.stateId, {
+                  onPrimary: () => clearState(classified.stateId),
+                });
+              }
+            }
           }
         });
       return;
@@ -920,7 +1293,6 @@ function AppContent() {
         if (!res.success || !res.data) {
           const errMsg =
             res.error || 'Impossible de générer le lien sécurisé pour cette pièce jointe.';
-          setChatLoadError(errMsg);
           setChatActionError(errMsg);
           return;
         }
@@ -942,7 +1314,16 @@ function AppContent() {
   };
 
   const handleStartChatWithProvider = (provider: DemoProvider) => {
+    const goToSpaceChat = () => {
+      if (effectiveRole === 'provider') {
+        setProviderRoute('chat');
+      } else {
+        setClientRoute('chat');
+      }
+    };
+
     if (isRemoteChatMode && profile.authUserId) {
+      setChatActionError(null);
       void remoteChatService
         .openOrCreateDirectConversation({
           currentUserId: profile.authUserId,
@@ -950,15 +1331,16 @@ function AppContent() {
         })
         .then(async (res) => {
           if (!res.success || !res.data) {
-            setChatLoadError(
+            setChatActionError(
               res.error || 'Impossible d’ouvrir cette conversation sur Supabase.',
             );
-            setActiveTab('chat');
+            setSelectedProvider(null);
+            goToSpaceChat();
             return;
           }
           await reloadConversations();
           setSelectedProvider(null);
-          setActiveTab('chat');
+          goToSpaceChat();
           handleOpenConversation(res.data.conversationId);
         });
       return;
@@ -968,29 +1350,196 @@ function AppContent() {
     setConversations(result.conversations);
     setActiveConversationId(result.conversationId);
     setSelectedProvider(null);
-    setActiveTab('chat');
+    goToSpaceChat();
   };
 
-  const openMissionsInSettings = (options?: {
-    role?: 'client' | 'provider';
-    missionId?: string;
-  }) => {
-    setActiveConversationId(null);
-    if (options?.role) {
-      setActiveRole(options.role);
+  const handleStartDirectChatFromQr = async (
+    resolved: QrResolvedProfile,
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!isRemoteChatMode || !profile.authUserId) {
+      return {
+        success: false,
+        error: 'Connectez-vous à votre compte SUNGA pour démarrer une conversation.',
+      };
     }
-    if (options?.missionId) {
-      setPendingOpenMissionId(options.missionId);
+    if (resolved.userId.toLowerCase() === profile.authUserId.toLowerCase()) {
+      return {
+        success: false,
+        error: 'Impossible de créer une conversation avec vous-même.',
+      };
+    }
+    if (resolved.isBlocked || !resolved.canMessage) {
+      return {
+        success: false,
+        error:
+          resolved.blockReason ||
+          'Les échanges avec ce compte sont bloqués ou non autorisés.',
+      };
+    }
+
+    setChatActionError(null);
+    const res = await remoteChatService.openOrCreateDirectConversation({
+      currentUserId: profile.authUserId,
+      otherUserId: resolved.userId,
+    });
+
+    if (!res.success || !res.data) {
+      return {
+        success: false,
+        error: res.error || 'Impossible d’ouvrir cette conversation sur Supabase.',
+      };
+    }
+
+    const conversationId = res.data.conversationId;
+    const roleLabel =
+      resolved.accountType === 'provider'
+        ? 'Prestataire SUNGA'
+        : 'Client SUNGA';
+
+    const loadedRes = await remoteChatService.loadConversations({
+      currentUserId: profile.authUserId,
+    });
+
+    if (loadedRes.success && loadedRes.data) {
+      lastRemoteSyncRef.current = Date.now();
+      const hasMatch = loadedRes.data.some((conv) => conv.id === conversationId);
+
+      const enriched = loadedRes.data.map((conv) => {
+        if (conv.id !== conversationId) return conv;
+        return {
+          ...conv,
+          participantUserId: resolved.userId,
+          participantName:
+            conv.participantName === 'Utilisateur SUNGA'
+              ? resolved.fullName
+              : conv.participantName,
+          participantRole: conv.participantRole || roleLabel,
+          initials: conv.initials === 'US' ? resolved.initials : conv.initials,
+        };
+      });
+
+      if (!hasMatch) {
+        const nowIso = new Date().toISOString();
+        setConversations([
+          {
+            id: conversationId,
+            providerId: resolved.userId,
+            participantUserId: resolved.userId,
+            participantName: resolved.fullName,
+            participantRole: roleLabel,
+            initials: resolved.initials,
+            lastMessage: '',
+            lastTime: '',
+            unreadCount: 0,
+            availabilityKnown: false,
+            isOnline: undefined,
+            isArchived: false,
+            muted: false,
+            updatedAt: nowIso,
+            isDemo: false,
+            isVerified: false,
+            dataSource: 'supabase_remote',
+            messages: [],
+          },
+          ...enriched,
+        ]);
+      } else {
+        setConversations(enriched);
+      }
+    }
+
+    if (effectiveRole === 'provider') {
+      setProviderRoute('chat');
+    } else {
+      setClientRoute('chat');
+    }
+    handleOpenConversation(conversationId);
+    return { success: true };
+  };
+
+  const openClientMissions = (missionId?: string) => {
+    if (effectiveRole === 'provider') return;
+    setActiveConversationId(null);
+    setActiveRole('client');
+    if (missionId) {
+      setPendingOpenMissionId(missionId);
     }
     setIsMissionsOpen(true);
-    setActiveTab('settings');
+    setClientRoute('settings');
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
+  const handleClientUpdateProfile = (next: UserProfileState) => {
+    const sanitized: UserProfileState = {
+      ...next,
+      accountType: 'client',
+      isVisitor: effectiveRole === 'visitor',
+    };
+    setProfile(sanitized);
+    if (
+      effectiveRole === 'client' &&
+      isSupabaseConfigured() &&
+      sanitized.authUserId
+    ) {
+      void updateClientPersonalProfile({
+        role: 'client',
+        profile: sanitized,
+      });
+    }
+  };
+
+  const handleProviderUpdateProfile = (next: UserProfileState) => {
+    setProfile({
+      ...next,
+      accountType: 'provider',
+      isVisitor: false,
+    });
+  };
+
+  if (activeRoute === 'not_found') {
+    return (
+      <SungaSystemStateScreen
+        stateId="not_found"
+        payload={{
+          role: effectiveRole,
+          onPrimary: () => {
+            if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+              window.history.replaceState({}, '', '/');
+            }
+            if (authoritativeDbRole === 'provider') {
+              setProviderRoute('dashboard');
+              navigateTo('main');
+            } else if (authoritativeDbRole === 'client' || profile.isVisitor) {
+              setClientRoute('home');
+              navigateTo('main');
+            } else {
+              navigateTo('login');
+            }
+          },
+        }}
+      />
+    );
+  }
+
   if (activeRoute === 'main') {
-    const clientParticipant = profile.authUserId
+    if (roleResolutionPhase === 'resolving_role') {
+      return <RoleLoadingScreen />;
+    }
+
+    if (roleResolutionPhase === 'profile_error' || !effectiveRole) {
+      return (
+        <ProfileResolutionErrorScreen
+          message={profileResolutionError}
+          onRetry={() => void handleRetryProfileResolution()}
+          onSignOut={() => void handleSignOut()}
+          isRetrying={isRetryingProfile}
+        />
+      );
+    }
+
+    const activeParticipant = profile.authUserId
       ? {
           id: profile.authUserId,
           fullName:
@@ -1003,311 +1552,287 @@ function AppContent() {
         }
       : DEMO_CLIENT_PARTICIPANT;
 
-    const isInActiveConversation = activeTab === 'chat' && Boolean(activeConversationId);
+    if (effectiveRole === 'provider') {
+      return (
+        <SungaFadeIn>
+          <ProviderLayout
+            role={effectiveRole}
+          profile={profile}
+          isRTL={isRTL}
+          activeRoute={providerRoute}
+          onSelectRoute={(next) => {
+            setProviderRoute(next);
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }}
+          showSetupAssistant={showProviderSetupAssistant}
+          onDismissSetupAssistant={() => setShowProviderSetupAssistant(false)}
+          registrationWarnings={registrationWarnings}
+          conversations={conversations}
+          activeConversationId={activeConversationId}
+          isRemoteChatMode={isRemoteChatMode}
+          chatPaginationByConv={chatPaginationByConv}
+          chatLoaded={chatLoaded}
+          chatLoadError={chatLoadError}
+          chatActionError={chatActionError}
+          onDismissChatActionError={() => setChatActionError(null)}
+          onRetryLoadChat={() => void reloadConversations()}
+          onLoadOlderMessages={(convId, cursor) =>
+            void loadRemoteMessagesPage(convId, cursor)
+          }
+          onOpenConversation={handleOpenConversation}
+          onCloseConversation={() => {
+            setChatActionError(null);
+            setActiveConversationId(null);
+          }}
+          onSendMessage={handleSendMessage}
+          onMarkChatAsRead={(id) => {
+            if (isRemoteChatMode && profile.authUserId) {
+              void remoteChatService
+                .markConversationAsRead({
+                  conversationId: id,
+                  userId: profile.authUserId,
+                })
+                .then((res) => {
+                  if (res.success && res.data) {
+                    const readAt = res.data.lastReadAt;
+                    setConversations((prev) =>
+                      prev.map((c) =>
+                        c.id === id
+                          ? { ...c, unreadCount: 0, lastReadAt: readAt }
+                          : c,
+                      ),
+                    );
+                  } else if (!res.success && res.error) {
+                    setChatActionError(res.error);
+                  }
+                });
+              return;
+            }
+            setConversations((prev) => markConversationAsRead(prev, id));
+          }}
+          onToggleArchive={(id, archived) => {
+            if (isRemoteChatMode) return;
+            setConversations((prev) => archiveConversation(prev, id, archived));
+            if (archived && activeConversationId === id) {
+              setActiveConversationId(null);
+            }
+          }}
+          onDeleteConversation={
+            isRemoteChatMode
+              ? undefined
+              : (id) => {
+                  setConversations((prev) => deleteConversation(prev, id));
+                  if (activeConversationId === id) {
+                    setActiveConversationId(null);
+                  }
+                }
+          }
+          onToggleMute={(id) => {
+            if (isRemoteChatMode && profile.authUserId) {
+              const target = conversations.find((c) => c.id === id);
+              const nextMuted = !target?.muted;
+              void remoteChatService
+                .setConversationMuted({
+                  conversationId: id,
+                  userId: profile.authUserId,
+                  isMuted: nextMuted,
+                })
+                .then((res) => {
+                  if (res.success && res.data) {
+                    setConversations((prev) =>
+                      prev.map((c) =>
+                        c.id === id ? { ...c, muted: res.data!.isMuted } : c,
+                      ),
+                    );
+                  } else if (!res.success && res.error) {
+                    setChatActionError(res.error);
+                  }
+                });
+              return;
+            }
+            setConversations((prev) => toggleConversationMute(prev, id));
+          }}
+          onStartChatWithProvider={handleStartChatWithProvider}
+          onRequestSignedUrl={
+            isRemoteChatMode ? handleRequestAttachmentSignedUrl : undefined
+          }
+          unreadChatCount={unreadChatCount}
+          missions={missions}
+          pendingMissionsCount={actionableCountForActiveRole}
+          pendingOpenMissionId={pendingOpenMissionId}
+          onOpenMissionDetail={(missionId) => setPendingOpenMissionId(missionId)}
+          onClearInitialMission={() => setPendingOpenMissionId(null)}
+          providerParticipant={activeParticipant}
+          onUpdateProfile={handleProviderUpdateProfile}
+          onSignOut={() => void handleSignOut()}
+          onStartDirectChatFromQr={handleStartDirectChatFromQr}
+            toastMessage={toastMessage}
+            onClearToast={clearToast}
+          />
+        </SungaFadeIn>
+      );
+    }
 
     return (
-      <div
-        className={`relative min-h-dvh w-full overflow-x-hidden bg-[#FFFFFF] dark:bg-[#151515] ${
-          isInActiveConversation ? '' : 'pb-20'
-        } text-[#151515] dark:text-[#FFFFFF] transition-colors`}
-        dir={isRTL ? 'rtl' : 'ltr'}
-      >
-        <WebBackgroundEffects />
-
-        <main
-          className={
-            isInActiveConversation
-              ? 'relative mx-auto w-full lg:py-4'
-              : 'relative mx-auto w-full max-w-5xl px-4 pt-3.5 sm:px-6 sm:pt-5'
+      <SungaFadeIn>
+        <ClientLayout
+          role={effectiveRole}
+        profile={profile}
+        isRTL={isRTL}
+        activeRoute={clientRoute}
+        onSelectRoute={(next) => {
+          setClientRoute(next);
+          if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
           }
-        >
-          {activeTab === 'home' ? (
-            showProviderSetupAssistant && profile.accountType === 'provider' ? (
-              <WebProviderSetupAssistant
-                profile={profile}
-                warnings={registrationWarnings}
-                onGoToProfile={() => {
-                  setShowProviderSetupAssistant(false);
-                  setActiveTab('profile');
-                }}
-                onGoToHome={() => setShowProviderSetupAssistant(false)}
-              />
-            ) : (
-              <WebHomeScreen
-                firstName={profile.firstName}
-                userCommune={profile.commune}
-                userQuartier={profile.quartier}
-                onSearchSubmit={handleHomeSearch}
-                onSelectProvider={setSelectedProvider}
-              />
-            )
-          ) : null}
-
-          {activeTab === 'search' ? (
-            <WebSearchScreen
-              filters={searchFilters}
-              onChangeFilters={setSearchFilters}
-              onSelectProvider={setSelectedProvider}
-            />
-          ) : null}
-
-          {activeTab === 'chat' ? (
-            <WebChatScreen
-              conversations={conversations}
-              activeConversationId={activeConversationId}
-              isRemoteMode={isRemoteChatMode}
-              hasMoreMessages={
-                activeConversationId
-                  ? Boolean(chatPaginationByConv[activeConversationId]?.hasMore)
-                  : false
-              }
-              isLoadingOlder={
-                activeConversationId
-                  ? Boolean(chatPaginationByConv[activeConversationId]?.isLoading)
-                  : false
-              }
-              onLoadOlderMessages={
-                activeConversationId && isRemoteChatMode
-                  ? () => {
-                      const cursor =
-                        chatPaginationByConv[activeConversationId]?.nextCursor ?? null;
-                      if (cursor) {
-                        void loadRemoteMessagesPage(activeConversationId, cursor);
-                      }
-                    }
-                  : undefined
-              }
-              isLoading={!chatLoaded}
-              loadError={chatLoadError}
-              actionError={chatActionError}
-              onRetryLoad={() => void reloadConversations()}
-              onOpenConversation={handleOpenConversation}
-              onCloseConversation={() => {
-                setChatActionError(null);
-                setActiveConversationId(null);
-              }}
-              onSendMessage={handleSendMessage}
-              onMarkAsRead={(id) => {
-                if (isRemoteChatMode && profile.authUserId) {
-                  void remoteChatService
-                    .markConversationAsRead({
-                      conversationId: id,
-                      userId: profile.authUserId,
-                    })
-                    .then((res) => {
-                      if (res.success && res.data) {
-                        const readAt = res.data.lastReadAt;
-                        setConversations((prev) =>
-                          prev.map((c) =>
-                            c.id === id
-                              ? { ...c, unreadCount: 0, lastReadAt: readAt }
-                              : c,
-                          ),
-                        );
-                      } else if (!res.success && res.error) {
-                        setChatActionError(res.error);
-                      }
-                    });
-                  return;
+        }}
+        searchFilters={searchFilters}
+        onChangeSearchFilters={setSearchFilters}
+        onHomeSearch={handleHomeSearch}
+        conversations={conversations}
+        activeConversationId={activeConversationId}
+        isRemoteChatMode={isRemoteChatMode}
+        chatPaginationByConv={chatPaginationByConv}
+        chatLoaded={chatLoaded}
+        chatLoadError={chatLoadError}
+        chatActionError={chatActionError}
+        onDismissChatActionError={() => setChatActionError(null)}
+        onRetryLoadChat={() => void reloadConversations()}
+        onLoadOlderMessages={(convId, cursor) =>
+          void loadRemoteMessagesPage(convId, cursor)
+        }
+        onOpenConversation={handleOpenConversation}
+        onCloseConversation={() => {
+          setChatActionError(null);
+          setActiveConversationId(null);
+        }}
+        onSendMessage={handleSendMessage}
+        onMarkChatAsRead={(id) => {
+          if (isRemoteChatMode && profile.authUserId) {
+            void remoteChatService
+              .markConversationAsRead({
+                conversationId: id,
+                userId: profile.authUserId,
+              })
+              .then((res) => {
+                if (res.success && res.data) {
+                  const readAt = res.data.lastReadAt;
+                  setConversations((prev) =>
+                    prev.map((c) =>
+                      c.id === id
+                        ? { ...c, unreadCount: 0, lastReadAt: readAt }
+                        : c,
+                    ),
+                  );
+                } else if (!res.success && res.error) {
+                  setChatActionError(res.error);
                 }
-                setConversations((prev) => markConversationAsRead(prev, id));
-              }}
-              onToggleArchive={(id, archived) => {
-                if (isRemoteChatMode) return;
-                setConversations((prev) =>
-                  archiveConversation(prev, id, archived),
-                );
-                if (archived && activeConversationId === id) {
+              });
+            return;
+          }
+          setConversations((prev) => markConversationAsRead(prev, id));
+        }}
+        onToggleArchive={(id, archived) => {
+          if (isRemoteChatMode) return;
+          setConversations((prev) => archiveConversation(prev, id, archived));
+          if (archived && activeConversationId === id) {
+            setActiveConversationId(null);
+          }
+        }}
+        onDeleteConversation={
+          isRemoteChatMode
+            ? undefined
+            : (id) => {
+                setConversations((prev) => deleteConversation(prev, id));
+                if (activeConversationId === id) {
                   setActiveConversationId(null);
                 }
-              }}
-              onDeleteConversation={
-                isRemoteChatMode
-                  ? undefined
-                  : (id) => {
-                      setConversations((prev) => deleteConversation(prev, id));
-                      if (activeConversationId === id) {
-                        setActiveConversationId(null);
-                      }
-                    }
               }
-              onToggleMute={(id) => {
-                if (isRemoteChatMode && profile.authUserId) {
-                  const target = conversations.find((c) => c.id === id);
-                  const nextMuted = !target?.muted;
-                  void remoteChatService
-                    .setConversationMuted({
-                      conversationId: id,
-                      userId: profile.authUserId,
-                      isMuted: nextMuted,
-                    })
-                    .then((res) => {
-                      if (res.success && res.data) {
-                        setConversations((prev) =>
-                          prev.map((c) =>
-                            c.id === id ? { ...c, muted: res.data!.isMuted } : c,
-                          ),
-                        );
-                      } else if (!res.success && res.error) {
-                        setChatActionError(res.error);
-                      }
-                    });
-                  return;
+        }
+        onToggleMute={(id) => {
+          if (isRemoteChatMode && profile.authUserId) {
+            const target = conversations.find((c) => c.id === id);
+            const nextMuted = !target?.muted;
+            void remoteChatService
+              .setConversationMuted({
+                conversationId: id,
+                userId: profile.authUserId,
+                isMuted: nextMuted,
+              })
+              .then((res) => {
+                if (res.success && res.data) {
+                  setConversations((prev) =>
+                    prev.map((c) =>
+                      c.id === id ? { ...c, muted: res.data!.isMuted } : c,
+                    ),
+                  );
+                } else if (!res.success && res.error) {
+                  setChatActionError(res.error);
                 }
-                setConversations((prev) => toggleConversationMute(prev, id));
-              }}
-              onStartChatWithProvider={handleStartChatWithProvider}
-              onOpenProviderProfile={(prov) => setSelectedProvider(prov)}
-              onOpenMissionDetail={(missionId) =>
-                openMissionsInSettings({ missionId })
-              }
-              onRequestMissionQuote={(prov) => setMissionRequestProvider(prov)}
-              onRequestSignedUrl={
-                isRemoteChatMode ? handleRequestAttachmentSignedUrl : undefined
-              }
-            />
-          ) : null}
-
-          {activeTab === 'profile' ? (
-            <WebProfileScreen
-              profile={profile}
-              onUpdateProfile={(next) =>
-                setProfile({ ...next, isVisitor: false })
-              }
-              onSignOutToLogin={() => void handleSignOut()}
-              onNavigateToLogin={() => {
-                setProfile((prev) => ({ ...prev, isVisitor: false }));
-                navigateTo('login');
-              }}
-              onNavigateToRegister={() => {
-                setProfile((prev) => ({ ...prev, isVisitor: false }));
-                navigateTo('register');
-              }}
-              pendingMissionsCount={actionableCountForActiveRole}
-              onOpenMissions={(role) => openMissionsInSettings({ role })}
-              onOpenMissionDetail={(missionId) =>
-                openMissionsInSettings({ role: 'client', missionId })
-              }
-              favoriteProviderIds={favoriteProviderIds}
-              onToggleFavoriteProvider={(providerId) =>
-                setFavoriteProviderIds((prev) =>
-                  toggleFavoriteProviderId(prev, providerId),
-                )
-              }
-              onSelectProvider={setSelectedProvider}
-              onExploreSearch={() => setActiveTab('search')}
-              clientReviews={clientReviews}
-              onAddClientReview={(input) => {
-                const res = addLocalClientReview(clientReviews, input);
-                if (!res.error) {
-                  setClientReviews(res.reviews);
-                }
-                return { error: res.error };
-              }}
-            />
-          ) : null}
-
-          {activeTab === 'settings' ? (
-            <WebSettingsScreen
-              onBackToLogin={() => void handleSignOut()}
-              isMissionsOpen={isMissionsOpen}
-              onOpenMissions={() => openMissionsInSettings()}
-              onCloseMissions={() => {
-                setIsMissionsOpen(false);
-                setPendingOpenMissionId(null);
-              }}
-              initialMissionId={pendingOpenMissionId}
-              onClearInitialMission={() => setPendingOpenMissionId(null)}
-              clientParticipant={clientParticipant}
-              pendingMissionsCount={actionableCountForActiveRole}
-            />
-          ) : null}
-        </main>
-
-        {toastMessage ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed top-4 right-4 z-[70] flex max-w-sm items-center gap-2.5 rounded-2xl border border-[#FF7A00] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-4 py-3 text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF] shadow-xl"
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
-            <span className="flex-1">{toastMessage}</span>
-            <button
-              type="button"
-              onClick={clearToast}
-              aria-label="Fermer la notification"
-              className="cursor-pointer rounded-lg px-2 py-0.5 text-[0.75rem] font-bold text-[#151515] dark:text-[#FFFFFF] hover:bg-[#FFF4EB] dark:hover:bg-[#241B14]"
-            >
-              OK
-            </button>
-          </div>
-        ) : null}
-
-        {!(activeTab === 'chat' && activeConversationId) ? (
-          <WebBottomNavigation
-            activeTab={activeTab === 'settings' && isMissionsOpen ? null : activeTab}
-            onSelectTab={(tab) => {
-              if (tab !== 'chat') {
-                setActiveConversationId(null);
-              }
-              if (tab !== 'settings' || (activeTab === 'settings' && isMissionsOpen)) {
-                setIsMissionsOpen(false);
-              }
-              setActiveTab(tab);
-              if (typeof window !== 'undefined') {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }
-            }}
-            unreadChatCount={unreadChatCount}
-          />
-        ) : null}
-
-        <WebProviderDetailModal
-          provider={selectedProvider}
-          onClose={() => setSelectedProvider(null)}
-          onStartChat={handleStartChatWithProvider}
-          onRequestMission={(provider) => {
-            setSelectedProvider(null);
-            setMissionRequestProvider(provider);
-          }}
-          isFavorite={
-            selectedProvider
-              ? favoriteProviderIds.includes(selectedProvider.id)
-              : false
+              });
+            return;
           }
-          onToggleFavorite={(providerId) =>
-            setFavoriteProviderIds((prev) =>
-              toggleFavoriteProviderId(prev, providerId),
-            )
+          setConversations((prev) => toggleConversationMute(prev, id));
+        }}
+        onStartChatWithProvider={handleStartChatWithProvider}
+        onRequestSignedUrl={
+          isRemoteChatMode ? handleRequestAttachmentSignedUrl : undefined
+        }
+        unreadChatCount={unreadChatCount}
+        onUpdateProfile={handleClientUpdateProfile}
+        onSignOut={() => void handleSignOut()}
+        onNavigateToLogin={() => {
+          setProfile((prev) => ({ ...prev, isVisitor: false }));
+          setRoleResolutionPhase('unauthenticated');
+          navigateTo('login');
+        }}
+        onNavigateToRegister={() => {
+          setProfile((prev) => ({ ...prev, isVisitor: false }));
+          setRoleResolutionPhase('unauthenticated');
+          navigateTo('register');
+        }}
+        favoriteProviderIds={favoriteProviderIds}
+        onToggleFavoriteProvider={(providerId) =>
+          setFavoriteProviderIds((prev) =>
+            toggleFavoriteProviderId(prev, providerId),
+          )
+        }
+        clientReviews={clientReviews}
+        onAddClientReview={(input) => {
+          const res = addLocalClientReview(clientReviews, input);
+          if (!res.error) {
+            setClientReviews(res.reviews);
           }
+          return { error: res.error };
+        }}
+        onStartDirectChatFromQr={handleStartDirectChatFromQr}
+        isMissionsOpen={isMissionsOpen}
+        pendingOpenMissionId={pendingOpenMissionId}
+        onOpenMissions={(missionId) => openClientMissions(missionId)}
+        onCloseMissions={() => {
+          setIsMissionsOpen(false);
+          setPendingOpenMissionId(null);
+        }}
+        onClearInitialMission={() => setPendingOpenMissionId(null)}
+        clientParticipant={activeParticipant}
+        pendingMissionsCount={actionableCountForActiveRole}
+        selectedProvider={selectedProvider}
+        onSelectProvider={setSelectedProvider}
+        missionRequestProvider={missionRequestProvider}
+        onOpenMissionRequest={setMissionRequestProvider}
+        onCreateMissionSubmit={(payload) => {
+          const res = guardedCreateClientMission(effectiveRole, createMission, payload);
+          if (res.success && res.mission) {
+            openClientMissions(res.mission.id);
+          }
+          return res;
+        }}
+          toastMessage={toastMessage}
+          onClearToast={clearToast}
         />
-
-        {missionRequestProvider ? (
-          <NewMissionRequestModal
-            isOpen={true}
-            client={clientParticipant}
-            provider={{
-              id: missionRequestProvider.id,
-              fullName: missionRequestProvider.fullName,
-              initials: missionRequestProvider.initials,
-              commune: missionRequestProvider.commune,
-              quartier: missionRequestProvider.quartier,
-              profession: missionRequestProvider.profession,
-            }}
-            onClose={() => setMissionRequestProvider(null)}
-            onSubmit={(payload) => {
-              const res = createMission(payload);
-              if (res.success && res.mission) {
-                openMissionsInSettings({
-                  role: 'client',
-                  missionId: res.mission.id,
-                });
-              }
-              return res;
-            }}
-          />
-        ) : null}
-      </div>
+      </SungaFadeIn>
     );
   }
 
@@ -1334,19 +1859,48 @@ function AppContent() {
         <div className="flex min-h-dvh w-full flex-col items-center justify-center px-4 py-8">
           <WebAuthCallbackScreen
             onConfirmedIntoExistingProfile={(snapshot) => {
-              setProfile((prev) => hydrateProfileFromDbSnapshot(prev, snapshot));
+              const resolvedRole = resolveAuthoritativeRoleFromSnapshot(snapshot);
+              setProfile((prev) => ({
+                ...hydrateProfileFromDbSnapshot(prev, snapshot),
+                isVisitor: false,
+              }));
+              setAuthoritativeDbRole(resolvedRole);
+              setProfileResolutionError(null);
+              setRoleResolutionPhase('resolved');
               void setLanguage(snapshot.preferredLanguage);
               setShowProviderSetupAssistant(false);
-              setActiveTab('home');
+              setClientRoute('home');
+              setProviderRoute('dashboard');
               navigateTo('main');
             }}
             onConfirmedNewProfile={(seed) => {
-              setProfile((prev) => buildProfileFromRegisterSeed(prev, seed));
+              setProfile((prev) => ({
+                ...buildProfileFromRegisterSeed(prev, seed),
+                isVisitor: false,
+              }));
+              setAuthoritativeDbRole(seed.accountType);
+              setProfileResolutionError(null);
+              setRoleResolutionPhase('resolved');
+              if (isSupabaseConfigured() && seed.authUserId) {
+                void fetchSignedInProfileSnapshot(seed.authUserId, seed.email)
+                  .then((snap) => {
+                    if (snap?.found) {
+                      setAuthoritativeDbRole(
+                        resolveAuthoritativeRoleFromSnapshot(snap),
+                      );
+                      setProfile((prev) => ({
+                        ...hydrateProfileFromDbSnapshot(prev, snap),
+                        isVisitor: false,
+                      }));
+                    }
+                  })
+                  .catch(() => {});
+              }
               void setLanguage(seed.preferredLanguage);
               setRegistrationWarnings(seed.warnings ?? []);
-              // Redirection selon le rôle confirmé : Client -> Accueil ; Prestataire -> Assistant pro
               setShowProviderSetupAssistant(seed.accountType === 'provider');
-              setActiveTab('home');
+              setClientRoute('home');
+              setProviderRoute('dashboard');
               navigateTo('main');
             }}
             onNavigateToLogin={(prefillEmail) => {
@@ -1362,11 +1916,33 @@ function AppContent() {
             navigateTo('login');
           }}
           onRegisterSuccess={(seed) => {
-            setProfile((prev) => buildProfileFromRegisterSeed(prev, seed));
+            setProfile((prev) => ({
+              ...buildProfileFromRegisterSeed(prev, seed),
+              isVisitor: false,
+            }));
+            setAuthoritativeDbRole(seed.accountType);
+            setProfileResolutionError(null);
+            setRoleResolutionPhase('resolved');
+            if (isSupabaseConfigured() && seed.authUserId) {
+              void fetchSignedInProfileSnapshot(seed.authUserId, seed.email)
+                .then((snap) => {
+                  if (snap?.found) {
+                    setAuthoritativeDbRole(
+                      resolveAuthoritativeRoleFromSnapshot(snap),
+                    );
+                    setProfile((prev) => ({
+                      ...hydrateProfileFromDbSnapshot(prev, snap),
+                      isVisitor: false,
+                    }));
+                  }
+                })
+                .catch(() => {});
+            }
             void setLanguage(seed.preferredLanguage);
             setRegistrationWarnings(seed.warnings ?? []);
             setShowProviderSetupAssistant(seed.accountType === 'provider');
-            setActiveTab('home');
+            setClientRoute('home');
+            setProviderRoute('dashboard');
             navigateTo('main');
           }}
         />
@@ -1435,10 +2011,11 @@ function AppContent() {
                     onClick={() => void handleResendUnconfirmedEmail()}
                     className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF7A00] px-3.5 py-2 text-[13px] font-bold text-[#FFFFFF] hover:bg-[#E86E00] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${isResending ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
-                    />
+                    {isResending ? (
+                      <SungaLoader variant="button" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
                     <span>
                       {resendCooldown > 0
                         ? `Renvoyer l'e-mail (${resendCooldown} s)`
@@ -1489,13 +2066,23 @@ function AppContent() {
                 <button
                   type="button"
                   onClick={() => {
-                    setProfile((prev) => ({ ...prev, isVisitor: true }));
-                    setActiveTab('home');
+                    setProfile((prev) => ({
+                      ...prev,
+                      authUserId: 'demo-provider-id',
+                      accountType: 'provider',
+                      firstName: 'Christian',
+                      lastName: 'Mulamba',
+                      isVisitor: false,
+                    }));
+                    setAuthoritativeDbRole('provider');
+                    setProfileResolutionError(null);
+                    setRoleResolutionPhase('resolved');
+                    setProviderRoute('dashboard');
                     navigateTo('main');
                   }}
-                  className="inline-flex min-h-[38px] cursor-pointer items-center px-2 text-[13px] font-medium text-[#8E8E93] dark:text-[#9CA3AF] transition-colors hover:text-[#151515] dark:hover:text-[#FFFFFF]"
+                  className="mt-2 inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-xl bg-[#171717] px-4 py-2 text-[13px] font-bold text-[#FFFFFF] shadow hover:bg-[#262626] transition-colors"
                 >
-                  Explorer en tant que visiteur
+                  Mode Prestataire Démo (Tester SUNGA ONE)
                 </button>
               </div>
             </div>
@@ -1525,20 +2112,24 @@ export default function App() {
   }, [showSplash]);
 
   return (
-    <SungaI18nProvider>
-      <SungaThemeProvider>
-        <MissionProvider>
-          <AppContent />
-          {showSplash ? (
-            <SungaSplashScreen
-              onComplete={() => {
-                hasPlayedSungaSplash = true;
-                setShowSplash(false);
-              }}
-            />
-          ) : null}
-        </MissionProvider>
-      </SungaThemeProvider>
-    </SungaI18nProvider>
+    <SungaErrorBoundary>
+      <SungaI18nProvider>
+        <SungaThemeProvider>
+          <SystemStateProvider>
+            <MissionProvider>
+              <AppContent />
+              {showSplash ? (
+                <SungaSplashScreen
+                  onComplete={() => {
+                    hasPlayedSungaSplash = true;
+                    setShowSplash(false);
+                  }}
+                />
+              ) : null}
+            </MissionProvider>
+          </SystemStateProvider>
+        </SungaThemeProvider>
+      </SungaI18nProvider>
+    </SungaErrorBoundary>
   );
 }

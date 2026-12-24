@@ -1,5 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   DEFAULT_DEMO_PROFILE,
@@ -10,11 +16,10 @@ import {
   UserProfileState,
 } from '../data/sungaMockData';
 import {
-  buildRegistrationPayloadFromDraftOrUser,
   clearPendingRegistrationDraft,
-  fetchSignedInProfileSnapshot,
-  finalizeSungaRegistration,
+  isProfileFinalizationInFlight,
   loadPendingRegistrationDraft,
+  resolveAuthenticatedAccountRegistration,
   SignedInProfileSnapshot,
 } from '../services/registrationService';
 import {
@@ -169,62 +174,87 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
   );
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [selectedProvider, setSelectedProvider] = useState<DemoProvider | null>(null);
+  const [isResolvingProfile, setIsResolvingProfile] = useState(false);
+  const [profileResolutionError, setProfileResolutionError] = useState<string | null>(null);
+  const activeFlowRef = useRef<RootFlow>(initialFlow);
+  const isAuthRecoveryInProgressRef = useRef(false);
+  const pendingRetryUserRef = useRef<{
+    userId: string;
+    email: string;
+    meta: Record<string, unknown>;
+  } | null>(null);
 
   useEffect(() => {
-    let mounted = true;
+    activeFlowRef.current = flow;
+  }, [flow]);
 
-    const syncUser = async (
+  const resolveNativeAuthenticatedUser = useCallback(
+    async (
       userId: string,
       email: string,
       meta: Record<string, unknown>,
-    ): Promise<'client' | 'provider'> => {
-      let snap = await fetchSignedInProfileSnapshot(userId, email);
-      if (!mounted) return 'client';
-
-      if (!snap?.found) {
+      options?: { isMounted?: () => boolean },
+    ): Promise<'client' | 'provider' | null> => {
+      if (isAuthRecoveryInProgressRef.current) return null;
+      isAuthRecoveryInProgressRef.current = true;
+      pendingRetryUserRef.current = { userId, email, meta };
+      if (!options?.isMounted || options.isMounted()) {
+        setIsResolvingProfile(true);
+        setProfileResolutionError(null);
+      }
+      try {
         const draft = loadPendingRegistrationDraft(email);
-        const payload = buildRegistrationPayloadFromDraftOrUser({
+        const res = await resolveAuthenticatedAccountRegistration({
           userId,
           email,
           userMetadata: meta,
           draft,
+          clearDraftOnSuccess: clearPendingRegistrationDraft,
         });
-        const finalized = await finalizeSungaRegistration(payload);
-        if (finalized.success) {
-          clearPendingRegistrationDraft();
-          snap = await fetchSignedInProfileSnapshot(userId, email);
+
+        if (options?.isMounted && !options.isMounted()) return null;
+
+        if (res.status === 'ready' && res.snapshot) {
+          setProfile((prev) => hydrateNativeProfileFromSnapshot(prev, res.snapshot!));
+          void setLanguage(res.snapshot.preferredLanguage);
+          setProfileResolutionError(null);
+          return res.snapshot.accountType;
+        }
+
+        // Ne jamais basculer silencieusement sur user_metadata ni entrer en mode dégradé sans profil DB
+        setProfileResolutionError(
+          res.errorMessage ||
+            'Impossible de charger ou de finaliser votre fiche SUNGA depuis Supabase.',
+        );
+        return null;
+      } finally {
+        isAuthRecoveryInProgressRef.current = false;
+        if (!options?.isMounted || options.isMounted()) {
+          setIsResolvingProfile(false);
         }
       }
+    },
+    [setLanguage],
+  );
 
-      if (!mounted) return 'client';
-
-      if (snap?.found) {
-        setProfile((prev) => hydrateNativeProfileFromSnapshot(prev, snap));
-        void setLanguage(snap.preferredLanguage);
-        return snap.accountType;
-      }
-
-      const fallbackRole = meta.account_type === 'provider' ? 'provider' : 'client';
-      setProfile((prev) => ({
-        ...prev,
-        authUserId: userId,
-        email: email || prev.email,
-        accountType: fallbackRole,
-        lastName: typeof meta.last_name === 'string' && meta.last_name ? meta.last_name : prev.lastName,
-        middleName: typeof meta.middle_name === 'string' ? meta.middle_name : prev.middleName,
-        firstName: typeof meta.first_name === 'string' && meta.first_name ? meta.first_name : prev.firstName,
-        commune: typeof meta.commune === 'string' && meta.commune ? meta.commune : prev.commune,
-        quartier: typeof meta.quartier === 'string' && meta.quartier ? meta.quartier : prev.quartier,
-      }));
-      return fallbackRole;
-    };
+  useEffect(() => {
+    let mounted = true;
+    const isMounted = () => mounted;
 
     void getActiveSupabaseSession()
       .then(async (session) => {
         if (!mounted || !session?.user || !session.user.email_confirmed_at) return;
+        if (activeFlowRef.current === 'register' || isProfileFinalizationInFlight()) {
+          return;
+        }
         const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
-        const role = await syncUser(session.user.id, session.user.email ?? '', meta);
-        if (mounted) {
+        const role = await resolveNativeAuthenticatedUser(
+          session.user.id,
+          session.user.email ?? '',
+          meta,
+          { isMounted },
+        );
+        if (mounted && role) {
           setActiveTab(role === 'provider' ? 'profile' : 'home');
           setFlow('main');
         }
@@ -234,15 +264,30 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
     const unsubscribe = subscribeToSupabaseAuthChanges((event, session) => {
       if (!mounted) return;
       if (event === 'SIGNED_OUT' || !session?.user) {
+        pendingRetryUserRef.current = null;
+        setProfileResolutionError(null);
+        setIsResolvingProfile(false);
         setProfile((prev) => ({ ...prev, authUserId: null }));
         return;
       }
       if (!session.user.email_confirmed_at) {
         return;
       }
+      if (
+        activeFlowRef.current === 'register' ||
+        isProfileFinalizationInFlight() ||
+        isAuthRecoveryInProgressRef.current
+      ) {
+        return;
+      }
       const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
-      void syncUser(session.user.id, session.user.email ?? '', meta).then((role) => {
-        if (mounted) {
+      void resolveNativeAuthenticatedUser(
+        session.user.id,
+        session.user.email ?? '',
+        meta,
+        { isMounted },
+      ).then((role) => {
+        if (mounted && role) {
           setActiveTab(role === 'provider' ? 'profile' : 'home');
           setFlow('main');
         }
@@ -253,7 +298,7 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
       mounted = false;
       unsubscribe();
     };
-  }, []);
+  }, [resolveNativeAuthenticatedUser]);
 
   const unreadChatCount = useMemo(
     () => conversations.reduce((sum, c) => sum + c.unreadCount, 0),
@@ -262,9 +307,91 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
 
   const handleSignOut = async () => {
     await signOutSupabase();
+    pendingRetryUserRef.current = null;
+    setProfileResolutionError(null);
+    setIsResolvingProfile(false);
     setProfile((prev) => ({ ...prev, authUserId: null }));
     setFlow('login');
   };
+
+  const handleRetryProfileResolution = async () => {
+    const target = pendingRetryUserRef.current;
+    if (!target) {
+      const session = await getActiveSupabaseSession().catch(() => null);
+      if (!session?.user) {
+        setProfileResolutionError(
+          'Session expirée. Reconnectez-vous pour charger votre profil.',
+        );
+        return;
+      }
+      const role = await resolveNativeAuthenticatedUser(
+        session.user.id,
+        session.user.email ?? '',
+        (session.user.user_metadata ?? {}) as Record<string, unknown>,
+      );
+      if (role) {
+        setActiveTab(role === 'provider' ? 'profile' : 'home');
+        setFlow('main');
+      }
+      return;
+    }
+
+    const role = await resolveNativeAuthenticatedUser(
+      target.userId,
+      target.email,
+      target.meta,
+    );
+    if (role) {
+      setActiveTab(role === 'provider' ? 'profile' : 'home');
+      setFlow('main');
+    }
+  };
+
+  if (isResolvingProfile || profileResolutionError) {
+    return (
+      <View style={styles.root}>
+        <BackgroundEffects />
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.recoveryWrap}>
+            <View style={styles.recoveryCard}>
+              {isResolvingProfile ? (
+                <>
+                  <ActivityIndicator size="large" color={SUNGA_COLORS.orangePrimary} />
+                  <Text style={styles.recoveryTitle}>
+                    Vérification de votre compte SUNGA…
+                  </Text>
+                  <Text style={styles.recoveryBody}>
+                    Synchronisation de votre profil et de vos accès en cours.
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.recoveryTitle}>
+                    Profil en attente de synchronisation
+                  </Text>
+                  <Text style={styles.recoveryBody}>
+                    {profileResolutionError}
+                  </Text>
+                  <Pressable
+                    onPress={() => void handleRetryProfileResolution()}
+                    style={styles.retryButton}
+                  >
+                    <Text style={styles.retryButtonText}>Réessayer</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void handleSignOut()}
+                    style={styles.signOutButton}
+                  >
+                    <Text style={styles.signOutButtonText}>Se déconnecter</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
 
   if (flow === 'login') {
     return (
@@ -273,60 +400,16 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
         onAuthSuccess={(user) => {
           if (!user.email_confirmed_at) return;
           const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-          void fetchSignedInProfileSnapshot(user.id, user.email ?? '').then(
-            async (snap) => {
-              if (!snap?.found) {
-                const draft = loadPendingRegistrationDraft(user.email ?? '');
-                const payload = buildRegistrationPayloadFromDraftOrUser({
-                  userId: user.id,
-                  email: user.email ?? '',
-                  userMetadata: meta,
-                  draft,
-                });
-                const res = await finalizeSungaRegistration(payload);
-                if (res.success) {
-                  clearPendingRegistrationDraft();
-                  snap = await fetchSignedInProfileSnapshot(user.id, user.email ?? '');
-                }
-              }
-
-              if (snap?.found) {
-                setProfile((prev) => hydrateNativeProfileFromSnapshot(prev, snap));
-                void setLanguage(snap.preferredLanguage);
-                setActiveTab(snap.accountType === 'provider' ? 'profile' : 'home');
-              } else {
-                const role = meta.account_type === 'provider' ? 'provider' : 'client';
-                setProfile((prev) => ({
-                  ...prev,
-                  authUserId: user.id,
-                  email: user.email ?? prev.email,
-                  accountType: role,
-                  lastName:
-                    typeof meta.last_name === 'string' && meta.last_name
-                      ? meta.last_name
-                      : prev.lastName,
-                  middleName:
-                    typeof meta.middle_name === 'string'
-                      ? meta.middle_name
-                      : prev.middleName,
-                  firstName:
-                    typeof meta.first_name === 'string' && meta.first_name
-                      ? meta.first_name
-                      : prev.firstName,
-                  commune:
-                    typeof meta.commune === 'string' && meta.commune
-                      ? meta.commune
-                      : prev.commune,
-                  quartier:
-                    typeof meta.quartier === 'string' && meta.quartier
-                      ? meta.quartier
-                      : prev.quartier,
-                }));
-                setActiveTab(role === 'provider' ? 'profile' : 'home');
-              }
+          void resolveNativeAuthenticatedUser(
+            user.id,
+            user.email ?? '',
+            meta,
+          ).then((role) => {
+            if (role) {
+              setActiveTab(role === 'provider' ? 'profile' : 'home');
               setFlow('main');
-            },
-          );
+            }
+          });
         }}
       />
     );
@@ -337,6 +420,7 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
       <RegisterScreen
         onNavigateToLogin={() => setFlow('login')}
         onRegisterSuccess={(seed) => {
+          setProfileResolutionError(null);
           setProfile((prev) => buildNativeProfileFromSeed(prev, seed));
           void setLanguage(seed.preferredLanguage);
           // Redirection selon le rôle : Client -> Accueil ; Prestataire -> Espace Profil professionnel
@@ -447,6 +531,60 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  recoveryWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  recoveryCard: {
+    backgroundColor: SUNGA_COLORS.white,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.border,
+    padding: 24,
+    alignItems: 'center',
+    gap: 12,
+  },
+  recoveryTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: SUNGA_COLORS.textPrimary,
+    textAlign: 'center',
+  },
+  recoveryBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: SUNGA_COLORS.textSecondary,
+    textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: 6,
+    width: '100%',
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: SUNGA_COLORS.orangePrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryButtonText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: SUNGA_COLORS.white,
+  },
+  signOutButton: {
+    width: '100%',
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: SUNGA_COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signOutButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: SUNGA_COLORS.textPrimary,
   },
 });
 

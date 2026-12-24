@@ -2,18 +2,16 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  Loader2,
   Mail,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
+import { SungaFadeIn, SungaLoader } from '../SungaLoader';
 import { User } from '@supabase/supabase-js';
 import {
-  buildRegistrationPayloadFromDraftOrUser,
   clearPendingRegistrationDraft,
-  fetchSignedInProfileSnapshot,
-  finalizeSungaRegistration,
   loadPendingRegistrationDraft,
+  resolveAuthenticatedAccountRegistration,
   SignedInProfileSnapshot,
 } from '../../services/registrationService';
 import {
@@ -24,6 +22,7 @@ import { isValidEmail, validateEmailInput } from '../../utils/authValidation';
 import { WebBrandHeader } from '../WebBrandHeader';
 import { WebGlassCard } from '../WebGlassCard';
 import { RegisterSuccessSeed } from '../WebRegisterScreen';
+import { classifySystemError, useSystemState } from '../../systemStates';
 
 interface WebAuthCallbackScreenProps {
   onConfirmedIntoExistingProfile: (
@@ -44,6 +43,7 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
   const [phase, setPhase] = useState<CallbackPhase>('verifying');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmedUser, setConfirmedUser] = useState<User | null>(null);
+  const { showState, clearState } = useSystemState();
 
   // Renvoi d'e-mail en cas de lien expiré ou invalide
   const [resendEmail, setResendEmail] = useState<string>(() => {
@@ -71,69 +71,58 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
     const userEmail = (user.email ?? '').trim().toLowerCase();
     const matchingDraft = loadPendingRegistrationDraft(userEmail || undefined);
 
-    // 1. Vérifier si le profil existe déjà côté Supabase pour éviter tout doublon lors d'un reclic sur le lien
-    const existingSnapshot = await fetchSignedInProfileSnapshot(
-      user.id,
-      userEmail,
-    );
-
-    if (existingSnapshot?.found) {
-      clearPendingRegistrationDraft();
-      if (typeof window !== 'undefined') {
-        window.history.replaceState({}, '', '/');
-      }
-      onConfirmedIntoExistingProfile(existingSnapshot, user);
-      return;
-    }
-
-    // 2. Sinon, finaliser de manière idempotente la création du profil (Client ou Prestataire) + photo
-    const payload = buildRegistrationPayloadFromDraftOrUser({
+    const resolution = await resolveAuthenticatedAccountRegistration({
       userId: user.id,
       email: userEmail,
       userMetadata: (user.user_metadata ?? {}) as Record<string, unknown>,
       draft: matchingDraft,
+      skipAvatar,
+      clearDraftOnSuccess: clearPendingRegistrationDraft,
     });
 
-    if (skipAvatar) {
-      payload.avatar = null;
-    }
-
-    const finRes = await finalizeSungaRegistration(payload);
-    if (!finRes.success) {
+    if (resolution.status !== 'ready' || !resolution.snapshot) {
       setErrorMessage(
-        finRes.failure?.message ||
+        resolution.errorMessage ||
+          resolution.failure?.message ||
           'Votre e-mail est confirmé, mais la création du profil a été interrompue. Cliquez sur Réessayer.',
       );
       setPhase('error');
       return;
     }
 
-    clearPendingRegistrationDraft();
     if (typeof window !== 'undefined') {
       window.history.replaceState({}, '', '/');
     }
 
+    if (!resolution.wasNewlyFinalized) {
+      onConfirmedIntoExistingProfile(resolution.snapshot, user);
+      return;
+    }
+
+    const snap = resolution.snapshot;
+    const payload = resolution.payloadUsed;
     onConfirmedNewProfile({
-      authUserId: finRes.authUserId ?? user.id,
-      preferredLanguage: payload.preferredLanguage,
-      accountType: payload.accountType,
-      lastName: payload.lastName,
+      authUserId: snap.authUserId,
+      preferredLanguage: snap.preferredLanguage,
+      accountType: snap.accountType,
+      lastName: snap.lastName || payload?.lastName || '',
       middleName: '',
-      firstName: payload.firstName,
-      displayName: payload.displayName,
-      email: userEmail,
-      commune: payload.commune,
-      quartier: payload.quartier,
-      avatarPath: finRes.avatarPath ?? null,
-      avatarPublicUrl: finRes.avatarPublicUrl ?? null,
-      category: payload.category ?? null,
-      deferredCategory: finRes.deferredCategory ?? null,
-      bio: payload.bio,
-      yearsExperience: payload.yearsExperience ?? null,
-      minPrice: payload.minPrice ?? null,
-      maxPrice: payload.maxPrice ?? null,
-      serviceAreas: payload.serviceAreas ?? [],
-      warnings: finRes.warnings,
+      firstName: snap.firstName || payload?.firstName || '',
+      displayName: snap.providerProfile?.displayName || payload?.displayName,
+      email: snap.email || userEmail,
+      commune: snap.commune || payload?.commune || '',
+      quartier: snap.quartier || payload?.quartier || '',
+      avatarPath: snap.avatarPath,
+      avatarPublicUrl: snap.avatarPublicUrl,
+      category: payload?.category ?? null,
+      deferredCategory: null,
+      bio: snap.providerProfile?.bio ?? payload?.bio,
+      yearsExperience:
+        snap.providerProfile?.yearsExperience ?? payload?.yearsExperience ?? null,
+      minPrice: snap.providerProfile?.minPrice ?? payload?.minPrice ?? null,
+      maxPrice: snap.providerProfile?.maxPrice ?? payload?.maxPrice ?? null,
+      serviceAreas: payload?.serviceAreas ?? [],
+      warnings: resolution.warnings,
     });
   };
 
@@ -151,10 +140,24 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
         return;
       }
       setPhase('error');
-      setErrorMessage(
+      const fallbackMsg =
         result.errorMessage ||
-          'Ce lien de confirmation est invalide ou a expiré.',
-      );
+        'Ce lien de confirmation est invalide ou a expiré.';
+      setErrorMessage(fallbackMsg);
+      if (
+        result.errorCode === 'otp_expired' ||
+        result.errorCode === 'flow_state_expired'
+      ) {
+        showState('code_expired', {
+          targetEmail: resendEmail || undefined,
+          onPrimary: () => clearState('code_expired'),
+          secondaryLabel: 'Retour à la connexion',
+          onSecondary: () => {
+            clearState('code_expired');
+            onNavigateToLogin(resendEmail || undefined);
+          },
+        });
+      }
     });
 
     return () => {
@@ -179,10 +182,17 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
         email: check.normalizedEmail,
       });
       if (!res.success) {
-        setResendError(
+        const msg =
           res.errorMessage ||
-            "Impossible de renvoyer l'e-mail de confirmation.",
-        );
+          "Impossible de renvoyer l'e-mail de confirmation.";
+        setResendError(msg);
+        const classified = classifySystemError(msg, { scope: 'auth' });
+        if (classified.kind === 'system_state' && classified.stateId === 'rate_limited') {
+          showState('rate_limited', {
+            retryAfterSeconds: classified.retryAfterSeconds ?? 60,
+            onPrimary: () => clearState('rate_limited'),
+          });
+        }
         return;
       }
       setResendCooldown(60);
@@ -200,23 +210,16 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
 
       <WebGlassCard maxWidthClass="max-w-[500px]">
         {phase === 'verifying' || phase === 'finalizing' ? (
-          <div className="py-6 text-center">
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FF7A00]/12 text-[#FF7A00]">
-              <Loader2 className="h-7 w-7 animate-spin" aria-hidden="true" />
-            </div>
-            <h1 className="text-[1.375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-              {phase === 'verifying'
+          <SungaLoader
+            variant="screen"
+            label={
+              phase === 'verifying'
                 ? 'Vérification de votre lien e-mail...'
-                : 'Finalisation de votre espace SUNGA...'}
-            </h1>
-            <p className="mt-2 text-[0.9375rem] leading-6 text-[#4A4A4A] dark:text-[#CBD5E1]">
-              {phase === 'verifying'
-                ? 'Nous validons votre confirmation auprès de Supabase Auth.'
-                : 'Votre adresse e-mail est confirmée. Nous préparons votre profil sécurisé.'}
-            </p>
-          </div>
+                : 'Finalisation de votre espace SUNGA...'
+            }
+          />
         ) : (
-          <div className="py-2">
+          <SungaFadeIn className="py-2">
             <div className="mb-4 text-center">
               <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FEF2F2] text-[#C62828]">
                 <AlertCircle className="h-7 w-7" aria-hidden="true" />
@@ -305,7 +308,7 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
                   className="flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#FF7A00] px-5 font-bold text-[#FFFFFF] hover:bg-[#E86E00] disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {resendLoading ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <SungaLoader variant="button" />
                   ) : (
                     <RefreshCw className="h-4 w-4" aria-hidden="true" />
                   )}
@@ -330,7 +333,7 @@ export const WebAuthCallbackScreen: React.FC<WebAuthCallbackScreenProps> = ({
             >
               Retour à la connexion
             </button>
-          </div>
+          </SungaFadeIn>
         )}
       </WebGlassCard>
     </main>

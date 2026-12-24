@@ -24,11 +24,14 @@ import { WebProviderImage } from '../media/WebProviderMedia';
 import { S1ScreenId } from './S1CenterComponents';
 
 export type ProfileSubPageId =
+  | 'qr_code'
+  | 'qr_scanner'
   | 'personal_info'
   | 'pro_profile'
   | 'favorites'
   | 'reviews'
   | 'history'
+  | 'payments'
   | 'verification'
   | 'activity'
   | 'services';
@@ -480,6 +483,57 @@ export const ClientHistorySubPage: React.FC<{
                 </p>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 text-[#6E6E6E]" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const ClientPaymentsSubPage: React.FC<{
+  missions: readonly MissionRecord[];
+  onBack: () => void;
+  onOpenMissionDetail?: (missionId: string) => void;
+}> = ({ missions, onBack, onOpenMissionDetail }) => {
+  const paymentItems = missions
+    .filter((m) => typeof m.agreedAmount === 'number' && m.agreedAmount > 0)
+    .slice()
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+  return (
+    <div className="space-y-4">
+      <SubPageHeader title="Paiements" onBack={onBack} />
+
+      {paymentItems.length === 0 ? (
+        <div className="flex flex-col items-center px-4 py-12 text-center">
+          <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+            Aucun paiement enregistré
+          </p>
+          <p className="mt-1 max-w-xs text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+            Les montants convenus sur vos missions apparaîtront ici pour votre suivi.
+          </p>
+        </div>
+      ) : (
+        <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
+          {paymentItems.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => onOpenMissionDetail?.(m.id)}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#F6F6F6]/70 dark:hover:bg-[#1E1E1E]"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+                  {m.title}
+                </p>
+                <p className="mt-0.5 truncate text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                  {m.provider.fullName || 'Prestataire SUNGA'} · {m.reference}
+                </p>
+              </div>
+              <span className="shrink-0 text-[0.875rem] font-bold text-[#FF7A00]">
+                {m.agreedAmount?.toLocaleString('fr-FR')} {m.agreedCurrency ?? 'FC'}
+              </span>
             </button>
           ))}
         </div>

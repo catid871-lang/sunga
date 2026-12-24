@@ -39,6 +39,7 @@ interface WebSettingsScreenProps {
   onClearInitialMission?: () => void;
   clientParticipant?: MissionParticipant;
   pendingMissionsCount?: number;
+  lockedRole?: import('../../missions/missionTypes').MissionActorRole;
 }
 
 export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
@@ -50,6 +51,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
   onClearInitialMission,
   clientParticipant,
   pendingMissionsCount = 0,
+  lockedRole,
 }) => {
   const { t, meta } = useSungaI18n();
   const { themeMode } = useSungaTheme();
@@ -63,6 +65,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
         initialMissionId={initialMissionId}
         onClearInitialMission={onClearInitialMission}
         clientParticipant={clientParticipant}
+        lockedRole={lockedRole}
       />
     );
   }

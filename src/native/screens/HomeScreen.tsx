@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Image,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
@@ -11,6 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SUNGA_ICON_192 } from '../../utils/sungaBrandAssets';
 import {
   DemoProvider,
   ProviderPromotion,
@@ -151,7 +153,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectProvider }) => {
       <View style={[styles.headerContainer, { paddingHorizontal: horizontalPadding }]}>
         <View style={styles.searchRow}>
           <View style={styles.logoPill}>
-            <View style={styles.logoRing} />
+            <Image
+              source={{ uri: SUNGA_ICON_192 }}
+              resizeMode="cover"
+              style={styles.logoIcon}
+              importantForAccessibility="no"
+            />
             <Text style={styles.logoText}>SUNGA</Text>
           </View>
 
@@ -288,12 +295,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
   },
-  logoRing: {
-    width: 11,
-    height: 11,
+  logoIcon: {
+    width: 22,
+    height: 22,
     borderRadius: 6,
-    borderWidth: 2,
-    borderColor: SUNGA_COLORS.orangePrimary,
   },
   logoText: {
     fontFamily: SUNGA_FONTS.bold,

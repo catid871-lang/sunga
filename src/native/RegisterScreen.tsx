@@ -240,7 +240,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
         first_name: providerForm.firstName.trim(),
         last_name: providerForm.lastName.trim(),
         display_name: providerForm.displayName.trim(),
+        city: 'Kinshasa',
         commune: providerForm.commune,
+        neighborhood: providerForm.quartier.trim(),
         quartier: providerForm.quartier.trim(),
       };
     }
@@ -249,7 +251,9 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
       preferred_language: preferredLanguage,
       first_name: clientForm.firstName.trim(),
       last_name: clientForm.lastName.trim(),
+      city: 'Kinshasa',
       commune: clientForm.commune,
+      neighborhood: clientForm.quartier.trim(),
       quartier: clientForm.quartier.trim(),
     };
   };

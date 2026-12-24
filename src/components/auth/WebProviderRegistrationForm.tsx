@@ -11,6 +11,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { SungaFadeIn, SungaLoader } from '../SungaLoader';
 import { KINSHASA_COMMUNES } from '../../data/kinshasaCommunes';
 import { RegisterFlowCopy } from '../../i18n/registerLocales';
 import { SupabaseCategoryOption } from '../../services/registrationService';
@@ -351,11 +352,11 @@ export const WebProviderRegistrationForm: React.FC<
             </label>
 
             {categoriesLoading ? (
-              <div className="flex min-h-[54px] items-center gap-2.5 rounded-2xl bg-[#F5F5F7] dark:bg-[#1E1E20] px-3.5 text-[15px] text-[#6E6E6E] dark:text-[#9CA3AF]">
-                <RefreshCw className="h-4 w-4 animate-spin text-[#FF7A00]" aria-hidden="true" />
-                <span>Chargement des métiers...</span>
+              <div className="flex min-h-[54px] items-center rounded-2xl bg-[#F5F5F7] dark:bg-[#1E1E20] px-3.5">
+                <SungaLoader variant="inline" label="Chargement des métiers..." />
               </div>
             ) : categories.length > 0 ? (
+              <SungaFadeIn>
               <div
                 className={`relative flex min-h-[54px] items-center rounded-2xl border-2 px-3.5 transition-colors focus-within:border-[#FF7A00] focus-within:bg-[#FFFFFF] dark:focus-within:bg-[#18181A] ${
                   errors.categoryId
@@ -398,6 +399,7 @@ export const WebProviderRegistrationForm: React.FC<
                   className="pointer-events-none absolute end-3.5 h-[18px] w-[18px] text-[#8E8E93] dark:text-[#9CA3AF]"
                 />
               </div>
+              </SungaFadeIn>
             ) : (
               <div className="rounded-2xl bg-[#FFF8F2] dark:bg-[#241B14] p-3.5 text-[14px] leading-5 text-[#151515] dark:text-[#FFFFFF]">
                 <p className="font-medium">

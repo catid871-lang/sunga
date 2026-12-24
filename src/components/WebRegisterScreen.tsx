@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
-  Loader2,
 } from 'lucide-react';
+import { SungaBrandMark } from './SungaBrandMark';
+import { SungaLoader } from './SungaLoader';
 import { getRegisterFlowCopy } from '../i18n/registerLocales';
 import { useSungaI18n } from '../i18n';
 import {
@@ -198,7 +199,9 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
         first_name: providerForm.firstName.trim(),
         last_name: providerForm.lastName.trim(),
         display_name: providerForm.displayName.trim(),
+        city: 'Kinshasa',
         commune: providerForm.commune,
+        neighborhood: providerForm.quartier.trim(),
         quartier: providerForm.quartier.trim(),
       };
     }
@@ -207,7 +210,9 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
       preferred_language: preferredLanguage,
       first_name: clientForm.firstName.trim(),
       last_name: clientForm.lastName.trim(),
+      city: 'Kinshasa',
       commune: clientForm.commune,
+      neighborhood: clientForm.quartier.trim(),
       quartier: clientForm.quartier.trim(),
     };
   };
@@ -499,7 +504,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
     <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[460px] flex-col bg-[#FFFFFF] dark:bg-[#151515] font-['Manrope',sans-serif]">
       {/* En-tête minimal : flèche retour seule + barre de progression fine */}
       <div className="sticky top-0 z-20 bg-[#FFFFFF] dark:bg-[#151515]">
-        <div className="flex min-h-[52px] items-center px-2">
+        <div className="flex min-h-[52px] items-center justify-between px-2">
           {step !== 'finalizing' || !verifiedUserId ? (
             <button
               type="button"
@@ -512,6 +517,15 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
           ) : (
             <div className="h-11 w-11" />
           )}
+
+          <div className="flex items-center gap-2" aria-label="SUNGA">
+            <SungaBrandMark sizePx={28} roundedClass="rounded-lg" />
+            <span className="text-[15px] font-bold tracking-[0.14em] text-[#151515] dark:text-[#FFFFFF]">
+              SUNGA
+            </span>
+          </div>
+
+          <div className="h-11 w-11" aria-hidden="true" />
         </div>
 
         <div
@@ -639,18 +653,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
         {step === 'finalizing' ? (
           <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
             {!finalizationError ? (
-              <>
-                <Loader2
-                  className="mb-5 h-10 w-10 animate-spin text-[#FF7A00]"
-                  aria-hidden="true"
-                />
-                <h2 className="text-[24px] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                  {copy.finalizingTitle}
-                </h2>
-                <p className="mt-2 max-w-[320px] text-[15px] leading-6 text-[#6E6E6E] dark:text-[#9CA3AF]">
-                  {copy.finalizingSubtitle}
-                </p>
-              </>
+              <SungaLoader variant="screen" label={copy.finalizingTitle} />
             ) : (
               <div className="flex w-full flex-1 flex-col pt-6">
                 <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#FEF2F2] text-[#C62828]">

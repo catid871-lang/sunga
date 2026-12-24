@@ -22,6 +22,7 @@ import {
 import { UserDisplayName } from '../UserDisplayName';
 import { WebChatConversationView } from './WebChatConversationView';
 import { WebConversationItem } from './WebConversationItem';
+import { SungaLoadBoundary } from '../SungaLoader';
 
 interface WebChatScreenProps {
   conversations: readonly DemoConversation[];
@@ -34,6 +35,7 @@ interface WebChatScreenProps {
   isLoading?: boolean;
   loadError?: string | null;
   actionError?: string | null;
+  onDismissActionError?: () => void;
   onRetryLoad?: () => void;
   onOpenConversation: (conversationId: string) => void;
   onCloseConversation: () => void;
@@ -66,6 +68,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
   isLoading = false,
   loadError = null,
   actionError = null,
+  onDismissActionError,
   onRetryLoad,
   onOpenConversation,
   onCloseConversation,
@@ -253,26 +256,30 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         </div>
       </div>
 
-      {screenState === 'loading' ? (
+      {actionError && screenState !== 'error' ? (
         <div
-          role="status"
-          aria-live="polite"
-          className="divide-y divide-[#E5E5E5]/80 dark:divide-[#2E2E2E]"
+          role="alert"
+          className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#FF7A00]/35 bg-[#FFF4EB] dark:bg-[#241B14] px-3 py-2 text-[0.8125rem] font-medium text-[#151515] dark:text-[#FFFFFF]"
         >
-          {[0, 1, 2, 3].map((idx) => (
-            <div key={idx} className="flex items-center gap-3 py-3">
-              <div className="h-12 w-12 shrink-0 animate-pulse rounded-full bg-[#F2F2F2] dark:bg-[#242424]" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="h-3.5 w-36 animate-pulse rounded bg-[#F2F2F2] dark:bg-[#242424]" />
-                <div className="h-3 w-56 animate-pulse rounded bg-[#F6F6F6] dark:bg-[#1E1E1E]" />
-              </div>
-            </div>
-          ))}
-          <span className="sr-only">Chargement des conversations...</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
+            <span className="break-words">{actionError}</span>
+          </div>
+          {onDismissActionError ? (
+            <button
+              type="button"
+              onClick={onDismissActionError}
+              aria-label="Fermer l’alerte"
+              className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] hover:bg-[#E5E5E5] dark:text-[#FFFFFF] dark:hover:bg-[#333333]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
       ) : null}
 
-      {screenState === 'error' ? (
+      <SungaLoadBoundary loading={screenState === 'loading'} mode="screen">
+        {screenState === 'error' ? (
         <div className="flex flex-col items-center px-4 py-12 text-center">
           <AlertCircle className="mb-2.5 h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
           <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
@@ -380,6 +387,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
           ))}
         </div>
       ) : null}
+      </SungaLoadBoundary>
 
       {pendingDeleteConv && onDeleteConversation ? (
         <div

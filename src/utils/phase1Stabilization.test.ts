@@ -277,9 +277,10 @@ test('fetchActiveProvidersWithClient filtre strictement statuts, médias approuv
   assert.ok(result.warnings.length >= 2);
 });
 
-test('saveAbsenceSettingsWithClient respecte strictement les colonnes du schéma SQL local', async () => {
+test('saveAbsenceSettingsWithClient respecte strictement les colonnes du schéma Supabase distant', async () => {
   let capturedTable = '';
   const capturedPayloads: Record<string, unknown>[] = [];
+  let capturedSelectCols = '';
   let capturedConflict = '';
 
   const okClient: S1AbsenceUpsertClient = {
@@ -290,17 +291,22 @@ test('saveAbsenceSettingsWithClient respecte strictement les colonnes du schéma
           capturedPayloads.push(values);
           capturedConflict = options.onConflict;
           return {
-            select: () => ({
-              single: async () => ({
-                error: null,
-                data: {
-                  user_id: 'uid-1',
-                  is_active: true,
-                  message: 'Indisponible cette semaine',
-                  updated_at: '2026-12-22T12:00:00.000Z',
-                },
-              }),
-            }),
+            select: (cols?: string) => {
+              capturedSelectCols = cols ?? '';
+              return {
+                single: async () => ({
+                  error: null,
+                  data: {
+                    user_id: 'uid-1',
+                    enabled: true,
+                    message: 'Indisponible cette semaine',
+                    schedule_start: '2026-12-23',
+                    schedule_end: '2026-12-30',
+                    updated_at: '2026-12-22T12:00:00.000Z',
+                  },
+                }),
+              };
+            },
           };
         },
       };
@@ -310,28 +316,36 @@ test('saveAbsenceSettingsWithClient respecte strictement les colonnes du schéma
   const res = await saveAbsenceSettingsWithClient(okClient, 'uid-1', {
     enabled: true,
     message: '  Indisponible cette semaine  ',
-    availableFrom: '2026-12-23',
-    availableUntil: '2026-12-30',
+    scheduleStart: '2026-12-23',
+    scheduleEnd: '2026-12-30',
   });
 
   const capturedPayload = capturedPayloads[0];
   assert.ok(capturedPayload);
   assert.equal(capturedTable, 's1_absence_settings');
   assert.equal(capturedConflict, 'user_id');
+  assert.equal(capturedSelectCols.includes('is_active'), false);
+  assert.equal(capturedSelectCols.includes('enabled'), true);
+  assert.equal(capturedSelectCols.includes('schedule_start'), true);
+  assert.equal(capturedSelectCols.includes('schedule_end'), true);
   assert.equal(capturedPayload.user_id, 'uid-1');
-  assert.equal(capturedPayload.is_active, true);
+  assert.equal(capturedPayload.enabled, true);
   assert.equal(capturedPayload.message, 'Indisponible cette semaine');
-  // Interdiction d'envoyer des colonnes absentes du schéma SQL local
+  assert.equal(capturedPayload.schedule_start, '2026-12-23');
+  assert.equal(capturedPayload.schedule_end, '2026-12-30');
+  // Interdiction d'envoyer des colonnes absentes du schéma Supabase distant
   assert.equal('provider_id' in capturedPayload, false);
-  assert.equal('enabled' in capturedPayload, false);
+  assert.equal('is_active' in capturedPayload, false);
   assert.equal('available_from' in capturedPayload, false);
   assert.equal('available_until' in capturedPayload, false);
 
   assert.equal(res.success, true);
   assert.equal(res.settings?.enabled, true);
-  assert.equal(res.settings?.availableFrom, null);
-  assert.equal(res.settings?.availableUntil, null);
-  assert.match(res.warningMessage ?? '', /available_from/);
+  assert.equal(res.settings?.scheduleStart, '2026-12-23');
+  assert.equal(res.settings?.scheduleEnd, '2026-12-30');
+  assert.equal(res.settings?.availableFrom, '2026-12-23');
+  assert.equal(res.settings?.availableUntil, '2026-12-30');
+  assert.equal(res.warningMessage, undefined);
 
   // Erreur serveur remontée honnêtement
   const errClient: S1AbsenceUpsertClient = {
@@ -354,10 +368,11 @@ test('saveAbsenceSettingsWithClient respecte strictement les colonnes du schéma
   assert.match(errRes.errorMessage ?? '', /permission denied/);
 });
 
-test('finalizeSungaRegistration inclut email sur INSERT profiles et main_profession si catégorie fournie', async () => {
+test('finalizeSungaRegistration n envoie pas email sur INSERT profiles et enregistre la catégorie dans provider_services sans main_profession', async () => {
   const insertedProfiles: Record<string, unknown>[] = [];
   const updatedProfiles: Record<string, unknown>[] = [];
   const insertedProviders: Record<string, unknown>[] = [];
+  const insertedServices: Record<string, unknown>[] = [];
 
   const adapter: RegistrationBackendAdapter = {
     getSessionUserId: async () => ({ userId: 'uid-reg-1', email: 'session@sunga.cd' }),
@@ -379,7 +394,10 @@ test('finalizeSungaRegistration inclut email sur INSERT profiles et main_profess
     },
     updateProviderProfile: async () => ({}),
     findProviderService: async () => ({ exists: false }),
-    insertProviderService: async () => ({}),
+    insertProviderService: async (payload) => {
+      insertedServices.push(payload);
+      return {};
+    },
     listServiceAreas: async () => ({ communes: [] }),
     insertServiceArea: async () => ({}),
   };
@@ -400,12 +418,25 @@ test('finalizeSungaRegistration inclut email sur INSERT profiles et main_profess
 
   assert.equal(res.success, true);
   assert.equal(insertedProfiles.length, 1);
-  assert.equal(insertedProfiles[0].email, 'jean@sunga.cd');
+  assert.equal('email' in insertedProfiles[0], false);
+  assert.equal(insertedProfiles[0].city, 'Kinshasa');
+  assert.equal(insertedProfiles[0].neighborhood, 'Socimat');
   assert.equal(updatedProfiles.length, 0);
   assert.equal(insertedProviders.length, 1);
-  assert.equal(insertedProviders[0].main_profession, 'Plomberie');
+  assert.equal('main_profession' in insertedProviders[0], false);
+  assert.equal(insertedProviders[0].city, 'Kinshasa');
+  assert.equal(insertedProviders[0].neighborhood, 'Socimat');
   assert.equal(insertedProviders[0].account_status, 'pending');
   assert.equal(insertedProviders[0].is_visible, false);
+  assert.equal(insertedServices.length, 1);
+  assert.equal(insertedServices[0].title, 'Plomberie');
+  assert.equal(insertedServices[0].category_id, 'cat-1');
+  assert.equal('min_price' in insertedServices[0], false);
+  assert.equal('max_price' in insertedServices[0], false);
+  assert.equal('price_from' in insertedServices[0], true);
+  assert.equal('price_to' in insertedServices[0], true);
+  assert.equal(insertedServices[0].currency, 'CDF');
+  assert.equal(insertedServices[0].is_active, true);
 });
 
 test('Les données de démonstration restent intactes pour les tests existants', () => {

@@ -180,7 +180,9 @@ export interface SungaAuthUserMetadata {
   middle_name?: string;
   first_name?: string;
   display_name?: string;
+  city?: string;
   commune?: string;
+  neighborhood?: string;
   quartier?: string;
 }
 

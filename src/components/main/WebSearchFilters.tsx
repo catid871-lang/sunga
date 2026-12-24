@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Check, RotateCcw } from 'lucide-react';
 import { KINSHASA_COMMUNES } from '../../data/kinshasaCommunes';
 import { SERVICE_CATEGORIES } from '../../data/sungaMockData';
+import type { RemoteCategoryOption } from '../../services/providerService';
 import {
   INITIAL_SEARCH_FILTERS,
   ProviderSearchFilters,
@@ -11,6 +12,7 @@ import {
 interface WebSearchFiltersProps {
   filters: ProviderSearchFilters;
   onChangeFilters: (next: ProviderSearchFilters) => void;
+  categories?: readonly RemoteCategoryOption[];
 }
 
 const SORT_OPTIONS: ReadonlyArray<{ id: ProviderSortBy; label: string }> = [
@@ -29,7 +31,25 @@ const RATING_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
 export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
   filters,
   onChangeFilters,
+  categories,
 }) => {
+  const categoryOptions = useMemo(() => {
+    if (!categories || categories.length === 0) {
+      return SERVICE_CATEGORIES.map((c) => ({ value: c.id, label: c.label }));
+    }
+    const seen = new Set<string>();
+    const merged: Array<{ value: string; label: string }> = [];
+    for (const cat of categories) {
+      const value = (cat.slug || cat.id).trim();
+      if (!value || seen.has(value)) continue;
+      seen.add(value);
+      merged.push({ value, label: cat.label });
+    }
+    return merged.length > 0
+      ? merged
+      : SERVICE_CATEGORIES.map((c) => ({ value: c.id, label: c.label }));
+  }, [categories]);
+
   return (
     <section
       aria-label="Filtres de recherche avancés"
@@ -95,8 +115,8 @@ export const WebSearchFilters: React.FC<WebSearchFiltersProps> = ({
           <option value="all" className="bg-[#FFFFFF] text-[#151515]">
             Toutes les catégories
           </option>
-          {SERVICE_CATEGORIES.map((cat) => (
-            <option key={cat.id} value={cat.id} className="bg-[#FFFFFF] text-[#151515]">
+          {categoryOptions.map((cat) => (
+            <option key={cat.value} value={cat.value} className="bg-[#FFFFFF] text-[#151515]">
               {cat.label}
             </option>
           ))}

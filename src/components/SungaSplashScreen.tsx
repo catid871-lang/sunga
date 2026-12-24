@@ -403,7 +403,7 @@ export const SungaSplashScreen: React.FC<SungaSplashScreenProps> = ({
           {/* Conteneur du carré animé + ailettes + goutte blanche */}
           <div
             ref={squareWrapRef}
-            className="relative flex h-[clamp(74px,21vw,98px)] w-[clamp(74px,21vw,98px)] shrink-0 items-center justify-center"
+            className="relative flex h-[clamp(93px,26vw,123px)] w-[clamp(93px,26vw,123px)] shrink-0 items-center justify-center"
             style={{ willChange: 'transform' }}
           >
             {/* Fines lignes horizontales latérales au tout début (0 -> 0,12 s) */}
@@ -438,7 +438,7 @@ export const SungaSplashScreen: React.FC<SungaSplashScreenProps> = ({
               style={{ willChange: 'transform, opacity' }}
             />
 
-            {/* Carré arrondi #161616 animé proprement en SVG */}
+            {/* Carré arrondi sombre #161616 animé proprement en SVG */}
             <svg
               viewBox="0 0 120 120"
               aria-hidden="true"
@@ -455,10 +455,10 @@ export const SungaSplashScreen: React.FC<SungaSplashScreenProps> = ({
               />
             </svg>
 
-            {/* Logo SUNGA original non déformé / non recoloré, révélé de haut en bas */}
+            {/* Ancien logo SUNGA révélé de haut en bas dans le carré (85 % de la largeur, sans déformation) */}
             <div
               ref={logoRevealRef}
-              className="pointer-events-none absolute inset-[13%] flex items-center justify-center opacity-0"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0"
               style={{
                 clipPath: 'inset(0% 0% 100% 0%)',
                 willChange: 'clip-path, transform, opacity',
@@ -468,7 +468,7 @@ export const SungaSplashScreen: React.FC<SungaSplashScreenProps> = ({
                 src={LOGO_SRC}
                 alt="SUNGA"
                 draggable={false}
-                className="h-full w-full object-contain"
+                className="h-[85%] w-[85%] object-contain"
               />
             </div>
           </div>

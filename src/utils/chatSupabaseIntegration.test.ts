@@ -1068,3 +1068,121 @@ test('Phase 2.3.3 (local unit): reconciles all 4 Realtime tables and executes fu
   );
   assert.equal(state[0].messages.length, 1);
 });
+
+test('Pre-test verification (local unit): resolves provider avatarUrl from public_profiles without private email and handles client fallback + actionable RPC/JWT/network errors', async () => {
+  // 1. Provider with avatar_path in public_profiles & Client without row in public_profiles
+  const baseClient = createInMemorySupabaseClient({
+    conversations: [
+      {
+        id: CONV_1,
+        created_by: USER_C,
+        conversation_type: 'direct',
+        title: null,
+        created_at: '2026-12-23T10:00:00.000Z',
+        last_message_at: '2026-12-23T11:05:00.000Z',
+      },
+    ],
+    members: [
+      {
+        conversation_id: CONV_1,
+        user_id: USER_B,
+        joined_at: '2026-12-23T10:00:00.000Z',
+        last_read_at: null,
+        is_muted: false,
+      },
+      {
+        conversation_id: CONV_1,
+        user_id: USER_C,
+        joined_at: '2026-12-23T10:00:00.000Z',
+        last_read_at: null,
+        is_muted: false,
+      },
+    ],
+  }).client;
+
+  const clientSeeingProvider: SupabaseChatClientLike = {
+    ...baseClient,
+    auth: {
+      getSession: async () => ({ data: { session: { user: { id: USER_C } } }, error: null }),
+    },
+    from: (table: string) => {
+      if (table === 'public_profiles') {
+        return {
+          select: () => ({
+            in: () => ({
+              limit: async () => ({
+                data: [
+                  {
+                    id: USER_B,
+                    first_name: 'Patrick',
+                    last_name: 'Kambale',
+                    commune: 'Gombe',
+                    neighborhood: 'Socimat',
+                    avatar_path: `${USER_B}/avatar-1.webp`,
+                    account_type: 'provider',
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      return baseClient.from(table);
+    },
+  };
+
+  const clientAdapter = createSupabaseChatAdapter(() => clientSeeingProvider);
+  const asClientRes = await clientAdapter.loadConversations({ currentUserId: USER_C });
+  assert.equal(asClientRes.success, true);
+  assert.equal(asClientRes.data?.[0].participantName, 'Patrick Kambale');
+  assert.equal(
+    asClientRes.data?.[0].avatarUrl,
+    `https://esmgbldyqkyqusyvdpdt.supabase.co/storage/v1/object/public/sunga-avatars/${USER_B}/avatar-1.webp`,
+  );
+
+  // Provider viewing a client who is intentionally absent from public_profiles (no private data leak)
+  const providerSeeingClient: SupabaseChatClientLike = {
+    ...clientSeeingProvider,
+    auth: {
+      getSession: async () => ({ data: { session: { user: { id: USER_B } } }, error: null }),
+    },
+  };
+  const providerAdapter = createSupabaseChatAdapter(() => providerSeeingClient);
+  const asProviderRes = await providerAdapter.loadConversations({ currentUserId: USER_B });
+  assert.equal(asProviderRes.success, true);
+  assert.equal(asProviderRes.data?.[0].participantName, 'Utilisateur SUNGA');
+  assert.equal(asProviderRes.data?.[0].participantRole, '');
+
+  // 2. Actionable error classification for RPC, JWT PGRST301, and mobile Safari network failures
+  const jwtExpiredMock = createInMemorySupabaseClient({
+    rpcError: { message: 'JWT expired', code: 'PGRST301' },
+  });
+  const jwtRes = await createSupabaseChatAdapter(() => jwtExpiredMock.client).openOrCreateDirectConversation({
+    currentUserId: USER_A,
+    otherUserId: USER_B,
+  });
+  assert.equal(jwtRes.success, false);
+  assert.equal(jwtRes.errorCode, 'UNAUTHENTICATED');
+
+  const networkMock = createInMemorySupabaseClient({
+    rpcError: { message: 'Load failed' },
+  });
+  const netRes = await createSupabaseChatAdapter(() => networkMock.client).openOrCreateDirectConversation({
+    currentUserId: USER_A,
+    otherUserId: USER_B,
+  });
+  assert.equal(netRes.success, false);
+  assert.equal(netRes.errorCode, 'NETWORK_ERROR');
+
+  const selfRpcMock = createInMemorySupabaseClient({
+    rpcError: { message: 'Impossible de créer une conversation avec soi-même.' },
+  });
+  const selfRpcRes = await createSupabaseChatAdapter(() => selfRpcMock.client).openOrCreateDirectConversation({
+    currentUserId: USER_A,
+    otherUserId: USER_B,
+  });
+  assert.equal(selfRpcRes.success, false);
+  assert.equal(selfRpcRes.errorCode, 'SELF_CONVERSATION_FORBIDDEN');
+});
+

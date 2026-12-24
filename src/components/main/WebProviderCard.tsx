@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, MapPin, Star } from 'lucide-react';
 import { DemoProvider } from '../../data/sungaMockData';
 import { UserDisplayName } from '../UserDisplayName';
@@ -8,20 +8,49 @@ interface WebProviderCardProps {
   onViewProfile: (provider: DemoProvider) => void;
 }
 
+function isSafeAvatarSrc(raw?: string): boolean {
+  if (!raw) return false;
+  const trimmed = raw.trim();
+  return (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('data:image/')
+  );
+}
+
 export const WebProviderCard: React.FC<WebProviderCardProps> = ({
   provider,
   onViewProfile,
 }) => {
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
+
+  useEffect(() => {
+    setAvatarLoadError(false);
+  }, [provider.avatarMediaUrl]);
+
+  const showAvatarImage =
+    !avatarLoadError && isSafeAvatarSrc(provider.avatarMediaUrl);
+
   return (
     <article className="flex flex-col justify-between rounded-[20px] border-[1.5px] border-[#E5E5E5] bg-[#FFFFFF] p-4 shadow-[0_6px_18px_rgba(0,0,0,0.06)] transition-colors hover:border-[#FF7A00]">
       <div>
         <div className="flex items-start gap-3.5">
-          {/* Avatar initiales */}
+          {/* Avatar réel ou initiales */}
           <div
-            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border-[1.5px] border-[#E5E5E5] text-[1.125rem] font-bold text-[#FFFFFF]"
-            style={{ backgroundColor: provider.accentShade }}
+            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-2xl border-[1.5px] border-[#E5E5E5] text-[1.125rem] font-bold text-[#FFFFFF]"
+            style={{ backgroundColor: showAvatarImage ? '#F6F6F6' : provider.accentShade }}
           >
-            {provider.initials}
+            {showAvatarImage ? (
+              <img
+                src={provider.avatarMediaUrl}
+                alt={`Photo de profil de ${provider.fullName}`}
+                loading="lazy"
+                onError={() => setAvatarLoadError(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              provider.initials
+            )}
           </div>
 
           <div className="min-w-0 flex-1">

@@ -283,7 +283,8 @@ test('Client registration in French and Lingala creates profiles only without pr
     assert.equal(savedProfile?.preferred_language, lang);
     assert.equal(savedProfile?.account_type, 'client');
     assert.equal(savedProfile?.city, 'Kinshasa');
-    assert.equal(savedProfile?.avatar_path, null);
+    assert.equal('avatar_path' in (savedProfile ?? {}), false);
+    assert.equal('email' in (savedProfile ?? {}), false);
   }
 });
 
@@ -386,12 +387,12 @@ test('Idempotent retry updates existing records without duplicates or privilege 
   assert.equal(store.serviceAreas.length, 1);
 });
 
-test('Gracefully handles missing profiles.avatar_path column until SQL migration is applied', async () => {
+test('Never sends avatar_path to public.profiles when uploading an avatar (provider stores it in provider_profiles)', async () => {
   const { adapter, store } = createHarness({
     failMissingAvatarPathOnce: true,
   });
 
-  const res = await finalizeSungaRegistration(
+  const clientRes = await finalizeSungaRegistration(
     {
       preferredLanguage: 'fr',
       accountType: 'client',
@@ -405,10 +406,13 @@ test('Gracefully handles missing profiles.avatar_path column until SQL migration
     adapter,
   );
 
-  assert.equal(res.success, true);
-  assert.equal(res.warnings.length, 1);
-  assert.match(res.warnings[0] ?? '', /avatar_path/);
+  assert.equal(clientRes.success, true);
+  assert.equal(clientRes.warnings.length, 0);
+  assert.ok(clientRes.avatarPath);
   assert.equal(store.profiles.size, 1);
+  const savedClientProfile = store.profiles.get('11111111-2222-3333-4444-555555555555');
+  assert.equal('avatar_path' in (savedClientProfile ?? {}), false);
+  assert.equal('email' in (savedClientProfile ?? {}), false);
 });
 
 test('Unauthenticated session blocks profile persistence and never creates orphan rows', async () => {

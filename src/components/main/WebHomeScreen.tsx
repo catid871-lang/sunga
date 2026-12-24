@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Compass, RefreshCw, Search, X } from 'lucide-react';
+import { SungaBrandMark } from '../SungaBrandMark';
+import { AlertCircle, RefreshCw, Search, X } from 'lucide-react';
 import { useSungaI18n } from '../../i18n';
 import {
   DemoProvider,
@@ -20,19 +21,79 @@ import {
   WebFullscreenVideoModal,
 } from '../media/WebFullscreenVideoModal';
 import { WebShowcaseCard } from './WebShowcaseCard';
+import { SungaLoadBoundary } from '../SungaLoader';
 
 interface WebHomeScreenProps {
   firstName?: string;
   userCommune?: string;
   userQuartier?: string;
   onSearchSubmit?: (query: string, categoryId?: ServiceCategoryId) => void;
+  onExploreSearch?: () => void;
   onSelectProvider: (provider: DemoProvider) => void;
 }
 
 const INITIAL_BATCH_SIZE = 4;
 const BATCH_INCREMENT = 2;
 
+const ArtisansIllustration: React.FC = () => (
+  <svg
+    viewBox="0 0 160 112"
+    fill="none"
+    aria-hidden="true"
+    className="h-28 w-40"
+  >
+    <ellipse cx="80" cy="98" rx="58" ry="8" className="fill-[#FFF0E0] dark:fill-[#261D15]" />
+    {/* Artisan gauche (casque + outil) */}
+    <path
+      d="M42 40C42 32.268 48.268 26 56 26C63.732 26 70 32.268 70 40H42Z"
+      fill="#FF7A00"
+    />
+    <rect x="39" y="38" width="34" height="4.5" rx="2.25" fill="#E56D00" />
+    <circle cx="56" cy="50" r="10.5" className="fill-[#F3C9A8] stroke-[#151515] dark:stroke-[#FFFFFF]" strokeWidth="2.2" />
+    <path
+      d="M36 92C36 77.641 44.954 67 56 67C67.046 67 76 77.641 76 92"
+      className="fill-[#FFFFFF] dark:fill-[#242424] stroke-[#151515] dark:stroke-[#FFFFFF]"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    />
+    <path d="M47 68V92M65 68V92" stroke="#FF7A00" strokeWidth="3" strokeLinecap="round" />
+    {/* Clé mécanique */}
+    <path
+      d="M27 64L39 76M24 61C22.5 59.5 22.5 57 24.5 55.5C26 54.5 28 54.8 29.5 56L27 58.5L29 60.5L31.5 58C32.7 59.5 33 61.5 32 63C30.5 65 28 65 27 64Z"
+      className="stroke-[#FF7A00]"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+
+    {/* Artisan droite (bâtiment / finition) */}
+    <circle cx="104" cy="48" r="11" className="fill-[#D79E78] stroke-[#151515] dark:stroke-[#FFFFFF]" strokeWidth="2.2" />
+    <path
+      d="M94 44C95.5 37 100 34 105 34C110 34 114.5 37.5 115 44"
+      className="stroke-[#151515] dark:stroke-[#FFFFFF]"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    />
+    <path
+      d="M84 92C84 76.536 92.954 66 104 66C115.046 66 124 76.536 124 92"
+      className="fill-[#FF7A00]/16 stroke-[#151515] dark:stroke-[#FFFFFF]"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    />
+    {/* Pinceau / outil droite */}
+    <rect x="125" y="54" width="6" height="15" rx="1.5" fill="#FF7A00" />
+    <path
+      d="M128 69V81"
+      className="stroke-[#151515] dark:stroke-[#FFFFFF]"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
+  onSearchSubmit,
+  onExploreSearch,
   onSelectProvider,
 }) => {
   const { t } = useSungaI18n();
@@ -193,13 +254,10 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
   return (
     <div className="mx-auto w-full max-w-2xl space-y-3 pb-4">
       <header className="bg-[#FFFFFF] dark:bg-[#151515] transition-colors">
-        {/* Identité SUNGA unique et sobre */}
+        {/* Identité SUNGA unique : logo officiel dans un carré aux coins arrondis de 32 px à côté du nom */}
         <div className="flex items-center justify-between pb-2">
-          <div className="flex items-center gap-2" aria-label="SUNGA">
-            <span
-              aria-hidden="true"
-              className="h-2.5 w-2.5 rounded-full bg-[#FF7A00]"
-            />
+          <div className="flex items-center gap-2.5" aria-label="SUNGA">
+            <SungaBrandMark sizePx={32} roundedClass="rounded-lg" />
             <span className="text-[1.0625rem] font-bold tracking-[0.14em] text-[#151515] dark:text-[#FFFFFF]">
               SUNGA
             </span>
@@ -232,56 +290,46 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
           ) : null}
         </div>
 
-        {/* Onglets Tous / Photos / Vidéos épurés */}
-        <nav
-          aria-label="Filtrer la galerie par format"
-          className="mt-1.5 grid grid-cols-3 items-center border-b border-[#E5E5E5]/70 dark:border-[#2E2E2E]"
-        >
-          {mediaFilterTabs.map((tab) => {
-            const isActive = mediaFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setMediaFilter(tab.id)}
-                aria-pressed={isActive}
-                className={`relative flex min-h-[38px] cursor-pointer items-center justify-center text-[0.875rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00] ${
-                  isActive
-                    ? 'font-bold text-[#FF7A00]'
-                    : 'font-medium text-[#151515] dark:text-[#FFFFFF] hover:text-[#FF7A00]'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {isActive ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-0 h-[2px] w-10 rounded-full bg-[#FF7A00]"
-                  />
-                ) : null}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Onglets Tous / Photos / Vidéos masqués tant qu'il n'y a aucune publication */}
+        {activePromotedItems.length > 0 ? (
+          <nav
+            aria-label="Filtrer la galerie par format"
+            className="mt-1.5 grid grid-cols-3 items-center border-b border-[#E5E5E5]/70 dark:border-[#2E2E2E]"
+          >
+            {mediaFilterTabs.map((tab) => {
+              const isActive = mediaFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setMediaFilter(tab.id)}
+                  aria-pressed={isActive}
+                  className={`relative flex min-h-[38px] cursor-pointer items-center justify-center text-[0.875rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00] ${
+                    isActive
+                      ? 'font-bold text-[#FF7A00]'
+                      : 'font-medium text-[#151515] dark:text-[#FFFFFF] hover:text-[#FF7A00]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {isActive ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0 h-[2px] w-10 rounded-full bg-[#FF7A00]"
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+        ) : null}
       </header>
 
-      {homeState === 'loading' ? (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="home-state-loading"
-          className="flex flex-col items-center justify-center px-4 py-16 text-center"
-        >
-          <RefreshCw
-            className="h-5 w-5 animate-spin text-[#FF7A00]"
-            aria-hidden="true"
-          />
-          <p className="mt-2.5 text-[0.875rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
-            {t.common.loading}
-          </p>
-        </div>
-      ) : null}
-
-      {homeState === 'error' ? (
+      <SungaLoadBoundary
+        loading={homeState === 'loading'}
+        mode="screen"
+        dataTestId="home-state-loading"
+      >
+        {homeState === 'error' ? (
         <div
           role="alert"
           data-testid="home-state-error"
@@ -305,18 +353,28 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
       {homeState === 'initial_empty' ? (
         <div
           data-testid="home-state-initial"
-          className="flex flex-col items-center justify-center px-4 py-16 text-center"
+          className="flex flex-col items-center justify-center px-4 py-14 text-center"
         >
-          <Compass
-            className="h-6 w-6 text-[#FF7A00]"
-            aria-hidden="true"
-          />
-          <p className="mt-2.5 text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-            {t.home.title}
+          <ArtisansIllustration />
+          <h2 className="mt-4 text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+            Trouvez le bon prestataire
+          </h2>
+          <p className="mt-1.5 max-w-xs text-[0.875rem] leading-5 text-[#6E6E6E] dark:text-[#A3A3A3]">
+            Les publications arrivent bientôt.
           </p>
-          <p className="mt-1 max-w-xs text-[0.8125rem] leading-5 text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Les publications à la une apparaîtront ici dès que le service est actif.
-          </p>
+          <button
+            type="button"
+            onClick={() => {
+              if (onExploreSearch) {
+                onExploreSearch();
+              } else {
+                onSearchSubmit?.('');
+              }
+            }}
+            className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] px-6 py-2.5 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+          >
+            Explorer les métiers
+          </button>
         </div>
       ) : null}
 
@@ -371,6 +429,7 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
           ) : null}
         </section>
       ) : null}
+      </SungaLoadBoundary>
 
       <WebFullscreenVideoModal
         target={fullscreenVideo}

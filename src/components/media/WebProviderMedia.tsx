@@ -7,6 +7,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { RealisationMediaItem } from '../../data/sungaMockData';
+import { SungaLoader } from '../SungaLoader';
 
 interface WebProviderImageProps {
   src?: string;
@@ -67,8 +68,10 @@ export const WebProviderImage: React.FC<WebProviderImageProps> = ({
       {status === 'loading' ? (
         <div
           aria-hidden="true"
-          className="absolute inset-0 animate-pulse bg-[#F6F6F6]"
-        />
+          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#F6F6F6]"
+        >
+          <SungaLoader variant="inline" />
+        </div>
       ) : null}
       <img
         src={src}
@@ -77,7 +80,7 @@ export const WebProviderImage: React.FC<WebProviderImageProps> = ({
         decoding="async"
         onLoad={() => setStatus('loaded')}
         onError={() => setStatus('error')}
-        className={`h-full w-full object-cover transition-opacity duration-200 ${
+        className={`h-full w-full object-cover transition-opacity duration-150 ${
           status === 'loaded' ? 'opacity-100' : 'opacity-0'
         }`}
       />
@@ -185,9 +188,7 @@ export const WebProviderVideoPreview: React.FC<WebProviderVideoPreviewProps> = (
 
       {isBuffering ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#151515]/35">
-          <span className="rounded-lg bg-[#151515]/80 px-2.5 py-1 text-[0.75rem] font-medium text-[#FFFFFF]">
-            Chargement vidéo...
-          </span>
+          <SungaLoader variant="button" label="Chargement vidéo" />
         </div>
       ) : null}
 

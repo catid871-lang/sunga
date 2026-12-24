@@ -23,6 +23,7 @@ import {
   WebProviderVideoPreview,
   WebRealisationGallery,
 } from '../media/WebProviderMedia';
+import { ProviderReputationSection } from '../../video';
 
 interface WebProviderDetailModalProps {
   provider: DemoProvider | null;
@@ -52,7 +53,7 @@ export const WebProviderDetailModal: React.FC<WebProviderDetailModalProps> = ({
   }, [provider?.id]);
 
   const isPromotedActive = useMemo(() => {
-    if (!provider) return false;
+    if (!provider || provider.isDemo === false) return false;
     return DEMO_PROMOTIONS.some(
       (promo) => promo.providerId === provider.id && isPromotionActive(promo),
     );
@@ -279,6 +280,13 @@ export const WebProviderDetailModal: React.FC<WebProviderDetailModalProps> = ({
                   </p>
                 </div>
               </div>
+
+              {provider.isDemo === false ? (
+                <ProviderReputationSection
+                  providerId={provider.id}
+                  isVerified={provider.isVerified}
+                />
+              ) : null}
             </div>
           ) : null}
 

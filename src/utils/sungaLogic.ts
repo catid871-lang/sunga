@@ -20,7 +20,7 @@ export type ProviderSortBy = 'relevance' | 'nearest' | 'rating' | 'price_asc';
 
 export interface ProviderSearchFilters {
   query: string;
-  categoryId: ServiceCategoryId | 'all';
+  categoryId: ServiceCategoryId | 'all' | (string & {});
   commune: string;
   quartier: string;
   minPriceFc: string;
@@ -74,11 +74,22 @@ export function filterAndSortProviders(
   const maxPrice = filters.maxPriceFc.trim() ? Number(filters.maxPriceFc) : null;
 
   const filtered = providers.filter((p) => {
-    if (filters.categoryId !== 'all' && p.categoryId !== filters.categoryId) {
-      return false;
+    if (filters.categoryId !== 'all') {
+      const matchesPrimary = p.categoryId === filters.categoryId;
+      const matchesService = Boolean(p.serviceCategoryIds?.includes(filters.categoryId));
+      if (!matchesPrimary && !matchesService) {
+        return false;
+      }
     }
-    if (filters.commune && p.commune.toLowerCase() !== filters.commune.toLowerCase()) {
-      return false;
+    if (filters.commune) {
+      const targetCommune = filters.commune.trim().toLowerCase();
+      const matchesPrimaryCommune = p.commune.toLowerCase() === targetCommune;
+      const matchesCoveredArea = Boolean(
+        p.coveredCommunes?.some((c) => c.toLowerCase() === targetCommune),
+      );
+      if (!matchesPrimaryCommune && !matchesCoveredArea) {
+        return false;
+      }
     }
     if (qQuartier && !p.quartier.toLowerCase().includes(qQuartier)) {
       return false;
@@ -99,7 +110,7 @@ export function filterAndSortProviders(
       return false;
     }
     if (q) {
-      const haystack = `${p.fullName} ${p.profession} ${p.commune} ${p.quartier} ${p.skills.join(' ')}`.toLowerCase();
+      const haystack = `${p.fullName} ${p.searchablePersonName ?? ''} ${p.profession} ${p.commune} ${(p.coveredCommunes ?? []).join(' ')} ${p.quartier} ${p.skills.join(' ')}`.toLowerCase();
       if (!haystack.includes(q)) {
         return false;
       }

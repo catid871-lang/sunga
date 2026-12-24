@@ -8,6 +8,7 @@ import {
   MissionServiceAdapter,
   SqlMissionStatus,
 } from './missionTypes';
+import { AccountType } from '../utils/authValidation';
 
 /**
  * Contrat d'architecture strictement conforme au schéma SQL local :
@@ -46,7 +47,7 @@ export interface SupabaseMissionParticipantProfileRow {
   commune: string | null;
   neighborhood: string | null;
   avatar_path: string | null;
-  account_type: string | null;
+  account_type: AccountType | null;
   role_in_mission: 'client' | 'provider' | 'other';
 }
 

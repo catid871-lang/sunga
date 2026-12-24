@@ -9,25 +9,28 @@ import {
   XCircle,
 } from 'lucide-react';
 import { MissionTimelineEvent } from '../../missions/missionTypes';
+import { SungaListReveal } from './SungaMotion';
 
 interface MissionTimelineProps {
   events: readonly MissionTimelineEvent[];
 }
 
-function getEventIcon(type: MissionTimelineEvent['type']) {
+function getEventVisual(type: MissionTimelineEvent['type']) {
   switch (type) {
     case 'request_created':
     case 'marked_awaiting':
       return {
         Icon: Clock,
-        tone: 'bg-[#F5F5F5] dark:bg-[#242424] text-[#151515] dark:text-[#FFFFFF]',
+        nodeClass:
+          'border-[#E2E2DE] bg-[#F8F8F7] text-[#3F3F3D] dark:border-[#343430] dark:bg-[#222220] dark:text-[#D4D4D0]',
       };
     case 'quote_sent':
     case 'quote_revised':
     case 'counter_offer_sent':
       return {
         Icon: FileText,
-        tone: 'bg-[#FFF4EB] dark:bg-[#2B1C11] text-[#FF7A00]',
+        nodeClass:
+          'border-[#F0CFAF] bg-[#FFF6EC] text-[#C85A00] dark:border-[#5C3616] dark:bg-[#2B1D12] dark:text-[#FF9838]',
       };
     case 'quote_accepted':
     case 'counter_offer_accepted':
@@ -36,30 +39,29 @@ function getEventIcon(type: MissionTimelineEvent['type']) {
     case 'dispute_resolved':
       return {
         Icon: CheckCircle2,
-        tone: 'bg-[#151515] dark:bg-[#FFFFFF] text-[#FFFFFF] dark:text-[#151515]',
+        nodeClass:
+          'border-[#151515] bg-[#151515] text-[#FFFFFF] dark:border-[#FFFFFF] dark:bg-[#FFFFFF] dark:text-[#151515]',
       };
     case 'mission_started':
       return {
         Icon: Wrench,
-        tone: 'bg-[#FF7A00] text-[#FFFFFF]',
+        nodeClass: 'border-[#FF7A00] bg-[#FF7A00] text-[#FFFFFF]',
       };
     case 'work_declared_completed':
       return {
         Icon: Send,
-        tone: 'bg-[#FFF4EB] dark:bg-[#2B1C11] text-[#FF7A00]',
+        nodeClass:
+          'border-[#F0CFAF] bg-[#FFF6EC] text-[#C85A00] dark:border-[#5C3616] dark:bg-[#2B1D12] dark:text-[#FF9838]',
       };
     case 'dispute_opened':
-      return {
-        Icon: AlertCircle,
-        tone: 'bg-[#FEF3F2] dark:bg-[#2D1615] text-[#B42318]',
-      };
     case 'quote_declined':
     case 'counter_offer_declined':
     case 'mission_declined':
     case 'mission_cancelled':
       return {
-        Icon: XCircle,
-        tone: 'bg-[#FEF3F2] dark:bg-[#2D1615] text-[#B42318]',
+        Icon: type === 'dispute_opened' ? AlertCircle : XCircle,
+        nodeClass:
+          'border-[#F0CBC8] bg-[#FDF5F4] text-[#A6281E] dark:border-[#4D2421] dark:bg-[#281615] dark:text-[#F89C95]',
       };
   }
 }
@@ -82,51 +84,68 @@ export const MissionTimeline: React.FC<MissionTimelineProps> = ({ events }) => {
 
   if (ordered.length === 0) {
     return (
-      <p className="py-2 text-[0.875rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-        Aucun événement enregistré.
+      <p className="py-3 text-[0.875rem] text-[#666664] dark:text-[#A3A3A0]">
+        Aucun événement enregistré pour cette mission.
       </p>
     );
   }
 
   return (
-    <ol className="relative space-y-4">
+    <ol className="relative space-y-0">
       {ordered.map((event, idx) => {
-        const { Icon, tone } = getEventIcon(event.type);
+        const { Icon, nodeClass } = getEventVisual(event.type);
         const isLast = idx === ordered.length - 1;
 
         return (
-          <li key={event.id} className="relative flex items-start gap-3">
-            {!isLast ? (
-              <span
-                aria-hidden="true"
-                className="absolute top-6 bottom-[-1rem] start-[11px] w-px bg-[#E5E5E5] dark:bg-[#2E2E2E]"
-              />
-            ) : null}
-
-            <span
-              className={`relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${tone}`}
+          <li key={event.id} className="relative">
+            <SungaListReveal
+              index={idx}
+              className="relative flex items-start gap-3.5 pb-5 last:pb-0"
             >
-              <Icon className="h-3 w-3" aria-hidden="true" />
-            </span>
-
-            <div className="min-w-0 flex-1 pb-0.5">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                <p className="text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-                  {event.label}
-                </p>
-                <span className="text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                  {formatMissionDateTime(event.timestamp)}
-                </span>
-              </div>
-              <p className="text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                {event.actorName} · {event.actorRole === 'client' ? 'Client' : 'Prestataire'}
-              </p>
-              {event.detail ? (
-                <p className="mt-1 text-[0.8125rem] leading-5 text-[#4A4A4A] dark:text-[#D4D4D4]">
-                  {event.detail}
-                </p>
+              {!isLast ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-7 bottom-0 start-[13px] w-px bg-[#E6E6E2] dark:bg-[#2C2C29]"
+                />
               ) : null}
-            </div>
+
+              <span
+                className={`relative z-10 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${nodeClass}`}
+              >
+                <Icon className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+
+              <div className={`min-w-0 flex-1 ${!isLast ? 'pb-1' : ''}`}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <p
+                    className={`text-[0.875rem] leading-snug ${
+                      isLast
+                        ? 'font-bold text-[#151515] dark:text-[#FFFFFF]'
+                        : 'font-semibold text-[#2E2E2C] dark:text-[#E2E2DE]'
+                    }`}
+                  >
+                    {event.label}
+                  </p>
+                  <time className="shrink-0 whitespace-nowrap text-[0.75rem] tabular-nums text-[#7A7A77] dark:text-[#91918D]">
+                    {formatMissionDateTime(event.timestamp)}
+                  </time>
+                </div>
+
+                <p className="mt-0.5 text-[0.75rem] font-medium text-[#666664] dark:text-[#A3A3A0]">
+                  {event.actorName}
+                  <span className="mx-1.5 text-[#C7C7C3] dark:text-[#555552]" aria-hidden="true">
+                    ·
+                  </span>
+                  {event.actorRole === 'client' ? 'Client' : 'Prestataire'}
+                </p>
+
+                {event.detail ? (
+                  <p className="mt-1.5 rounded-xl bg-[#F8F8F7] px-3 py-2 text-[0.8125rem] leading-relaxed text-[#3F3F3D] dark:bg-[#1E1E1D] dark:text-[#D4D4D0]">
+                    {event.detail}
+                  </p>
+                ) : null}
+              </div>
+            </SungaListReveal>
           </li>
         );
       })}

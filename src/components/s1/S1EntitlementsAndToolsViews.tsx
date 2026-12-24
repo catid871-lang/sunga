@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
-  Bell,
   Calendar,
   CheckCircle2,
   Clock,
@@ -12,6 +11,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
+import { SungaBrandMark } from '../SungaBrandMark';
 import { AccountType } from '../../utils/authValidation';
 import {
   canConfigureAbsenceMessage,
@@ -723,19 +723,41 @@ export const S1AbsenceMessageScreen: React.FC<{
 }) => {
   const [enabled, setEnabled] = useState(initialSettings.enabled);
   const [message, setMessage] = useState(initialSettings.message);
-  const [availableFrom, setAvailableFrom] = useState(initialSettings.availableFrom ?? '');
-  const [availableUntil, setAvailableUntil] = useState(initialSettings.availableUntil ?? '');
+  const [availableFrom, setAvailableFrom] = useState(
+    initialSettings.scheduleStart ?? initialSettings.availableFrom ?? '',
+  );
+  const [availableUntil, setAvailableUntil] = useState(
+    initialSettings.scheduleEnd ?? initialSettings.availableUntil ?? '',
+  );
+
+  React.useEffect(() => {
+    setEnabled(initialSettings.enabled);
+    setMessage(initialSettings.message);
+    setAvailableFrom(initialSettings.scheduleStart ?? initialSettings.availableFrom ?? '');
+    setAvailableUntil(initialSettings.scheduleEnd ?? initialSettings.availableUntil ?? '');
+  }, [
+    initialSettings.enabled,
+    initialSettings.message,
+    initialSettings.scheduleStart,
+    initialSettings.scheduleEnd,
+    initialSettings.availableFrom,
+    initialSettings.availableUntil,
+  ]);
 
   const access = canConfigureAbsenceMessage(accountType, entitlements, new Date());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!access.allowed || isSaving) return;
+    const cleanStart = availableFrom.trim() || null;
+    const cleanEnd = availableUntil.trim() || null;
     await onSaveSettings({
       enabled,
       message,
-      availableFrom: availableFrom.trim() || null,
-      availableUntil: availableUntil.trim() || null,
+      scheduleStart: cleanStart,
+      scheduleEnd: cleanEnd,
+      availableFrom: cleanStart,
+      availableUntil: cleanEnd,
     });
   };
 
@@ -895,9 +917,7 @@ export const S1NotificationsScreen: React.FC<{
   return (
     <section className="rounded-2xl border-[1.5px] border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-5 space-y-4">
       <div className="flex items-center gap-2.5 border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#151515] text-[#FF7A00]">
-          <Bell className="h-5 w-5" aria-hidden="true" />
-        </div>
+        <SungaBrandMark sizePx={40} roundedClass="rounded-xl" />
         <div>
           <h2 className="text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
             Notifications SUNGA ONE

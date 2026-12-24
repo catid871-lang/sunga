@@ -27,6 +27,8 @@ import {
 import { UserDisplayName } from '../UserDisplayName';
 import { ChatCorrespondentPanel } from './ChatCorrespondentPanel';
 import { WebMessageBubble } from './WebMessageBubble';
+import { SungaLoader } from '../SungaLoader';
+import { classifySystemError, useSystemState } from '../../systemStates';
 
 interface WebChatConversationViewProps {
   conversation: DemoConversation;
@@ -111,7 +113,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
 
   useEffect(() => {
     if (!inlineNotice) return;
-    const timer = window.setTimeout(() => setInlineNotice(null), 3500);
+    const timer = window.setTimeout(() => setInlineNotice(null), 5500);
     return () => window.clearTimeout(timer);
   }, [inlineNotice]);
 
@@ -158,6 +160,26 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   }, [draftMessage]);
 
   const isRemote = conversation.dataSource === 'supabase_remote';
+  const { showState, clearState } = useSystemState();
+
+  const reportFileValidationState = (fileName: string, errMessage: string) => {
+    const classified = classifySystemError(errMessage, { scope: 'upload' });
+    if (
+      classified.kind === 'system_state' &&
+      (classified.stateId === 'file_too_large' ||
+        classified.stateId === 'unsupported_format')
+    ) {
+      showState(classified.stateId, {
+        fileName,
+        onPrimary: () => {
+          clearState(classified.stateId);
+          fileInputRef.current?.click();
+        },
+        secondaryLabel: 'Annuler',
+        onSecondary: () => clearState(classified.stateId),
+      });
+    }
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
@@ -169,7 +191,9 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
       if (isRemote) {
         const remoteCheck = validateRemoteChatFile(file);
         if (!remoteCheck.valid) {
-          setInlineNotice(remoteCheck.error || 'Fichier refusé.');
+          const msg = remoteCheck.error || 'Fichier refusé.';
+          setInlineNotice(msg);
+          reportFileValidationState(file.name, msg);
           continue;
         }
         nextFiles.push(file);
@@ -177,6 +201,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
       const res = await prepareLocalAttachment(file);
       if (res.error && !isRemote) {
         setInlineNotice(res.error);
+        reportFileValidationState(file.name, res.error);
       } else if (res.attachment) {
         nextItems.push(
           isRemote ? { ...res.attachment, uploadStatus: 'pending_upload' } : res.attachment,
@@ -348,9 +373,13 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
               type="button"
               disabled={isLoadingOlder}
               onClick={onLoadOlderMessages}
-              className="cursor-pointer rounded-full bg-[#F3F3F3] px-3.5 py-1 text-[0.75rem] font-semibold text-[#151515] hover:bg-[#E5E5E5] disabled:opacity-60 dark:bg-[#242424] dark:text-[#FFFFFF]"
+              className="inline-flex min-h-[32px] cursor-pointer items-center justify-center gap-2 rounded-full bg-[#F3F3F3] px-3.5 py-1 text-[0.75rem] font-semibold text-[#151515] hover:bg-[#E5E5E5] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#242424] dark:text-[#FFFFFF]"
             >
-              {isLoadingOlder ? 'Chargement…' : 'Charger les messages précédents'}
+              {isLoadingOlder ? (
+                <SungaLoader variant="inline" label="Chargement des messages précédents" />
+              ) : (
+                'Charger les messages précédents'
+              )}
             </button>
           </div>
         ) : null}

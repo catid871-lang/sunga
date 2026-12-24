@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader2 } from 'lucide-react';
+import { SungaLoader, useDelayedLoading } from './SungaLoader';
 
 interface WebPrimaryButtonProps {
   label: string;
@@ -20,6 +20,7 @@ export const WebPrimaryButton: React.FC<WebPrimaryButtonProps> = ({
   onClick,
 }) => {
   const isInactive = disabled || loading;
+  const showLoader = useDelayedLoading(loading);
 
   return (
     <button
@@ -30,12 +31,14 @@ export const WebPrimaryButton: React.FC<WebPrimaryButtonProps> = ({
       className={`flex min-h-[54px] w-full items-center justify-center rounded-2xl px-5 py-3.5 font-['Manrope',sans-serif] text-[16px] font-bold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#151515] dark:focus-visible:outline-[#FFFFFF] ${
         disabled && !loading
           ? 'cursor-not-allowed bg-[#EFEFEF] dark:bg-[#2A2A2D] text-[#8E8E93] dark:text-[#737378]'
-          : 'cursor-pointer bg-[#FF7A00] text-[#FFFFFF] hover:bg-[#E86E00] active:bg-[#D96600]'
+          : loading
+            ? 'cursor-not-allowed bg-[#FF7A00] text-[#FFFFFF] opacity-90'
+            : 'cursor-pointer bg-[#FF7A00] text-[#FFFFFF] hover:bg-[#E86E00] active:bg-[#D96600]'
       }`}
     >
-      {loading ? (
+      {loading && showLoader ? (
         <span className="flex items-center gap-2">
-          <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+          <SungaLoader variant="button" delayMs={0} />
           <span>{loadingLabel}</span>
         </span>
       ) : (
