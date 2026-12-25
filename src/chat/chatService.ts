@@ -3,14 +3,17 @@ import {
   ChatRealtimeAdapter,
   ChatRealtimeSubscriptionOptions,
   localNoopChatRealtimeAdapter,
+  MessageTranslationSubscriptionOptions,
 } from './chatRealtime';
 import {
   ChatOperationResult,
   ChatServiceAdapter,
   CreateDirectConversationInput,
   LoadMessagesInput,
+  LoadMessageTranslationsInput,
   SendMessageInput,
 } from './chatTypes';
+import { MessageTranslationMap } from './sungaLingua';
 
 export interface ChatApplicationService {
   readonly mode: 'local' | 'supabase_remote';
@@ -29,7 +32,13 @@ export interface ChatApplicationService {
   markConversationAsRead: ChatServiceAdapter['markConversationAsRead'];
   setConversationMuted: ChatServiceAdapter['setConversationMuted'];
   getAttachmentSignedUrl: ChatServiceAdapter['getAttachmentSignedUrl'];
+  loadMessageTranslations: (
+    input: LoadMessageTranslationsInput,
+  ) => Promise<ChatOperationResult<MessageTranslationMap>>;
   subscribeToConversation: ChatRealtimeAdapter['subscribeToConversation'];
+  subscribeToMessageTranslations: (
+    options: MessageTranslationSubscriptionOptions,
+  ) => ReturnType<ChatRealtimeAdapter['subscribeToConversation']>;
 }
 
 /**
@@ -75,6 +84,13 @@ export function createChatApplicationService(
       return adapter.getAttachmentSignedUrl(params);
     },
 
+    async loadMessageTranslations(input) {
+      if (!adapter.loadMessageTranslations) {
+        return { success: true, data: {} };
+      }
+      return adapter.loadMessageTranslations(input);
+    },
+
     subscribeToConversation(options: ChatRealtimeSubscriptionOptions) {
       if (!adapter.capabilities.supportsRealtime) {
         return localNoopChatRealtimeAdapter.subscribeToConversation({
@@ -83,6 +99,19 @@ export function createChatApplicationService(
         });
       }
       return realtimeAdapter.subscribeToConversation(options);
+    },
+
+    subscribeToMessageTranslations(options: MessageTranslationSubscriptionOptions) {
+      if (
+        !adapter.capabilities.supportsRealtime ||
+        !realtimeAdapter.subscribeToMessageTranslations
+      ) {
+        return localNoopChatRealtimeAdapter.subscribeToMessageTranslations!({
+          ...options,
+          isPublicationEnabled: false,
+        });
+      }
+      return realtimeAdapter.subscribeToMessageTranslations(options);
     },
   };
 }

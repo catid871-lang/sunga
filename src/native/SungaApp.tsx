@@ -19,6 +19,7 @@ import {
   clearPendingRegistrationDraft,
   isProfileFinalizationInFlight,
   loadPendingRegistrationDraft,
+  persistPreferredLanguageToSupabase,
   resolveAuthenticatedAccountRegistration,
   SignedInProfileSnapshot,
 } from '../services/registrationService';
@@ -161,11 +162,33 @@ function buildNativeProfileFromSeed(
 const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
   initialFlow = 'login',
 }) => {
-  const { setLanguage } = useSungaI18n();
+  const { setLanguage, registerRemoteSyncHandler } = useSungaI18n();
   const [flow, setFlow] = useState<RootFlow>(initialFlow);
   const [activeTab, setActiveTab] = useState<MainTabId>('home');
 
   const [profile, setProfile] = useState<UserProfileState>(DEFAULT_DEMO_PROFILE);
+  const profileSyncRef = useRef<{ authUserId?: string | null; isVisitor?: boolean }>({
+    authUserId: profile.authUserId,
+    isVisitor: profile.isVisitor,
+  });
+  useEffect(() => {
+    profileSyncRef.current = {
+      authUserId: profile.authUserId,
+      isVisitor: profile.isVisitor,
+    };
+  }, [profile.authUserId, profile.isVisitor]);
+  useEffect(() => {
+    registerRemoteSyncHandler(async (code) => {
+      setProfile((prev) =>
+        prev.preferredLanguage === code ? prev : { ...prev, preferredLanguage: code },
+      );
+      const { authUserId, isVisitor } = profileSyncRef.current;
+      if (authUserId && !isVisitor) {
+        await persistPreferredLanguageToSupabase(authUserId, code);
+      }
+    });
+    return () => registerRemoteSyncHandler(null);
+  }, [registerRemoteSyncHandler]);
   const [searchFilters, setSearchFilters] = useState<ProviderSearchFilters>(
     INITIAL_SEARCH_FILTERS,
   );
@@ -216,7 +239,7 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
 
         if (res.status === 'ready' && res.snapshot) {
           setProfile((prev) => hydrateNativeProfileFromSnapshot(prev, res.snapshot!));
-          void setLanguage(res.snapshot.preferredLanguage);
+          void setLanguage(res.snapshot.preferredLanguage, { skipRemoteSync: true });
           setProfileResolutionError(null);
           return res.snapshot.accountType;
         }
@@ -422,7 +445,7 @@ const SungaAppContent: React.FC<{ initialFlow?: RootFlow }> = ({
         onRegisterSuccess={(seed) => {
           setProfileResolutionError(null);
           setProfile((prev) => buildNativeProfileFromSeed(prev, seed));
-          void setLanguage(seed.preferredLanguage);
+          void setLanguage(seed.preferredLanguage, { skipRemoteSync: true });
           // Redirection selon le rôle : Client -> Accueil ; Prestataire -> Espace Profil professionnel
           setActiveTab(seed.accountType === 'provider' ? 'profile' : 'home');
           setFlow('main');

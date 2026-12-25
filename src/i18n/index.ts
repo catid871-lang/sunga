@@ -1,91 +1,127 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { loadSavedLanguage, saveLanguage } from '../utils/settingsPreferences';
-import { getLanguageMeta, LanguageMeta, SUNGA_LANGUAGES } from './languages';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { loadSavedLanguageRaw, saveLanguage } from '../utils/settingsPreferences';
+import {
+  formatCurrencyCDF,
+  formatDateLocale,
+  formatNumberLocale,
+  formatRelativeTimeLocale,
+  formatTimeLocale,
+} from './formatters';
+import {
+  getLanguageMeta,
+  LanguageMeta,
+  normalizeLanguageCode,
+  SUNGA_LANGUAGES,
+} from './languages';
 import { fr } from './locales/fr';
 import { kg } from './locales/kg';
 import { ln } from './locales/ln';
 import { lua } from './locales/lua';
 import { sw } from './locales/sw';
 import { en } from './locales/en';
-import {
-  ar,
-  bn,
-  de,
-  el,
-  es,
-  fil,
-  hi,
-  id,
-  it,
-  ja,
-  ko,
-  nl,
-  pl,
-  pt,
-  ro,
-  ru,
-  tr,
-  ur,
-  zhHans,
-} from './locales/otherLocales';
-import { SungaTranslations } from './types';
+import { de, es, it, nl, pt } from './locales/intlEuropeA';
+import { bn, hi, ja, ko, zhHans } from './locales/intlAsia';
+import { ar, id, ru, tr, ur } from './locales/intlRtlAndEast';
+import { el, fil, pl, ro } from './locales/intlEuropeB';
+import { enExt, frExt, kgExt, lnExt, luaExt, swExt } from './locales/extCongoleseEn';
+import { deExt, esExt, itExt, nlExt, ptExt, trExt } from './locales/extIntlA';
+import { bnExt, filExt, hiExt, idExt, jaExt, koExt, zhHansExt } from './locales/extIntlB';
+import { arExt, elExt, plExt, roExt, ruExt, urExt } from './locales/extIntlC';
+import { SungaBaseTranslations, SungaTranslations, SungaUiExtension } from './types';
 
 export * from './languages';
 export * from './types';
+export * from './formatters';
+
+function composeLocale(
+  base: SungaBaseTranslations,
+  ext: SungaUiExtension,
+): SungaTranslations {
+  return { ...base, ...ext };
+}
 
 export const SUNGA_TRANSLATION_RESOURCES: Record<string, SungaTranslations> = {
-  fr,
-  ln,
-  kg,
-  sw,
-  lua,
-  en,
-  es,
-  de,
-  pt,
-  it,
-  nl,
-  'zh-Hans': zhHans,
-  ja,
-  ko,
-  hi,
-  bn,
-  ur,
-  ar,
-  tr,
-  ru,
-  id,
-  fil,
-  ro,
-  pl,
-  el,
+  fr: composeLocale(fr, frExt),
+  ln: composeLocale(ln, lnExt),
+  kg: composeLocale(kg, kgExt),
+  sw: composeLocale(sw, swExt),
+  lua: composeLocale(lua, luaExt),
+  en: composeLocale(en, enExt),
+  es: composeLocale(es, esExt),
+  de: composeLocale(de, deExt),
+  pt: composeLocale(pt, ptExt),
+  it: composeLocale(it, itExt),
+  nl: composeLocale(nl, nlExt),
+  'zh-Hans': composeLocale(zhHans, zhHansExt),
+  ja: composeLocale(ja, jaExt),
+  ko: composeLocale(ko, koExt),
+  hi: composeLocale(hi, hiExt),
+  bn: composeLocale(bn, bnExt),
+  ur: composeLocale(ur, urExt),
+  ar: composeLocale(ar, arExt),
+  tr: composeLocale(tr, trExt),
+  ru: composeLocale(ru, ruExt),
+  id: composeLocale(id, idExt),
+  fil: composeLocale(fil, filExt),
+  ro: composeLocale(ro, roExt),
+  pl: composeLocale(pl, plExt),
+  el: composeLocale(el, elExt),
 };
+
+export interface SetLanguageOptions {
+  /**
+   * Utilisé lors de l'hydratation depuis Supabase afin d'éviter un UPDATE redondant.
+   */
+  skipRemoteSync?: boolean;
+}
+
+export type RemoteLanguageSyncHandler = (code: string) => void | Promise<void>;
 
 interface I18nContextValue {
   language: string;
   meta: LanguageMeta;
   t: SungaTranslations;
-  setLanguage: (code: string) => Promise<void>;
+  setLanguage: (code: string, options?: SetLanguageOptions) => Promise<void>;
+  registerRemoteSyncHandler: (handler: RemoteLanguageSyncHandler | null) => void;
   languages: readonly LanguageMeta[];
   isRTL: boolean;
+  formatDate: (input: Date | string | number, options?: Intl.DateTimeFormatOptions) => string;
+  formatTime: (input: Date | string | number) => string;
+  formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string;
+  formatCurrency: (amount: number) => string;
+  formatRelativeTime: (input: Date | string | number, nowMs?: number) => string;
 }
+
+const DEFAULT_FR = SUNGA_TRANSLATION_RESOURCES.fr;
 
 const I18nContext = createContext<I18nContextValue>({
   language: 'fr',
   meta: getLanguageMeta('fr'),
-  t: fr,
+  t: DEFAULT_FR,
   setLanguage: async () => {},
+  registerRemoteSyncHandler: () => {},
   languages: SUNGA_LANGUAGES,
   isRTL: false,
+  formatDate: (input, options) => formatDateLocale(input, 'fr', options),
+  formatTime: (input) => formatTimeLocale(input, 'fr'),
+  formatNumber: (value, options) => formatNumberLocale(value, 'fr', options),
+  formatCurrency: (amount) => formatCurrencyCDF(amount, 'fr'),
+  formatRelativeTime: (input, nowMs) => formatRelativeTimeLocale(input, 'fr', nowMs),
 });
 
 function detectInitialLanguage(): string {
   if (typeof navigator !== 'undefined' && navigator.language) {
-    const raw = navigator.language.toLowerCase();
-    for (const l of SUNGA_LANGUAGES) {
-      if (raw.startsWith(l.code.toLowerCase())) {
-        return l.code;
-      }
+    const normalized = normalizeLanguageCode(navigator.language);
+    if (SUNGA_TRANSLATION_RESOURCES[normalized]) {
+      return normalized;
     }
   }
   return 'fr';
@@ -95,10 +131,11 @@ export const SungaI18nProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [language, setLanguageState] = useState<string>('fr');
+  const remoteSyncRef = useRef<RemoteLanguageSyncHandler | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    loadSavedLanguage().then((saved) => {
+    loadSavedLanguageRaw().then((saved) => {
       if (!mounted) return;
       if (saved && SUNGA_TRANSLATION_RESOURCES[saved]) {
         setLanguageState(saved);
@@ -115,42 +152,104 @@ export const SungaI18nProvider: React.FC<{ children: React.ReactNode }> = ({
   const meta = useMemo(() => getLanguageMeta(language), [language]);
 
   const t = useMemo(() => {
-    return SUNGA_TRANSLATION_RESOURCES[language] || fr;
+    return SUNGA_TRANSLATION_RESOURCES[language] || DEFAULT_FR;
   }, [language]);
 
-  const changeLanguage = async (nextCode: string) => {
-    if (!SUNGA_TRANSLATION_RESOURCES[nextCode]) {
-      console.warn(`[i18n] Langue non supportée: ${nextCode}`);
-      return;
-    }
-    setLanguageState(nextCode);
-    await saveLanguage(nextCode);
-  };
+  const registerRemoteSyncHandler = useCallback(
+    (handler: RemoteLanguageSyncHandler | null) => {
+      remoteSyncRef.current = handler;
+    },
+    [],
+  );
+
+  const changeLanguage = useCallback(
+    async (nextCode: string, options?: SetLanguageOptions) => {
+      const normalized = SUNGA_TRANSLATION_RESOURCES[nextCode]
+        ? nextCode
+        : normalizeLanguageCode(nextCode);
+      if (!SUNGA_TRANSLATION_RESOURCES[normalized]) {
+        console.warn(`[i18n] Langue non supportée: ${nextCode}`);
+        return;
+      }
+      setLanguageState(normalized);
+      await saveLanguage(normalized);
+      if (!options?.skipRemoteSync && remoteSyncRef.current) {
+        try {
+          await remoteSyncRef.current(normalized);
+        } catch {
+          // La préférence reste enregistrée localement même si la synchro réseau échoue.
+        }
+      }
+    },
+    [],
+  );
 
   const isRTL = meta.isRTL;
 
-  // Appliquer la direction du document html si sur le web
+  // Appliquer immédiatement la direction et la langue sur la racine HTML
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.dir = isRTL ? 'rtl' : 'ltr';
       document.documentElement.lang = language;
+      document.documentElement.dataset.sungaLang = language;
     }
   }, [isRTL, language]);
 
-  return React.createElement(
-    I18nContext.Provider,
-    {
-      value: {
-        language,
-        meta,
-        t,
-        setLanguage: changeLanguage,
-        languages: SUNGA_LANGUAGES,
-        isRTL,
-      },
-    },
-    children,
+  const formatDate = useCallback(
+    (input: Date | string | number, options?: Intl.DateTimeFormatOptions) =>
+      formatDateLocale(input, language, options),
+    [language],
   );
+  const formatTime = useCallback(
+    (input: Date | string | number) => formatTimeLocale(input, language),
+    [language],
+  );
+  const formatNumber = useCallback(
+    (value: number, options?: Intl.NumberFormatOptions) =>
+      formatNumberLocale(value, language, options),
+    [language],
+  );
+  const formatCurrency = useCallback(
+    (amount: number) => formatCurrencyCDF(amount, language),
+    [language],
+  );
+  const formatRelativeTime = useCallback(
+    (input: Date | string | number, nowMs?: number) =>
+      formatRelativeTimeLocale(input, language, nowMs),
+    [language],
+  );
+
+  const value = useMemo<I18nContextValue>(
+    () => ({
+      language,
+      meta,
+      t,
+      setLanguage: changeLanguage,
+      registerRemoteSyncHandler,
+      languages: SUNGA_LANGUAGES,
+      isRTL,
+      formatDate,
+      formatTime,
+      formatNumber,
+      formatCurrency,
+      formatRelativeTime,
+    }),
+    [
+      language,
+      meta,
+      t,
+      changeLanguage,
+      registerRemoteSyncHandler,
+      isRTL,
+      formatDate,
+      formatTime,
+      formatNumber,
+      formatCurrency,
+      formatRelativeTime,
+    ],
+  );
+
+  return React.createElement(I18nContext.Provider, { value }, children);
 };
 
 export function useSungaI18n(): I18nContextValue {

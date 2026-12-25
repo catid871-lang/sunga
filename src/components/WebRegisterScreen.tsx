@@ -44,7 +44,7 @@ import { WebPrimaryButton } from './WebPrimaryButton';
 
 export interface RegisterSuccessSeed {
   authUserId: string;
-  preferredLanguage: RegistrationLanguageCode;
+  preferredLanguage: string;
   accountType: AccountType;
   lastName: string;
   middleName: string;

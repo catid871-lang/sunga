@@ -22,6 +22,7 @@ import {
 } from '../media/WebFullscreenVideoModal';
 import { WebShowcaseCard } from './WebShowcaseCard';
 import { SungaLoadBoundary } from '../SungaLoader';
+import { EditorialHomeZone } from '../editorial/EditorialHomeZone';
 
 interface WebHomeScreenProps {
   firstName?: string;
@@ -124,11 +125,11 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
       const errMsg = provRes.error ?? promoRes.error ?? null;
       setLoadError(errMsg);
     } catch {
-      setLoadError('Impossible de charger le fil pour le moment.');
+      setLoadError(t.ui.homeLoadError);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [t.ui.homeLoadError]);
 
   useEffect(() => {
     let active = true;
@@ -146,7 +147,7 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
         setLoadError(provRes.error ?? promoRes.error ?? null);
       } catch {
         if (!active) return;
-        setLoadError('Impossible de charger le fil pour le moment.');
+        setLoadError(t.ui.homeLoadError);
       } finally {
         if (active) setIsLoading(false);
       }
@@ -155,7 +156,7 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [t.ui.homeLoadError]);
 
   // Règle commerciale absolue : uniquement les prestataires avec mise en avant payée, active et dans la période valide
   const activePromotedItems = useMemo(
@@ -253,6 +254,7 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-3 pb-4">
+      <EditorialHomeZone audience="client" />
       <header className="bg-[#FFFFFF] dark:bg-[#151515] transition-colors">
         {/* Identité SUNGA unique : logo officiel dans un carré aux coins arrondis de 32 px à côté du nom */}
         <div className="flex items-center justify-between pb-2">
@@ -345,7 +347,7 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
             className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00]"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Réessayer</span>
+            <span>{t.ui.retry}</span>
           </button>
         </div>
       ) : null}
@@ -357,10 +359,10 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
         >
           <ArtisansIllustration />
           <h2 className="mt-4 text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-            Trouvez le bon prestataire
+            {t.home.title}
           </h2>
           <p className="mt-1.5 max-w-xs text-[0.875rem] leading-5 text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Les publications arrivent bientôt.
+            {t.home.noResults}
           </p>
           <button
             type="button"
@@ -373,7 +375,7 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
             }}
             className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] px-6 py-2.5 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
           >
-            Explorer les métiers
+            {t.nav.search}
           </button>
         </div>
       ) : null}

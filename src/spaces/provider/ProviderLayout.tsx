@@ -4,7 +4,13 @@ import {
   DemoProvider,
   UserProfileState,
 } from '../../data/sungaMockData';
-import { ChatAttachment, ChatReplyPreview } from '../../chat';
+import {
+  ChatAttachment,
+  ChatReplyPreview,
+  MessageTranslationMap,
+  SungaGuardSendOutcome,
+  SungaGuardSuspensionInfo,
+} from '../../chat';
 import { QrResolvedProfile } from '../../qr';
 import { MissionParticipant, MissionRecord } from '../../missions/missionTypes';
 import { S1AbsenceSettingsRecord } from '../../utils/sungaOneRules';
@@ -62,6 +68,9 @@ export interface ProviderLayoutProps {
   chatLoaded: boolean;
   chatLoadError: string | null;
   chatActionError: string | null;
+  messageTranslations?: MessageTranslationMap;
+  messagingSuspension?: SungaGuardSuspensionInfo | null;
+  onMessagingSuspensionExpired?: () => void;
   onDismissChatActionError: () => void;
   onRetryLoadChat: () => void;
   onLoadOlderMessages: (conversationId: string, cursor: string) => void;
@@ -73,7 +82,8 @@ export interface ProviderLayoutProps {
     attachments?: readonly ChatAttachment[],
     replyTo?: ChatReplyPreview | null,
     rawFiles?: readonly File[],
-  ) => void;
+    clientRequestId?: string,
+  ) => Promise<SungaGuardSendOutcome | void> | SungaGuardSendOutcome | void;
   onMarkChatAsRead: (id: string) => void;
   onToggleArchive: (id: string, archived: boolean) => void;
   onDeleteConversation?: (id: string) => void;
@@ -114,6 +124,9 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
   chatLoaded,
   chatLoadError,
   chatActionError,
+  messageTranslations,
+  messagingSuspension,
+  onMessagingSuspensionExpired,
   onDismissChatActionError,
   onRetryLoadChat,
   onLoadOlderMessages,
@@ -156,6 +169,18 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
   const [workspaceWarnings, setWorkspaceWarnings] = useState<string[]>([]);
   const [s1ModalScreen, setS1ModalScreen] = useState<S1ScreenId | null>(null);
   const [isRealisationsOpen, setIsRealisationsOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleRealisationsClose = () => {
+      setIsRealisationsOpen(false);
+      onSelectRoute('dashboard');
+    };
+    window.addEventListener('realisations:close', handleRealisationsClose);
+    return () => {
+      window.removeEventListener('realisations:close', handleRealisationsClose);
+    };
+  }, [onSelectRoute]);
 
   useEffect(() => {
     let active = true;
@@ -229,6 +254,8 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
       } text-[#151515] dark:text-[#FFFFFF] transition-colors`}
       dir={isRTL ? 'rtl' : 'ltr'}
     >
+      {!isRealisationsOpen ? (
+        <>
       <WebBackgroundEffects />
 
       <main
@@ -238,23 +265,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
             : 'relative mx-auto w-full max-w-5xl px-4 pt-3.5 sm:px-6 sm:pt-5'
         }
       >
-        <SungaScreenTransition transitionKey={isRealisationsOpen ? 'realisations' : safeRoute}>
-        {isRealisationsOpen ? (
-          <ProviderRealisationsScreen
-            providerId={profile.authUserId ?? null}
-            providerRole={role}
-            providerName={
-              profile.providerDetails.displayName ||
-              [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
-              'Prestataire SUNGA'
-            }
-            providerAvatarUrl={profile.avatarPublicUrl ?? null}
-            availableServices={services.map((s) => ({ id: s.id, title: s.title }))}
-            onBack={() => setIsRealisationsOpen(false)}
-            onRequireLogin={onSignOut}
-          />
-        ) : null}
-
+        <SungaScreenTransition transitionKey={safeRoute}>
         {!isRealisationsOpen && safeRoute === 'dashboard' ? (
           showSetupAssistant ? (
             <WebProviderSetupAssistant
@@ -352,6 +363,9 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
             isLoading={!chatLoaded}
             loadError={chatLoadError}
             actionError={chatActionError}
+            translationsByMessageId={messageTranslations}
+            activeSuspension={messagingSuspension}
+            onSuspensionExpired={onMessagingSuspensionExpired}
             onDismissActionError={onDismissChatActionError}
             onRetryLoad={onRetryLoadChat}
             onOpenConversation={onOpenConversation}
@@ -403,6 +417,8 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
         ) : null}
         </SungaScreenTransition>
       </main>
+        </>
+      ) : null}
 
       {toastMessage ? (
         <div
@@ -422,7 +438,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
         </div>
       ) : null}
 
-      {!isInActiveConversation ? (
+      {!isInActiveConversation && !isRealisationsOpen ? (
         <ProviderNavigation
           activeRoute={safeRoute === 'settings' ? null : safeRoute}
           onSelectRoute={(next) => {
@@ -434,6 +450,25 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
           }}
           unreadChatCount={unreadChatCount}
           pendingMissionsCount={pendingMissionsCount}
+        />
+      ) : null}
+
+      {isRealisationsOpen ? (
+        <ProviderRealisationsScreen
+          providerId={profile.authUserId ?? null}
+          providerRole={role}
+          providerName={
+            profile.providerDetails.displayName ||
+            [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
+            'Prestataire SUNGA'
+          }
+          providerAvatarUrl={profile.avatarPublicUrl ?? null}
+          availableServices={services.map((s) => ({ id: s.id, title: s.title }))}
+          onBack={() => {
+            setIsRealisationsOpen(false);
+            onSelectRoute('dashboard');
+          }}
+          onRequireLogin={onSignOut}
         />
       ) : null}
 

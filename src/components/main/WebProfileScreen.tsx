@@ -12,11 +12,11 @@ import {
   Film,
   Heart,
   Layers,
+  LogOut,
   QrCode,
   RefreshCw,
   ScanLine,
   ShieldCheck,
-  Sparkles,
   Star,
   User,
   X,
@@ -28,6 +28,7 @@ import {
   DemoProvider,
   UserProfileState,
 } from '../../data/sungaMockData';
+import { isSupabaseConfigured } from '../../services/supabaseClient';
 import { useMissions } from '../../missions/MissionContext';
 import { formatPhoneDisplay, sanitizePhoneDigits } from '../../utils/authValidation';
 import {
@@ -38,6 +39,7 @@ import {
 } from '../../utils/sungaLogic';
 import { S1ScreenId, WebS1CenterScreen } from './S1CenterComponents';
 import { SungaOneBrand } from '../SungaOneBrand';
+import { ProviderPublicProfileView } from '../profile/ProviderPublicProfileView';
 import { WebProfileHeader } from './WebProfileHeader';
 import {
   ProfileQrCodeSubPage,
@@ -194,16 +196,6 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   const [errors, setErrors] = useState<ProfileEditValidationErrors>({});
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
-  const [isPublishingOpen, setIsPublishingOpen] = useState(false);
-  const [pubTitle, setPubTitle] = useState('');
-  const [pubCategory, setPubCategory] = useState(
-    profile.providerDetails.mainProfession || 'Plomberie',
-  );
-  const [pubDescription, setPubDescription] = useState('');
-  const [pubPrice, setPubPrice] = useState('');
-  const [pubCommune, setPubCommune] = useState(profile.commune || 'Gombe');
-  const [pubError, setPubError] = useState<string | null>(null);
-
   const screenState = resolveProfileScreenState({
     isLoading,
     loadError,
@@ -262,41 +254,6 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
     onUpdateProfile(safeDraft);
     setIsEditing(false);
     setSavedBanner('Profil mis à jour.');
-  };
-
-  const handlePublishService = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!pubTitle.trim() || !pubDescription.trim() || !pubPrice.trim()) {
-      setPubError('Veuillez renseigner le titre, la description et le tarif.');
-      return;
-    }
-    const newService = {
-      id: `svc-${Date.now()}`,
-      title: pubTitle.trim(),
-      category: pubCategory.trim(),
-      description: pubDescription.trim(),
-      price: pubPrice.trim(),
-      commune: pubCommune.trim(),
-      date: new Date().toLocaleDateString('fr-FR', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      }),
-    };
-    const existingServices = profile.providerDetails.publishedServices ?? [];
-    onUpdateProfile({
-      ...profile,
-      providerDetails: {
-        ...profile.providerDetails,
-        publishedServices: [newService, ...existingServices],
-        portfolioLabels: [newService.title, ...profile.providerDetails.portfolioLabels],
-      },
-    });
-    setIsPublishingOpen(false);
-    setPubTitle('');
-    setPubDescription('');
-    setPubPrice('');
-    setSavedBanner(`Prestation « ${newService.title} » publiée.`);
   };
 
   const openS1 = (screen: S1ScreenId) => {
@@ -430,11 +387,19 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
           onBack={() => setActiveSubPage(null)}
           onEdit={openEditor}
           onOpenVerification={() => setActiveSubPage('verification')}
-          onOpenServices={() => setActiveSubPage('services')}
+          onOpenServices={() => {
+            if (onOpenProviderWorkspace) {
+              onOpenProviderWorkspace();
+            } else {
+              setActiveSubPage('services');
+            }
+          }}
+          onOpenRealisations={onOpenRealisations}
+          onProfileChanged={onRetryLoad}
         />
       ) : activeSubPage === 'favorites' && !isProvider ? (
         <ClientFavoritesSubPage
-          providers={DEMO_PROVIDERS}
+          providers={isSupabaseConfigured() ? [] : DEMO_PROVIDERS}
           favoriteIds={favoriteProviderIds}
           onBack={() => setActiveSubPage(null)}
           onRemoveFavorite={(id) => onToggleFavoriteProvider?.(id)}
@@ -493,17 +458,52 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
           profile={profile}
           onBack={() => setActiveSubPage(null)}
           onOpenPublishModal={() => {
-            setPubError(null);
-            setIsPublishingOpen(true);
+            if (onOpenProviderWorkspace) {
+              onOpenProviderWorkspace();
+            }
           }}
         />
       ) : (
         <>
-          <WebProfileHeader
-            profile={profile}
-            onEditProfile={openEditor}
-            onRequestSignOut={() => setShowSignOutConfirm(true)}
-          />
+          {isProvider ? (
+            <ProviderPublicProfileView
+              mode="owner"
+              providerId={profile.authUserId}
+              viewerUserId={profile.authUserId}
+              seedProfile={{
+                providerId: profile.authUserId || '',
+                displayName:
+                  details.displayName ||
+                  [profile.firstName, profile.lastName].filter(Boolean).join(' '),
+                commune: profile.commune,
+                neighborhood: profile.quartier,
+                avatarPath: profile.avatarPath,
+                avatarUrl: profile.avatarPublicUrl,
+                bio: details.description,
+                yearsExperience: (() => {
+                  const m = /\d+/.exec(details.yearsExperience || '');
+                  return m ? Number.parseInt(m[0], 10) : null;
+                })(),
+                isVerified,
+                verificationBadgeStatus: details.verificationBadgeStatus,
+                minPrice: details.minPrice ?? null,
+                maxPrice: details.maxPrice ?? null,
+                currency: details.currency === 'USD' ? 'USD' : 'CDF',
+              }}
+              onOpenRealisationsUpload={onOpenRealisations}
+              onOpenServicesManager={
+                onOpenProviderWorkspace ?? (() => setActiveSubPage('services'))
+              }
+              onOwnProfileChanged={onRetryLoad}
+              onEditOwnFallback={openEditor}
+            />
+          ) : (
+            <WebProfileHeader
+              profile={profile}
+              onEditProfile={openEditor}
+              onRequestSignOut={() => setShowSignOutConfirm(true)}
+            />
+          )}
 
           <div className="grid grid-cols-2 gap-2.5 pt-1">
             <button
@@ -581,7 +581,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               <ProfileNavRow
                 icon={Briefcase}
                 title="Profil professionnel"
-                subtitle={details.mainProfession}
+                subtitle={details.displayName || details.mainProfession || undefined}
                 onClick={() => setActiveSubPage('pro_profile')}
               />
             )}
@@ -634,7 +634,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                     icon={Film}
                     iconAccent={true}
                     title="Mes réalisations"
-                    subtitle="Vidéos professionnelles & statistiques"
+                    subtitle="Vidéos & photos de réalisations"
                     onClick={onOpenRealisations}
                   />
                 ) : null}
@@ -642,6 +642,12 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                   icon={CreditCard}
                   title="Abonnement"
                   onClick={() => openS1('services_list')}
+                />
+                <ProfileNavRow
+                  icon={LogOut}
+                  iconAccent={true}
+                  title="Se déconnecter"
+                  onClick={() => setShowSignOutConfirm(true)}
                 />
               </div>
             </section>
@@ -901,120 +907,6 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               >
                 Enregistrer
               </button>
-            </form>
-          </div>
-        </div>
-      ) : null}
-
-      {isPublishingOpen && isProvider ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="publish-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#151515]/60 p-4"
-        >
-          <div className="relative w-full max-w-lg rounded-3xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1C1C1C] p-5 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between">
-              <h2
-                id="publish-modal-title"
-                className="text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
-              >
-                Publier une prestation
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsPublishingOpen(false)}
-                aria-label="Fermer"
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] text-[#151515] dark:text-[#FFFFFF]"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <form onSubmit={handlePublishService} className="space-y-3">
-              <div>
-                <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                  Titre
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ex: Réparation tableau électrique"
-                  value={pubTitle}
-                  onChange={(e) => setPubTitle(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                  Catégorie
-                </label>
-                <input
-                  type="text"
-                  value={pubCategory}
-                  onChange={(e) => setPubCategory(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                  Description
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Détail du service..."
-                  value={pubDescription}
-                  onChange={(e) => setPubDescription(e.target.value)}
-                  className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] p-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                    Tarif
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ex: 25 000 FC"
-                    value={pubPrice}
-                    onChange={(e) => setPubPrice(e.target.value)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                    Commune
-                  </label>
-                  <input
-                    type="text"
-                    value={pubCommune}
-                    onChange={(e) => setPubCommune(e.target.value)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3 text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] focus:border-[#FF7A00] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {pubError ? (
-                <p className="text-[0.8125rem] font-medium text-[#C62828]">{pubError}</p>
-              ) : null}
-
-              <div className="flex items-center gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPublishingOpen(false)}
-                  className="min-h-[42px] flex-1 cursor-pointer rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-4 font-bold text-[#151515] dark:text-[#FFFFFF]"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[42px] flex-1 cursor-pointer rounded-full bg-[#FF7A00] px-4 font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
-                >
-                  Publier
-                </button>
-              </div>
             </form>
           </div>
         </div>

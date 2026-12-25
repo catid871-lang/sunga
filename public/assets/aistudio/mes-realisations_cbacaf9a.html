@@ -1,0 +1,50 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mes réalisations</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171514;font:500 15px/1.5 Manrope,system-ui,sans-serif;color:#161616}
+main{max-width:520px;margin:auto;min-height:100dvh;background:#fff}
+header{background:#171514;color:#fff;padding:calc(16px + env(safe-area-inset-top)) 22px 58px;position:relative;overflow:hidden}
+header h1{font-size:32px;line-height:1.1;margin:18px 0 6px;position:relative}header h1 em{font-style:normal;color:#ff8a1a}header p{margin:0;color:#c9c0b8;position:relative}
+header svg{position:absolute;right:-60px;top:-20px;width:260px;animation:spin 40s linear infinite}@keyframes spin{to{rotate:360deg}}
+button,textarea{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;transition:scale .15s}button:active{scale:.96}
+#view{background:#fff;border-radius:28px 28px 0 0;margin-top:-28px;position:relative;padding:28px 22px 40px}
+#view>*{animation:up .55s cubic-bezier(.2,.9,.3,1.1) backwards}#view>:nth-child(2){animation-delay:.08s}#view>:nth-child(3){animation-delay:.16s}#view>:nth-child(4){animation-delay:.24s}@keyframes up{from{opacity:0;translate:0 24px}}
+.go{display:block;width:100%;padding:17px;border-radius:99px;font-weight:800;background:linear-gradient(100deg,#ffb04a,#f5780a 45%,#ffc57a 55%,#f06000 70%) 0/250% 100%;animation:shine 4s linear infinite;box-shadow:0 12px 26px #f5780a40}@keyframes shine{from{background-position:100%}to{background-position:-50%}}
+.ghost{display:block;width:100%;padding:14px;font-weight:800;color:#6f6860}
+.stage{display:grid;place-items:center;text-align:center;padding:14px 0 26px}
+.reel{width:170px;fill:none;stroke:#f5780a;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.reel .r{transform-origin:80px 80px;animation:spin 9s linear infinite}
+h2{font-size:21px;margin:14px 0 4px}small{color:#77706a}
+video{width:100%;max-height:52vh;background:#171514;border-radius:22px;display:block}
+textarea{width:100%;height:96px;margin:14px 0 2px;padding:15px;border:2px solid #eee;border-radius:18px;resize:none;outline-color:#f5780a}
+.card{margin-bottom:22px}.card p{margin:8px 2px}.badge{color:#d96500;font-weight:800;font-size:12px}
+.ring{width:170px;fill:none;stroke-width:9;stroke-linecap:round;rotate:-90deg}.pc{font-size:34px;font-weight:800;margin-top:-116px;height:116px}
+.err{color:#a3231c;background:#fdeeec;border-radius:14px;padding:12px;margin-bottom:12px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body><main>
+<header><svg viewBox="0 0 200 200" fill="none" stroke="#f5780a" stroke-width=".7" id="silk"></svg>
+<button id="back" style="color:#ff8a1a;font-weight:800;padding:0;position:relative">← Retour</button>
+<h1>Mes<br><em>réalisations</em></h1><p>Votre savoir-faire en images.</p></header>
+<div id="view"></div><input type="file" id="file" accept="video/mp4,video/webm" hidden></main>
+<script>
+// À brancher : list() -> [{url,caption,status}], upload(file,caption,onProgress) -> Promise
+const API=window.SUNGA_REAL||{};
+const $=q=>document.querySelector(q),V=$('#view'),F=$('#file');let file,url,caption='';
+$('#silk').innerHTML=Array.from({length:24},(_,i)=>`<ellipse cx="100" cy="100" rx="90" ry="38" transform="rotate(${i*7.5} 100 100)" opacity=".5"/>`).join('');
+const set=h=>{V.innerHTML=h;scrollTo(0,0)},esc=t=>String(t).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const reel='<svg class="reel" viewBox="0 0 160 160"><g class="r"><circle cx="80" cy="80" r="66"/><circle cx="80" cy="45" r="17"/><circle cx="113" cy="69" r="17"/><circle cx="101" cy="108" r="17"/><circle cx="59" cy="108" r="17"/><circle cx="47" cy="69" r="17"/></g><path d="M72 68l20 12-20 12z" fill="#f5780a"/></svg>';
+async function home(){let l=[];try{l=API.list?await API.list():[]}catch(e){return set('<div class="err">Impossible de charger vos vidéos.</div><button class="go" id="r">Réessayer</button>'),$('#r').onclick=home}
+set((l.length?l.map(v=>`<div class="card"><video controls preload="metadata" src="${esc(v.url)}"></video><p>${esc(v.caption)}<br><span class="badge">● ${esc(v.status)}</span></p></div>`).join(''):`<div class="stage">${reel}<h2>Votre première scène</h2><small>Montrez un chantier en vidéo et inspirez confiance.</small></div>`)+'<button class="go" id="add">＋ Publier une réalisation</button><small style="display:block;text-align:center;margin-top:12px">MP4 ou WebM · 100 Mo maximum</small>');
+$('#add').onclick=()=>F.click()}
+F.onchange=()=>{const f=F.files[0];F.value='';if(!f)return;
+if(f.size>100*1024*1024||!/video\/(mp4|webm)/.test(f.type))return edit('Choisissez une vidéo MP4 ou WebM de 100 Mo maximum.',true);
+file=f;URL.revokeObjectURL(url);url=URL.createObjectURL(f);edit()};
+function edit(msg,no){set((msg?`<div class="err" role="alert">${msg}</div>`:'')+(no?'<button class="go" id="other">Choisir une autre vidéo</button>':`<video controls playsinline src="${url}"></video><div><textarea maxlength="500" placeholder="Racontez cette réalisation…">${esc(caption)}</textarea><small><span id="n">${caption.length}</span>/500 · Vérifiée avant diffusion</small></div><button class="go" id="send">Publier</button>`)+'<button class="ghost" id="cancel">Annuler</button>');
+$('#cancel').onclick=()=>{caption='';home()};if(no)return $('#other').onclick=()=>F.click();
+const t=$('textarea');t.oninput=()=>{caption=t.value;$('#n').textContent=caption.length};
+$('video').onerror=()=>$('#n').parentElement.insertAdjacentHTML('afterend','<div class="err">Aperçu impossible : essayez un autre format.</div>');$('#send').onclick=send}
+async function send(){if(!API.upload)return edit('Envoi pas encore branché : rien n’a été publié.');
+set('<div class="stage"><svg class="ring" viewBox="0 0 160 160"><circle cx="80" cy="80" r="68" stroke="#ffe7cc"/><circle id="p" cx="80" cy="80" r="68" stroke="#f5780a" stroke-dasharray="427.3" stroke-dashoffset="427.3" style="transition:.3s"/></svg><div class="pc" id="c">0 %</div><h2>Envoi en cours</h2><small>Gardez cette page ouverte.</small></div>');
+try{await API.upload(file,caption,r=>{if(!$('#p'))return;$('#p').style.strokeDashoffset=427.3*(1-r);$('#c').textContent=Math.round(r*100)+' %'})}catch(e){return edit('Envoi interrompu. Votre vidéo et votre texte sont conservés.')}
+caption='';set('<div class="stage"><svg class="reel" viewBox="0 0 160 160" style="animation:up .8s"><circle cx="80" cy="80" r="66"/><path d="M50 82l21 21 41-44" stroke-width="8"/></svg><h2>C’est envoyé</h2><small>Votre vidéo est en attente de validation.</small></div><button class="go" id="ok">Voir mes réalisations</button>');$('#ok').onclick=home}
+$('#back').onclick=()=>dispatchEvent(new Event('realisations:close'));home();
+</script></body></html>

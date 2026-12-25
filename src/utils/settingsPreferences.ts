@@ -82,8 +82,13 @@ const STORAGE_KEYS = {
   SUPPORT_TICKETS: '@sunga_local_support_tickets',
 };
 
-export async function loadSavedLanguage(): Promise<string> {
+export async function loadSavedLanguageRaw(): Promise<string | null> {
   const saved = await AsyncStorage.getItem(STORAGE_KEYS.LANGUAGE);
+  return saved && saved.trim().length > 0 ? saved.trim() : null;
+}
+
+export async function loadSavedLanguage(): Promise<string> {
+  const saved = await loadSavedLanguageRaw();
   return saved || 'fr';
 }
 

@@ -3,8 +3,11 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  buildProviderMediaStoragePath,
   buildProviderVideoStoragePath,
   canClientReviewMission,
+  classifyPortfolioMediaError,
+  classifyVideoStorageError,
   DiscoverVideoFeed,
   formatCompactCount,
   getModerationStatusMeta,
@@ -17,7 +20,9 @@ import {
   mergeRealtimeComment,
   MissionReviewModal,
   normalizeCommentStatus,
+  normalizeVideoMimeType,
   PROVIDER_MEDIA_BUCKET,
+  PROVIDER_VIDEO_USER_MESSAGES,
   ProviderMediaCommentRecord,
   ProviderRealisationsScreen,
   ProviderReputationSection,
@@ -27,6 +32,7 @@ import {
   sortReputationLeaderboard,
   TopRatedProvidersScreen,
   validateCommentBody,
+  validateProviderPortfolioFile,
   validateProviderVideoFile,
 } from '../video';
 import { CLIENT_ROUTES } from '../spaces/client/ClientRoutes';
@@ -83,6 +89,125 @@ test('video upload validation rejects empty, oversized, and unsupported files', 
   });
   assert.equal(spoofedMime.valid, false);
   assert.equal(spoofedMime.errorKind, 'unsupported_format');
+
+  // Codec suffixes emitted by mobile browsers / MediaRecorder must be accepted and stripped
+  const codecWebm = validateProviderVideoFile({
+    name: 'chantier.webm',
+    size: 1_000_000,
+    type: 'video/webm; codecs=vp9,opus',
+  });
+  assert.equal(codecWebm.valid, true);
+  assert.equal(normalizeVideoMimeType('video/webm; codecs=vp9,opus', 'chantier.webm'), 'video/webm');
+  assert.equal(normalizeVideoMimeType('video/mp4; codecs="avc1.42E01E"', 'demo.mp4'), 'video/mp4');
+  assert.equal(normalizeVideoMimeType('', 'demo.mp4'), 'video/mp4');
+});
+
+test('storage upload errors are classified accurately into clean user-facing French messages', () => {
+  const sizeErr = classifyVideoStorageError({
+    httpStatus: '413',
+    statusCode: '413',
+    message: 'The object exceeded the maximum allowed size',
+  });
+  assert.equal(sizeErr.code, '413');
+  assert.equal(sizeErr.isSizeError, true);
+  assert.equal(
+    sizeErr.message,
+    'Ta vidéo est trop volumineuse. Choisis une vidéo plus légère.',
+  );
+
+  const mimeErr = classifyVideoStorageError({
+    httpStatus: '400',
+    statusCode: '415',
+    message: 'mime type video/quicktime is not supported',
+  });
+  assert.equal(mimeErr.code, '415');
+  assert.equal(mimeErr.isMimeError, true);
+  assert.equal(mimeErr.message, PROVIDER_VIDEO_USER_MESSAGES.FORMAT_PORTFOLIO);
+
+  const networkErr = classifyVideoStorageError({
+    httpStatus: '0',
+    code: 'network_error',
+    message: 'Failed to fetch',
+  });
+  assert.equal(networkErr.isNetworkError, true);
+  assert.equal(
+    networkErr.message,
+    'Ta connexion semble interrompue. Vérifie Internet et réessaie.',
+  );
+
+  // Supabase Storage vs PostgreSQL 42501 doivent être clairement distingués
+  const storageRlsErr = classifyPortfolioMediaError(
+    {
+      httpStatus: '400',
+      statusCode: '403',
+      message: 'new row violates row-level security policy',
+    },
+    'storage',
+  );
+  assert.equal(storageRlsErr.isPermissionError, true);
+  assert.equal(storageRlsErr.errorSource, 'storage');
+  assert.equal(storageRlsErr.message, PROVIDER_VIDEO_USER_MESSAGES.PERMISSION_STORAGE);
+  assert.ok(!storageRlsErr.message.includes('SQL') && !storageRlsErr.message.includes('sunga-provider-media'));
+
+  const pgRlsErr = classifyPortfolioMediaError(
+    {
+      code: '42501',
+      message: 'new row violates row-level security policy for table "provider_media"',
+    },
+    'postgres',
+  );
+  assert.equal(pgRlsErr.isPermissionError, true);
+  assert.equal(pgRlsErr.errorSource, 'postgres');
+  assert.equal(pgRlsErr.message, PROVIDER_VIDEO_USER_MESSAGES.PERMISSION_POSTGRES);
+  assert.ok(!pgRlsErr.message.includes('SQL') && !pgRlsErr.message.includes('provider_media'));
+
+  const bucketErr = classifyVideoStorageError({
+    httpStatus: '400',
+    statusCode: '404',
+    message: 'Bucket not found',
+  });
+  assert.equal(bucketErr.message, PROVIDER_VIDEO_USER_MESSAGES.GENERIC);
+
+  const jwtErr = classifyVideoStorageError({
+    httpStatus: '403',
+    statusCode: '401',
+    message: 'jwt expired',
+  });
+  assert.equal(jwtErr.isSessionError, true);
+  assert.equal(jwtErr.errorSource, 'auth');
+  assert.equal(jwtErr.message, PROVIDER_VIDEO_USER_MESSAGES.SESSION);
+});
+
+test('portfolio validation accepts JPEG, PNG, WebP photos and MP4, WebM videos', () => {
+  const jpg = validateProviderPortfolioFile({ name: 'chantier.jpg', size: 250_000, type: 'image/jpeg' });
+  assert.equal(jpg.valid, true);
+  assert.equal(jpg.mediaType, 'photo');
+
+  const png = validateProviderPortfolioFile({ name: 'cuisine.png', size: 300_000, type: 'image/png' });
+  assert.equal(png.valid, true);
+  assert.equal(png.mediaType, 'photo');
+
+  const webp = validateProviderPortfolioFile({ name: 'salon.webp', size: 150_000, type: 'image/webp' });
+  assert.equal(webp.valid, true);
+  assert.equal(webp.mediaType, 'photo');
+
+  const vid = validateProviderPortfolioFile({ name: 'chantier.mp4', size: 2_000_000, type: 'video/mp4' });
+  assert.equal(vid.valid, true);
+  assert.equal(vid.mediaType, 'video');
+
+  const bad = validateProviderPortfolioFile({ name: 'doc.pdf', size: 50_000, type: 'application/pdf' });
+  assert.equal(bad.valid, false);
+  assert.equal(bad.errorKind, 'unsupported_format');
+
+  const authUid = '11111111-2222-4333-8444-555555555555';
+  assert.equal(
+    buildProviderMediaStoragePath(authUid, 'photo', 'Salle de Bain (Gombe).JPEG', 'tok-p'),
+    `${authUid}/photos/tok-p-Salle_de_Bain_Gombe.jpeg`,
+  );
+  assert.equal(
+    buildProviderMediaStoragePath(authUid, 'video', 'Chantier.MP4', 'tok-v'),
+    `${authUid}/videos/tok-v-Chantier.mp4`,
+  );
 });
 
 test('storage path always starts with providerId/videos/ and sanitizes filename', () => {
@@ -420,8 +545,10 @@ test('SSR rendering works for ProviderRealisationsScreen, DiscoverVideoFeed, Top
       }),
     ),
   );
-  assert.ok(providerHtml.includes('MES RÉALISATIONS'));
-  assert.ok(providerHtml.includes('Publier une réalisation'));
+  assert.ok(providerHtml.includes('Mes'));
+  assert.ok(providerHtml.includes('réalisations'));
+  assert.ok(providerHtml.includes('Votre savoir-faire en images.'));
+  assert.ok(providerHtml.includes('← Retour'));
 
   const discoverHtml = renderToStaticMarkup(
     React.createElement(DiscoverVideoFeed, {

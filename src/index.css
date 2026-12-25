@@ -246,6 +246,81 @@ html.dark {
     stroke 200ms ease !important;
 }
 
+@keyframes sungaRealSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sungaRealUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sungaRealShine {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+.sunga-real-font {
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+}
+
+.sunga-real-silk {
+  animation: sungaRealSpin 40s linear infinite;
+}
+
+.sunga-real-reel-spin {
+  transform-origin: 80px 80px;
+  animation: sungaRealSpin 9s linear infinite;
+}
+
+.sunga-real-stagger > * {
+  animation: sungaRealUp 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards;
+}
+
+.sunga-real-stagger > *:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.sunga-real-stagger > *:nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.sunga-real-stagger > *:nth-child(4) {
+  animation-delay: 0.24s;
+}
+
+.sunga-real-go {
+  background: linear-gradient(
+      100deg,
+      #f5780a 0%,
+      #f5780a 28%,
+      #ffae47 46%,
+      #ffd191 50%,
+      #ffae47 54%,
+      #f5780a 72%,
+      #f5780a 100%
+    )
+    0 / 200% 100% repeat-x;
+  animation: sungaRealShine 4s linear infinite;
+  box-shadow: 0 12px 26px rgba(245, 120, 10, 0.25);
+}
+
+.sunga-real-done-icon {
+  animation: sungaRealUp 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sunga-fade-in,
   .sunga-fade-in-150,
@@ -260,7 +335,12 @@ html.dark {
   .sunga-state-emblem-enter,
   .sunga-state-icon-draw,
   .sunga-orb-top,
-  .sunga-orb-bottom {
+  .sunga-orb-bottom,
+  .sunga-real-silk,
+  .sunga-real-reel-spin,
+  .sunga-real-stagger > *,
+  .sunga-real-go,
+  .sunga-real-done-icon {
     opacity: 1 !important;
     transform: none !important;
     animation: none !important;

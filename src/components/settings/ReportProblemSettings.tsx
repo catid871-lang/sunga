@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, CheckCircle2, X } from 'lucide-react';
+import { useSungaI18n } from '../../i18n';
 import {
   loadSavedProblemReports,
   ProblemCategory,
@@ -46,6 +47,7 @@ interface ReportProblemSettingsProps {
 }
 
 export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ onBack }) => {
+  const { t, formatDate } = useSungaI18n();
   const [category, setCategory] = useState<ProblemCategory>('bug_technique');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -61,21 +63,34 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [reportsHistory, setReportsHistory] = useState<readonly ProblemReportItem[]>([]);
 
+  const categories = useMemo(
+    () => [
+      { id: 'bug_technique' as ProblemCategory, chipLabel: t.ui.reportCatBug, fullLabel: t.ui.reportCatBug },
+      { id: 'probleme_connexion' as ProblemCategory, chipLabel: t.ui.reportCatConnection, fullLabel: t.ui.reportCatConnection },
+      { id: 'probleme_messagerie' as ProblemCategory, chipLabel: t.ui.reportCatChat, fullLabel: t.ui.reportCatChat },
+      { id: 'probleme_prestataire' as ProblemCategory, chipLabel: t.ui.reportCatProvider, fullLabel: t.ui.reportCatProvider },
+      { id: 'probleme_paiement' as ProblemCategory, chipLabel: t.ui.reportCatPayment, fullLabel: t.ui.reportCatPayment },
+      { id: 'probleme_securite' as ProblemCategory, chipLabel: t.ui.reportCatSecurity, fullLabel: t.ui.reportCatSecurity },
+      { id: 'autre' as ProblemCategory, chipLabel: t.ui.reportCatOther, fullLabel: t.ui.reportCatOther },
+    ],
+    [t],
+  );
+
   useEffect(() => {
     loadSavedProblemReports().then(setReportsHistory);
   }, []);
 
   const selectedCategoryObj =
-    PROBLEM_CATEGORIES.find((c) => c.id === category) ?? PROBLEM_CATEGORIES[0];
+    categories.find((c) => c.id === category) ?? categories[0];
 
   const handleOpenPreview = (e: React.FormEvent) => {
     e.preventDefault();
     if (title.trim().length < 3) {
-      setErrorMsg('Veuillez renseigner un titre d’au moins 3 caractères.');
+      setErrorMsg(t.ui.reportTitleMinError);
       return;
     }
     if (description.trim().length < 10) {
-      setErrorMsg('Veuillez détailler le problème (au moins 10 caractères).');
+      setErrorMsg(t.ui.reportDescMinError);
       return;
     }
     setErrorMsg(null);
@@ -94,7 +109,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
         description: description.trim(),
         attachmentName: attachmentName.trim() || undefined,
         replyEmail: replyEmail.trim() || undefined,
-        createdAt: new Date().toLocaleDateString('fr-FR', {
+        createdAt: formatDate(new Date(), {
           day: '2-digit',
           month: 'short',
           year: 'numeric',
@@ -113,7 +128,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
       setShowAttachmentField(false);
       setShowContactField(false);
       setShowPreview(false);
-      setSuccessMsg('Signalement enregistré sur cet appareil.');
+      setSuccessMsg(t.report.successNotice);
       window.setTimeout(() => setSuccessMsg(null), 3500);
     } finally {
       setIsSaving(false);
@@ -131,19 +146,19 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
               setSelectedReport(null);
               setShowHistory(false);
             }}
-            aria-label="Retour"
+            aria-label={t.common.back}
             className="-ms-2 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#151515] active:opacity-60 dark:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
           >
             <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
           </button>
           <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
-            Historique
+            {t.ui.reportHistory}
           </h1>
         </header>
 
         {reportsHistory.length === 0 ? (
           <p className="py-16 text-center text-[15px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Aucun signalement enregistré
+            {t.ui.reportEmptyHistory}
           </p>
         ) : (
           <div className="-mx-4">
@@ -163,7 +178,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
                   </p>
                 </div>
                 <span className="shrink-0 whitespace-nowrap pt-0.5 text-[12px] font-medium text-[#7A7A7A] dark:text-[#A3A3A3]">
-                  Non envoyé
+                  {t.ui.notSent}
                 </span>
 
                 {index < reportsHistory.length - 1 ? (
@@ -199,13 +214,13 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
                     {selectedReport.title}
                   </h2>
                   <p className="mt-0.5 text-[12px] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                    {selectedReport.createdAt} · Non envoyé
+                    {selectedReport.createdAt} · {t.ui.notSent}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedReport(null)}
-                  aria-label="Fermer"
+                  aria-label={t.common.close}
                   className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F7] text-[#151515] dark:bg-[#2A2A2A] dark:text-[#FFFFFF]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
@@ -219,10 +234,10 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
               {selectedReport.attachmentName || selectedReport.replyEmail ? (
                 <div className="mt-4 space-y-1.5 border-t border-[#ECECEC] pt-3 text-[13px] text-[#6E6E6E] dark:border-[#2A2A2A] dark:text-[#A3A3A3]">
                   {selectedReport.attachmentName ? (
-                    <p>Fichier : {selectedReport.attachmentName}</p>
+                    <p>{t.ui.reportFileRefLabel}: {selectedReport.attachmentName}</p>
                   ) : null}
                   {selectedReport.replyEmail ? (
-                    <p>Contact : {selectedReport.replyEmail}</p>
+                    <p>{t.ui.reportContactLabel}: {selectedReport.replyEmail}</p>
                   ) : null}
                 </div>
               ) : null}
@@ -243,14 +258,14 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
             <button
               type="button"
               onClick={onBack}
-              aria-label="Retour"
+              aria-label={t.common.back}
               className="-ms-2 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#151515] active:opacity-60 dark:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
             >
               <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
             </button>
           ) : null}
           <h1 className="truncate text-[17px] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF] sm:text-[1.25rem]">
-            Signaler un problème
+            {t.report.title}
           </h1>
         </div>
 
@@ -259,7 +274,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
           onClick={() => setShowHistory(true)}
           className="shrink-0 cursor-pointer whitespace-nowrap bg-transparent py-2 text-[13px] font-semibold text-[#FF7A00] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
         >
-          Historique ({reportsHistory.length})
+          {t.ui.reportHistory} ({reportsHistory.length})
         </button>
       </header>
 
@@ -284,10 +299,10 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
         {/* Type : puces à choisir */}
         <div>
           <span className="mb-2.5 block text-[14px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-            Type
+            {t.report.typeLabel}
           </span>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Type">
-            {PROBLEM_CATEGORIES.map((cat) => {
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t.report.typeLabel}>
+            {categories.map((cat) => {
               const isSelected = category === cat.id;
               return (
                 <button
@@ -315,7 +330,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
             htmlFor="report-title-input"
             className="mb-2 block text-[14px] font-semibold text-[#151515] dark:text-[#FFFFFF]"
           >
-            Titre
+            {t.report.titleInputLabel}
           </label>
           <input
             id="report-title-input"
@@ -325,7 +340,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
               setTitle(e.target.value);
               if (errorMsg) setErrorMsg(null);
             }}
-            placeholder="Envoi de message impossible"
+            placeholder={t.ui.reportTitlePlaceholder}
             className="w-full rounded-2xl border-2 border-transparent bg-[#F5F5F7] px-4 py-3.5 text-[15px] text-[#151515] placeholder:text-[#8E8E93] transition-colors focus:border-[#FF7A00] focus:bg-[#FFFFFF] focus:outline-none dark:bg-[#1E1E1F] dark:text-[#FFFFFF] dark:placeholder:text-[#71717A] dark:focus:bg-[#181819]"
           />
         </div>
@@ -336,7 +351,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
             htmlFor="report-desc-input"
             className="mb-2 block text-[14px] font-semibold text-[#151515] dark:text-[#FFFFFF]"
           >
-            Description
+            {t.report.descInputLabel}
           </label>
           <textarea
             id="report-desc-input"
@@ -346,7 +361,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
               setDescription(e.target.value);
               if (errorMsg) setErrorMsg(null);
             }}
-            placeholder="Que s’est-il passé ?"
+            placeholder={t.ui.reportDescPlaceholder}
             className="w-full resize-none rounded-2xl border-2 border-transparent bg-[#F5F5F7] px-4 py-3.5 text-[15px] leading-relaxed text-[#151515] placeholder:text-[#8E8E93] transition-colors focus:border-[#FF7A00] focus:bg-[#FFFFFF] focus:outline-none dark:bg-[#1E1E1F] dark:text-[#FFFFFF] dark:placeholder:text-[#71717A] dark:focus:bg-[#181819]"
           />
         </div>
@@ -360,7 +375,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
                   htmlFor="report-attachment-input"
                   className="text-[13px] font-semibold text-[#4A4A4A] dark:text-[#B5B5B5]"
                 >
-                  Référence de fichier
+                  {t.ui.reportFileRefLabel}
                 </label>
                 <button
                   type="button"
@@ -370,7 +385,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
                   }}
                   className="cursor-pointer text-[12px] font-medium text-[#7A7A7A] hover:text-[#151515] dark:hover:text-[#FFFFFF]"
                 >
-                  Retirer
+                  {t.ui.remove}
                 </button>
               </div>
               <input
@@ -379,7 +394,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
                 autoFocus
                 value={attachmentName}
                 onChange={(e) => setAttachmentName(e.target.value)}
-                placeholder="Ex : capture_erreur.jpg"
+                placeholder="screenshot.jpg"
                 className="w-full rounded-2xl border-2 border-transparent bg-[#F5F5F7] px-4 py-3 text-[15px] text-[#151515] placeholder:text-[#8E8E93] transition-colors focus:border-[#FF7A00] focus:bg-[#FFFFFF] focus:outline-none dark:bg-[#1E1E1F] dark:text-[#FFFFFF] dark:placeholder:text-[#71717A] dark:focus:bg-[#181819]"
               />
             </div>
@@ -389,7 +404,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
               onClick={() => setShowAttachmentField(true)}
               className="block cursor-pointer text-[14px] font-medium text-[#6E6E6E] transition-colors hover:text-[#FF7A00] dark:text-[#A3A3A3] dark:hover:text-[#FF9E44]"
             >
-              + Ajouter une référence de fichier
+              {t.ui.reportAddFileRef}
             </button>
           )}
 
@@ -400,7 +415,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
                   htmlFor="report-contact-input"
                   className="text-[13px] font-semibold text-[#4A4A4A] dark:text-[#B5B5B5]"
                 >
-                  Contact
+                  {t.ui.reportContactLabel}
                 </label>
                 <button
                   type="button"
@@ -410,7 +425,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
                   }}
                   className="cursor-pointer text-[12px] font-medium text-[#7A7A7A] hover:text-[#151515] dark:hover:text-[#FFFFFF]"
                 >
-                  Retirer
+                  {t.ui.remove}
                 </button>
               </div>
               <input
@@ -419,7 +434,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
                 autoFocus
                 value={replyEmail}
                 onChange={(e) => setReplyEmail(e.target.value)}
-                placeholder="nom@exemple.cd ou +243..."
+                placeholder="name@example.cd / +243..."
                 className="w-full rounded-2xl border-2 border-transparent bg-[#F5F5F7] px-4 py-3 text-[15px] text-[#151515] placeholder:text-[#8E8E93] transition-colors focus:border-[#FF7A00] focus:bg-[#FFFFFF] focus:outline-none dark:bg-[#1E1E1F] dark:text-[#FFFFFF] dark:placeholder:text-[#71717A] dark:focus:bg-[#181819]"
               />
             </div>
@@ -429,7 +444,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
               onClick={() => setShowContactField(true)}
               className="block cursor-pointer text-[14px] font-medium text-[#6E6E6E] transition-colors hover:text-[#FF7A00] dark:text-[#A3A3A3] dark:hover:text-[#FF9E44]"
             >
-              + Ajouter un contact
+              {t.ui.reportAddContact}
             </button>
           )}
         </div>
@@ -439,14 +454,14 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
       <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 bg-[#FFFFFF]/95 px-4 pt-2 pb-3 font-['Manrope',sans-serif] backdrop-blur-sm dark:bg-[#151515]/95">
         <div className="mx-auto max-w-4xl">
           <p className="mb-2 text-center text-[12px] text-[#7A7A7A] dark:text-[#9A9A9A]">
-            Enregistré sur cet appareil, pas encore envoyé.
+            {t.ui.savedLocallyNotice}
           </p>
           <button
             type="submit"
             form="sunga-report-form"
             className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl bg-[#FF7A00] px-4 text-[15px] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] active:bg-[#D96500] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
           >
-            Enregistrer
+            {t.common.save}
           </button>
         </div>
       </div>
@@ -460,18 +475,18 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Aperçu du signalement"
+            aria-label={t.report.previewTitle}
             className="w-full max-w-md rounded-t-3xl bg-[#FFFFFF] p-5 font-['Manrope',sans-serif] text-[#151515] dark:bg-[#1C1C1C] dark:text-[#FFFFFF] sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[17px] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                Vérifier avant d’enregistrer
+                {t.ui.reportVerifyTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowPreview(false)}
-                aria-label="Fermer"
+                aria-label={t.common.close}
                 className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F7] text-[#151515] dark:bg-[#2A2A2A] dark:text-[#FFFFFF]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -488,18 +503,18 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
               </p>
               {attachmentName.trim() ? (
                 <p className="pt-1 text-[13px] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                  Fichier : {attachmentName.trim()}
+                  {t.ui.reportFileRefLabel}: {attachmentName.trim()}
                 </p>
               ) : null}
               {replyEmail.trim() ? (
                 <p className="text-[13px] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                  Contact : {replyEmail.trim()}
+                  {t.ui.reportContactLabel}: {replyEmail.trim()}
                 </p>
               ) : null}
             </div>
 
             <p className="mt-4 text-[12px] text-[#7A7A7A] dark:text-[#9A9A9A]">
-              Enregistré sur cet appareil, pas encore envoyé.
+              {t.ui.savedLocallyNotice}
             </p>
 
             <div className="mt-5 flex items-center gap-2.5">
@@ -508,7 +523,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
                 onClick={() => setShowPreview(false)}
                 className="min-h-[46px] flex-1 cursor-pointer rounded-2xl bg-[#F5F5F7] px-4 text-[14px] font-semibold text-[#151515] transition-colors hover:bg-[#EAEAEF] dark:bg-[#2A2A2A] dark:text-[#FFFFFF]"
               >
-                Modifier
+                {t.common.edit}
               </button>
               <button
                 type="button"
@@ -516,7 +531,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
                 onClick={() => void handleConfirmSave()}
                 className="min-h-[46px] flex-1 cursor-pointer rounded-2xl bg-[#FF7A00] px-4 text-[14px] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] disabled:opacity-60"
               >
-                Confirmer
+                {t.common.confirm}
               </button>
             </div>
           </div>

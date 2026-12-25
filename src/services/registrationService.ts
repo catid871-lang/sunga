@@ -8,6 +8,10 @@ import {
   validateAvatarFileSpec,
 } from '../utils/authValidation';
 import {
+  isSupportedLanguageCode,
+  normalizeLanguageCode,
+} from '../i18n/languages';
+import {
   getActiveSupabaseSession,
   getSupabaseClient,
   getSungaAvatarPublicUrl,
@@ -94,7 +98,7 @@ export interface SignedInProfileSnapshot {
   authUserId: string;
   email: string;
   accountType: AccountType;
-  preferredLanguage: RegistrationLanguageCode;
+  preferredLanguage: string;
   firstName: string;
   lastName: string;
   commune: string;
@@ -1249,9 +1253,9 @@ export async function fetchSignedInProfileSnapshot(
     }
     const accountType: AccountType = row.account_type;
     const rawLang = String(row.preferred_language ?? 'fr');
-    const preferredLanguage: RegistrationLanguageCode = isRegistrationLanguageCode(rawLang)
+    const preferredLanguage = isSupportedLanguageCode(rawLang)
       ? rawLang
-      : 'fr';
+      : normalizeLanguageCode(rawLang);
 
     let providerRow: Record<string, unknown> | null = null;
     let providerProfileMissing = false;
@@ -1844,4 +1848,50 @@ export async function updateUserProfileAvatar(params: {
     avatarPublicUrl,
   };
 }
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Persiste immédiatement la langue d'interface choisie (parmi les 25 langues SUNGA)
+ * dans `public.profiles.preferred_language` pour l'utilisateur authentifié afin d'assurer
+ * la synchronisation multi-appareils. Ne modifie aucune autre colonne.
+ */
+export async function persistPreferredLanguageToSupabase(
+  userId: string | null | undefined,
+  languageCode: string,
+): Promise<{ success: boolean; error?: string }> {
+  if (!userId || !UUID_RE.test(userId)) {
+    return { success: false, error: 'non_authenticated' };
+  }
+  if (!isSupportedLanguageCode(languageCode)) {
+    return { success: false, error: 'unsupported_language' };
+  }
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: 'supabase_unconfigured' };
+  }
+  const client = getSupabaseClient();
+  if (!client) {
+    return { success: false, error: 'supabase_unavailable' };
+  }
+  try {
+    const { error } = await client
+      .from('profiles')
+      .update({
+        preferred_language: languageCode,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', userId);
+    if (error) {
+      return { success: false, error: error.message };
+    }
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 

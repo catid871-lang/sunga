@@ -1,6 +1,6 @@
-import { SungaTranslations } from '../types';
+import { SungaBaseTranslations } from '../types';
 
-export const sw: SungaTranslations = {
+export const sw: SungaBaseTranslations = {
   common: {
     cancel: 'Ghairi',
     confirm: 'Thibitisha',

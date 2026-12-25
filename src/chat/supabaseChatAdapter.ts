@@ -2,13 +2,11 @@ import { ChatMessage, DemoConversation } from '../data/sungaMockData';
 import { getSungaAvatarPublicUrl } from '../services/supabaseClient';
 import { PUBLIC_PROFILE_SELECT_COLUMNS } from '../services/providerService';
 import {
-  buildChatAttachmentObjectPath,
   CHAT_SIGNED_URL_TTL_SECONDS,
   CHAT_STORAGE_BUCKET,
   classifyAttachmentKind,
   isForbiddenChatPublicUrl,
   isValidChatAttachmentObjectPath,
-  validateRemoteChatFile,
 } from './chatAttachmentUtils';
 import {
   CHAT_REALTIME_PUBLICATION,
@@ -19,7 +17,6 @@ import {
   computeUnreadCountFromLastRead,
   DEFAULT_CHAT_PAGE_SIZE,
   formatIsoToShortTime,
-  inferMessageTypeFromAttachments,
   isValidUuid,
   mergePaginatedMessages,
   normalizeChatPageLimit,
@@ -36,13 +33,26 @@ import {
   ChatServiceAdapter,
   CreateDirectConversationInput,
   LoadMessagesInput,
+  LoadMessageTranslationsInput,
   SendMessageInput,
   SupabaseChatUserSummary,
   SupabaseConversationMemberRow,
   SupabaseConversationRow,
   SupabaseMessageAttachmentRow,
   SupabaseMessageRow,
+  SupabaseMessageTranslationRow,
 } from './chatTypes';
+import {
+  CHAT_DIRECT_UPLOAD_DISABLED_MESSAGE,
+  createClientRequestId,
+  parseSubmitGuardedMessageResponse,
+} from './sungaGuard';
+import {
+  getGuardBlockedUserMessage,
+  getGuardNetworkErrorMessage,
+  getGuardSuspendedUserMessage,
+} from './sungaGuardCopy';
+import { mergeMessageTranslations, normalizeTargetLanguage } from './sungaLingua';
 
 /**
  * Contrat d'intégration strictement aligné sur le schéma Supabase distant confirmé
@@ -62,10 +72,12 @@ export const CHAT_SCHEMA_CONTRACT = {
     conversationMembers: 'conversation_members',
     messages: 'messages',
     messageAttachments: 'message_attachments',
+    messageTranslations: 'message_translations',
   },
   rpcs: {
     createDirectConversation: 'create_direct_conversation',
     isConversationMember: 'is_conversation_member',
+    submitGuardedMessage: 'submit_guarded_message',
   },
   storageBucket: CHAT_STORAGE_BUCKET,
   maxFileSizeBytes: 50 * 1024 * 1024,
@@ -76,12 +88,16 @@ export const SUPABASE_CHAT_ADAPTER_CAPABILITIES: ChatAdapterCapabilities = {
   mode: 'supabase_remote',
   supportsRemotePersistence: true,
   supportsDirectConversationRpc: true,
+  supportsGuardedSendRpc: true,
+  supportsTranslationsRead: true,
   supportsPagination: true,
   supportsReplies: true,
   supportsReadReceipts: true,
   // Colonne delivered_at absente du schéma distant confirmé.
   supportsDeliveryReceipts: false,
-  supportsAttachments: true,
+  // Envoi direct de fichiers désactivé côté frontend en attente du pipeline OCR/sécurité backend.
+  supportsAttachments: false,
+  // Lecture des pièces jointes autorisées existantes via URL signées conservée.
   supportsSignedUrls: true,
   supportsMutePersistence: true,
   // Colonnes is_archived / deleted_at par membre absentes du schéma distant confirmé.
@@ -161,12 +177,6 @@ interface MutationChain<T> {
     eq: (column: string, value: string) => {
       eq: (column2: string, value2: string) => Promise<{ error: SupabaseQueryError | null }>;
     };
-  };
-}
-
-interface SingleEqUpdateChain {
-  update: (payload: Record<string, unknown>) => {
-    eq: (column: string, value: string) => Promise<{ error: SupabaseQueryError | null }>;
   };
 }
 
@@ -904,15 +914,36 @@ export function createSupabaseChatAdapter(
     },
 
     async sendMessage(input: SendMessageInput) {
-      const check = validateSendMessageInput(input);
+      const clientRequestId =
+        input.clientRequestId && isValidUuid(input.clientRequestId.trim())
+          ? input.clientRequestId.trim()
+          : createClientRequestId();
+
+      const files = input.files ?? [];
+      if (files.length > 0) {
+        return {
+          success: false,
+          errorCode: 'ATTACHMENTS_TEMPORARILY_DISABLED',
+          error: CHAT_DIRECT_UPLOAD_DISABLED_MESSAGE,
+          clientRequestId,
+        };
+      }
+
+      const check = validateSendMessageInput({ ...input, files: [] });
       if (!check.valid) {
-        return { success: false, errorCode: check.errorCode, error: check.error };
+        return {
+          success: false,
+          errorCode: check.errorCode,
+          error: check.error,
+          clientRequestId,
+        };
       }
       if (!isValidUuid(input.conversationId)) {
         return {
           success: false,
           errorCode: 'INVALID_INPUT',
           error: 'Identifiant de conversation invalide.',
+          clientRequestId,
         };
       }
       if (input.replyTo && !isValidUuid(input.replyTo)) {
@@ -920,219 +951,149 @@ export function createSupabaseChatAdapter(
           success: false,
           errorCode: 'INVALID_INPUT',
           error: 'Identifiant reply_to invalide.',
+          clientRequestId,
         };
       }
 
-      const files = input.files ?? [];
-      for (const file of files) {
-        const fileCheck = validateRemoteChatFile(file);
-        if (!fileCheck.valid) {
-          return {
-            success: false,
-            errorCode: 'INVALID_INPUT',
-            error: fileCheck.error,
-          };
-        }
-      }
-
       const authCtx = await requireClientAndUser(input.senderId);
-      if (!authCtx.ok) return authCtx.result;
+      if (!authCtx.ok) {
+        return { ...authCtx.result, clientRequestId };
+      }
       const { client, userId } = authCtx;
 
-      const uploadedPaths: string[] = [];
-
-      const cleanupUploadedFiles = async (): Promise<boolean> => {
-        if (uploadedPaths.length === 0) return false;
-        try {
-          const { error } = await client.storage
-            .from(CHAT_STORAGE_BUCKET)
-            .remove(uploadedPaths);
-          return !error;
-        } catch {
-          return false;
-        }
-      };
-
       try {
-        // 1. Upload sécurisé des fichiers vers le bucket privé `sunga-chat-files`
-        //    Convention : `{conversation_id}/{user_id}/{filename}`
-        const preparedUploads: Array<{
-          objectPath: string;
-          fileName: string;
-          mimeType: string;
-          sizeBytes: number;
-          kind: ChatAttachment['kind'];
-        }> = [];
+        // Passage OBLIGATOIRE et UNIQUE par la RPC serveur SUNGA GUARD `submit_guarded_message`.
+        // Aucun INSERT direct dans `messages`/`message_attachments` et aucun upload `sunga-chat-files`.
+        const rpcRes = await client.rpc(CHAT_SCHEMA_CONTRACT.rpcs.submitGuardedMessage, {
+          p_conversation_id: input.conversationId,
+          p_body: check.trimmedBody,
+          p_client_request_id: clientRequestId,
+          p_reply_to: input.replyTo ?? null,
+        });
 
-        for (const file of files) {
-          const validated = validateRemoteChatFile(file);
-          if (!validated.valid || !validated.normalizedMimeType) {
-            await cleanupUploadedFiles();
-            return {
-              success: false,
-              errorCode: 'INVALID_INPUT',
-              error: validated.error || 'Fichier invalide.',
-            };
-          }
-
-          const pathRes = buildChatAttachmentObjectPath(
-            input.conversationId,
-            userId,
-            file.name,
-          );
-          if (!pathRes.objectPath) {
-            await cleanupUploadedFiles();
-            return {
-              success: false,
-              errorCode: 'INVALID_OBJECT_PATH',
-              error: pathRes.error || 'Impossible de générer le chemin Storage.',
-            };
-          }
-
-          const uploadRes = await client.storage
-            .from(CHAT_STORAGE_BUCKET)
-            .upload(pathRes.objectPath, file, {
-              contentType: validated.normalizedMimeType,
-              upsert: false,
-            });
-
-          if (uploadRes.error) {
-            const cleaned = await cleanupUploadedFiles();
-            const classified = classifySupabaseError(uploadRes.error);
-            return {
-              success: false,
-              errorCode: classified.code === 'PERMISSION_DENIED' ? 'PERMISSION_DENIED' : 'UPLOAD_FAILED',
-              error: classified.message,
-              cleanupPerformed: cleaned,
-            };
-          }
-
-          uploadedPaths.push(pathRes.objectPath);
-          preparedUploads.push({
-            objectPath: pathRes.objectPath,
-            fileName: file.name,
-            mimeType: validated.normalizedMimeType,
-            sizeBytes: file.size,
-            kind: classifyAttachmentKind(validated.normalizedMimeType, file.name),
-          });
-        }
-
-        // 2. Insérer le message dans `public.messages`
-        const messageType =
-          input.messageType ?? inferMessageTypeFromAttachments(check.trimmedBody, preparedUploads);
-        const msgChain = client.from(
-          CHAT_SCHEMA_CONTRACT.tables.messages,
-        ) as MutationChain<SupabaseMessageRow>;
-
-        const insertMsgRes = await msgChain
-          .insert({
-            conversation_id: input.conversationId,
-            sender_id: userId,
-            message_type: messageType,
-            body: check.trimmedBody || null,
-            reply_to: input.replyTo ?? null,
-          })
-          .select(
-            'id, conversation_id, sender_id, message_type, body, reply_to, created_at, edited_at, deleted_at',
-          )
-          .single();
-
-        if (insertMsgRes.error || !insertMsgRes.data) {
-          const cleaned = await cleanupUploadedFiles();
-          const classified = classifySupabaseError(insertMsgRes.error);
+        if (rpcRes.error) {
+          const classified = classifySupabaseError(rpcRes.error);
           return {
             success: false,
             errorCode: classified.code,
             error: classified.message,
-            cleanupPerformed: cleaned,
+            clientRequestId,
           };
         }
 
-        const createdMessage = insertMsgRes.data;
-        const uiAttachments: ChatAttachment[] = [];
+        const parsed = parseSubmitGuardedMessageResponse(rpcRes.data);
+        if (!parsed) {
+          return {
+            success: false,
+            errorCode: 'UNKNOWN_ERROR',
+            error: 'Réponse inattendue du serveur de messagerie. Aucun message envoyé.',
+            clientRequestId,
+          };
+        }
 
-        // 3. Créer les lignes `public.message_attachments` (avec nettoyage si échec)
-        if (preparedUploads.length > 0) {
-          const attChain = client.from(
-            CHAT_SCHEMA_CONTRACT.tables.messageAttachments,
-          ) as MutationChain<SupabaseMessageAttachmentRow>;
+        if (parsed.status === 'blocked_by_guard') {
+          // Conserver ruleCodes et violations30d uniquement en interne ;
+          // afficher un message humain sans code technique ni compteur.
+          const userMessage = getGuardBlockedUserMessage('fr', parsed.violations30d);
+          return {
+            success: false,
+            errorCode: 'GUARD_BLOCKED',
+            error: userMessage,
+            clientRequestId,
+            guardBlock: {
+              status: 'blocked_by_guard',
+              ruleCodes: parsed.ruleCodes,
+              violations30d: parsed.violations30d,
+              message: userMessage,
+            },
+          };
+        }
 
-          for (const item of preparedUploads) {
-            const attRes = await attChain
-              .insert({
-                message_id: createdMessage.id,
-                conversation_id: input.conversationId,
-                uploader_id: userId,
-                object_path: item.objectPath,
-                file_name: item.fileName,
-                mime_type: item.mimeType,
-                size_bytes: item.sizeBytes,
-              })
-              .select(
-                'id, message_id, conversation_id, uploader_id, object_path, file_name, mime_type, size_bytes, created_at',
-              )
-              .single();
+        if (parsed.status === 'messaging_suspended') {
+          const suspendedUntil = parsed.suspendedUntil ?? '';
+          const userMessage = getGuardSuspendedUserMessage(suspendedUntil, 'fr');
+          return {
+            success: false,
+            errorCode: 'MESSAGING_SUSPENDED',
+            error: userMessage,
+            clientRequestId,
+            guardSuspension: {
+              status: 'messaging_suspended',
+              suspendedUntil,
+              ruleCodes: parsed.ruleCodes,
+              violations30d: parsed.violations30d,
+              message: userMessage,
+            },
+          };
+        }
 
-            if (attRes.error || !attRes.data) {
-              const cleaned = await cleanupUploadedFiles();
-              const classified = classifySupabaseError(attRes.error);
-              return {
-                success: false,
-                errorCode:
-                  classified.code === 'PERMISSION_DENIED'
-                    ? 'PERMISSION_DENIED'
-                    : 'ATTACHMENT_METADATA_FAILED',
-                error: classified.message,
-                cleanupPerformed: cleaned,
-              };
+        // Statut 'sent' confirmé par le backend.
+        let createdRow: SupabaseMessageRow | null = null;
+        if (parsed.messageId) {
+          if (parsed.createdAt) {
+            createdRow = {
+              id: parsed.messageId,
+              conversation_id: parsed.conversationId ?? input.conversationId,
+              sender_id: parsed.senderId ?? userId,
+              message_type: parsed.messageType ?? 'text',
+              body: parsed.body !== undefined ? parsed.body : check.trimmedBody,
+              reply_to: parsed.replyTo !== undefined ? parsed.replyTo : (input.replyTo ?? null),
+              created_at: parsed.createdAt,
+              edited_at: parsed.editedAt ?? null,
+              deleted_at: parsed.deletedAt ?? null,
+            };
+          } else {
+            try {
+              const msgSelect = client.from(
+                CHAT_SCHEMA_CONTRACT.tables.messages,
+              ) as SelectChain<SupabaseMessageRow>;
+              const fetched = await msgSelect
+                .select(
+                  'id, conversation_id, sender_id, message_type, body, reply_to, created_at, edited_at, deleted_at',
+                )
+                .eq('id', parsed.messageId)
+                .limit(1);
+              if (fetched.data && fetched.data.length > 0) {
+                createdRow = fetched.data[0];
+              }
+            } catch {
+              // Fallback ci-dessous utilisant strictement la réponse positive confirmée du RPC
             }
-
-            const signed = await getAttachmentSignedUrlInternal(client, {
-              objectPath: attRes.data.object_path,
-              conversationId: input.conversationId,
-            });
-            uiAttachments.push(
-              mapSupabaseAttachmentToUi(
-                attRes.data,
-                signed.success ? signed.data?.signedUrl : undefined,
-                signed.success ? signed.data?.expiresAt : undefined,
-              ),
-            );
           }
         }
 
-        // 4. Actualiser `conversations.last_message_at` (tolère un refus RLS si géré par trigger serveur)
-        try {
-          const convChain = client.from(
-            CHAT_SCHEMA_CONTRACT.tables.conversations,
-          ) as SingleEqUpdateChain;
-          await convChain
-            .update({ last_message_at: createdMessage.created_at })
-            .eq('id', input.conversationId);
-        } catch {
-          // Si un trigger serveur maintient last_message_at et bloque UPDATE client, on n'invalide pas l'envoi.
-        }
+        const effectiveRow: SupabaseMessageRow = createdRow ?? {
+          id: parsed.messageId ?? clientRequestId,
+          conversation_id: parsed.conversationId ?? input.conversationId,
+          sender_id: parsed.senderId ?? userId,
+          message_type: parsed.messageType ?? 'text',
+          body: parsed.body !== undefined ? parsed.body : check.trimmedBody,
+          reply_to: parsed.replyTo !== undefined ? parsed.replyTo : (input.replyTo ?? null),
+          created_at: parsed.createdAt ?? new Date().toISOString(),
+          edited_at: parsed.editedAt ?? null,
+          deleted_at: parsed.deletedAt ?? null,
+        };
 
         const mappedMessage = mapSupabaseMessageToUi({
-          row: createdMessage,
+          row: effectiveRow,
           currentUserId: userId,
-          attachments: uiAttachments,
+          attachments: [],
         });
 
         return {
           success: true,
+          clientRequestId,
           data:
-            input.replyPreview && createdMessage.reply_to
+            input.replyPreview && effectiveRow.reply_to
               ? { ...mappedMessage, replyPreview: input.replyPreview }
               : mappedMessage,
         };
       } catch {
-        const cleaned = await cleanupUploadedFiles();
         return {
           success: false,
           errorCode: 'NETWORK_ERROR',
-          error: 'Erreur réseau lors de l’envoi du message.',
-          cleanupPerformed: cleaned,
+          error: getGuardNetworkErrorMessage('fr'),
+          clientRequestId,
         };
       }
     },
@@ -1214,6 +1175,57 @@ export function createSupabaseChatAdapter(
       const authCtx = await requireClientAndUser();
       if (!authCtx.ok) return authCtx.result;
       return getAttachmentSignedUrlInternal(authCtx.client, params);
+    },
+
+    async loadMessageTranslations(input: LoadMessageTranslationsInput) {
+      const uniqueIds = Array.from(
+        new Set(input.messageIds.map((id) => id.trim()).filter((id) => isValidUuid(id))),
+      );
+      if (uniqueIds.length === 0) {
+        return { success: true, data: {} };
+      }
+
+      const authCtx = await requireClientAndUser(input.currentUserId);
+      if (!authCtx.ok) return authCtx.result;
+      const { client, userId } = authCtx;
+      const targetLanguage = normalizeTargetLanguage(input.targetLanguage);
+
+      try {
+        // Lecture stricte de `public.message_translations` limitée au destinataire connecté
+        // et à sa langue préférée (`target_language`). Aucune traduction n'est simulée.
+        const chain = client.from(
+          CHAT_SCHEMA_CONTRACT.tables.messageTranslations,
+        ) as SelectChain<SupabaseMessageTranslationRow>;
+        const res = await chain
+          .select('message_id, recipient_id, target_language, translated_body, provider, created_at')
+          .eq('recipient_id', userId)
+          .eq('target_language', targetLanguage)
+          .in('message_id', uniqueIds)
+          .limit(Math.max(100, uniqueIds.length));
+
+        if (res.error) {
+          const classified = classifySupabaseError(res.error);
+          return {
+            success: false,
+            errorCode: classified.code,
+            error: classified.message,
+          };
+        }
+
+        const merged = mergeMessageTranslations(
+          {},
+          res.data ?? [],
+          userId,
+          targetLanguage,
+        );
+        return { success: true, data: merged };
+      } catch {
+        return {
+          success: false,
+          errorCode: 'NETWORK_ERROR',
+          error: 'Impossible de charger les traductions pour cette conversation.',
+        };
+      }
     },
   };
 }

@@ -23,7 +23,7 @@ export const ProviderNavigation: React.FC<ProviderNavigationProps> = ({
   unreadChatCount,
   pendingMissionsCount,
 }) => {
-  const { language } = useSungaI18n();
+  const { language, t } = useSungaI18n();
   const labels = getSpaceUiLabels(language);
 
   const navItems: ReadonlyArray<{
@@ -55,7 +55,7 @@ export const ProviderNavigation: React.FC<ProviderNavigationProps> = ({
 
   return (
     <nav
-      aria-label="Navigation SUNGA Prestataire"
+      aria-label={t.ui.mainNavLabel}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[#EAEAE8] dark:border-[#282826] bg-[#FFFFFF]/95 dark:bg-[#151515]/95 backdrop-blur-md font-['Manrope',sans-serif] transition-colors"
     >
       <div className="mx-auto grid w-full max-w-4xl grid-cols-5 items-stretch px-1 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
@@ -90,7 +90,7 @@ export const ProviderNavigation: React.FC<ProviderNavigationProps> = ({
                 />
                 {badgeCount > 0 ? (
                   <span
-                    aria-label={`${badgeCount} notifications`}
+                    aria-label={`${badgeCount} ${t.notifications.title.toLowerCase()}`}
                     className="absolute -top-1.5 -right-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full border-[1.5px] border-[#FFFFFF] dark:border-[#151515] bg-[#FF7A00] px-1 text-[0.625rem] font-bold tabular-nums leading-none text-[#FFFFFF]"
                   >
                     {badgeCount > 9 ? '9+' : badgeCount}

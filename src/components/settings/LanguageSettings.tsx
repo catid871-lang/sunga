@@ -55,7 +55,7 @@ function getNativeFontClass(code: string): string {
 }
 
 export const LanguageSettings: React.FC = () => {
-  const { language, setLanguage } = useSungaI18n();
+  const { language, setLanguage, t } = useSungaI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredLanguages = useMemo(() => {
@@ -93,15 +93,15 @@ export const LanguageSettings: React.FC = () => {
           type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Rechercher"
-          aria-label="Rechercher"
+          placeholder={t.common.search}
+          aria-label={t.common.search}
           className="min-w-0 flex-1 bg-transparent font-['Manrope',sans-serif] text-[15px] text-[#151515] placeholder:text-[#7A7A7A] focus:outline-none dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
         />
         {searchQuery ? (
           <button
             type="button"
             onClick={() => setSearchQuery('')}
-            aria-label="Effacer"
+            aria-label={t.ui.clear}
             className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#7A7A7A] hover:bg-[#EAEAEA] dark:hover:bg-[#333333]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -113,7 +113,7 @@ export const LanguageSettings: React.FC = () => {
       {congoleseLanguages.length > 0 ? (
         <section>
           <h2 className="mb-1 text-[13px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Langues de la RDC
+            {t.languageScreen.congoleseSection}
           </h2>
           <div className="-mx-4">
             {congoleseLanguages.map((lang, index) => (
@@ -133,7 +133,7 @@ export const LanguageSettings: React.FC = () => {
       {otherLanguages.length > 0 ? (
         <section className={congoleseLanguages.length > 0 ? 'mt-7' : ''}>
           <h2 className="mb-1 text-[13px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Autres langues
+            {t.languageScreen.otherSection}
           </h2>
           <div className="-mx-4">
             {otherLanguages.map((lang, index) => (
@@ -151,7 +151,7 @@ export const LanguageSettings: React.FC = () => {
 
       {filteredLanguages.length === 0 ? (
         <p className="py-14 text-center text-[15px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
-          Aucune langue trouvée
+          {t.ui.noLanguageFound}
         </p>
       ) : null}
     </div>

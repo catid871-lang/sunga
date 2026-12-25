@@ -10,6 +10,12 @@ import {
 } from 'lucide-react';
 import { ChatAttachment, ChatReplyPreview } from '../../chat/chatTypes';
 import {
+  SungaGuardSendOutcome,
+  SungaGuardSuspensionInfo,
+} from '../../chat/sungaGuard';
+import { MessageTranslationMap } from '../../chat/sungaLingua';
+import { useSungaI18n } from '../../i18n';
+import {
   DEMO_PROVIDERS,
   DemoConversation,
   DemoProvider,
@@ -35,6 +41,9 @@ interface WebChatScreenProps {
   isLoading?: boolean;
   loadError?: string | null;
   actionError?: string | null;
+  translationsByMessageId?: MessageTranslationMap;
+  activeSuspension?: SungaGuardSuspensionInfo | null;
+  onSuspensionExpired?: () => void;
   onDismissActionError?: () => void;
   onRetryLoad?: () => void;
   onOpenConversation: (conversationId: string) => void;
@@ -45,7 +54,8 @@ interface WebChatScreenProps {
     attachments?: readonly ChatAttachment[],
     replyTo?: ChatReplyPreview | null,
     rawFiles?: readonly File[],
-  ) => void;
+    clientRequestId?: string,
+  ) => Promise<SungaGuardSendOutcome | void> | SungaGuardSendOutcome | void;
   onMarkAsRead: (conversationId: string) => void;
   onToggleArchive: (conversationId: string, archived: boolean) => void;
   onDeleteConversation?: (conversationId: string) => void;
@@ -68,6 +78,9 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
   isLoading = false,
   loadError = null,
   actionError = null,
+  translationsByMessageId,
+  activeSuspension = null,
+  onSuspensionExpired,
   onDismissActionError,
   onRetryLoad,
   onOpenConversation,
@@ -83,6 +96,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
   onRequestMissionQuote,
   onRequestSignedUrl,
 }) => {
+  const { t } = useSungaI18n();
   const pickerContacts = availableContacts ?? (isRemoteMode ? [] : DEMO_PROVIDERS);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTab, setFilterTab] = useState<ChatFilterTab>('all');
@@ -126,6 +140,9 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         hasMoreMessages={hasMoreMessages}
         isLoadingOlder={isLoadingOlder}
         externalNotice={actionError}
+        translationsByMessageId={translationsByMessageId}
+        activeSuspension={activeSuspension}
+        onSuspensionExpired={onSuspensionExpired}
         onLoadOlderMessages={onLoadOlderMessages}
         onBack={onCloseConversation}
         onSendMessage={onSendMessage}
@@ -169,15 +186,15 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Rechercher une conversation..."
-            aria-label="Rechercher une conversation"
+            placeholder={t.chat.searchPlaceholder}
+            aria-label={t.chat.searchPlaceholder}
             className="min-h-[38px] min-w-0 flex-1 bg-transparent text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] placeholder:text-[#6E6E6E] dark:placeholder:text-[#A3A3A3] focus:outline-none"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              aria-label="Effacer la recherche"
+              aria-label={t.ui.clear}
               className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] dark:text-[#FFFFFF] hover:bg-[#E5E5E5] dark:hover:bg-[#2E2E2E]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -188,7 +205,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         <div
           className="flex flex-wrap items-center gap-1.5"
           role="tablist"
-          aria-label="Filtres des conversations"
+          aria-label={t.chat.title}
         >
           <button
             type="button"
@@ -201,7 +218,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                 : 'bg-[#F6F6F6] dark:bg-[#1E1E1E] text-[#151515] dark:text-[#FFFFFF] hover:bg-[#EBEBEB] dark:hover:bg-[#2A2A2A]'
             }`}
           >
-            Toutes
+            {t.common.all}
           </button>
 
           <button
@@ -215,7 +232,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                 : 'bg-[#F6F6F6] dark:bg-[#1E1E1E] text-[#151515] dark:text-[#FFFFFF] hover:bg-[#EBEBEB] dark:hover:bg-[#2A2A2A]'
             }`}
           >
-            <span>Non lues</span>
+            <span>{t.chat.unreadTab}</span>
             {unreadThreadsCount > 0 ? (
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[0.6875rem] leading-none font-bold ${
@@ -240,7 +257,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                 : 'bg-[#F6F6F6] dark:bg-[#1E1E1E] text-[#151515] dark:text-[#FFFFFF] hover:bg-[#EBEBEB] dark:hover:bg-[#2A2A2A]'
             }`}
           >
-            <span>Archivées</span>
+            <span>{t.ui.chatArchivedTab}</span>
             {archivedCount > 0 ? (
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[0.6875rem] leading-none font-bold ${
@@ -405,11 +422,10 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
               id="delete-conv-title"
               className="text-[1rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
             >
-              Supprimer cette conversation ?
+              {t.ui.chatDeleteTitle}
             </h2>
             <p className="mt-1.5 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-              La discussion avec {pendingDeleteConv.participantName} sera retirée de votre
-              liste locale pour cette session.
+              {t.ui.chatDeleteConfirm} ({pendingDeleteConv.participantName})
             </p>
             <div className="mt-4 flex items-center justify-end gap-2">
               <button
@@ -417,7 +433,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                 onClick={() => setPendingDeleteConv(null)}
                 className="min-h-[38px] cursor-pointer rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] px-4 py-1.5 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF] hover:bg-[#EBEBEB] dark:hover:bg-[#333333]"
               >
-                Annuler
+                {t.common.cancel}
               </button>
               <button
                 type="button"
@@ -428,7 +444,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                 }}
                 className="min-h-[38px] cursor-pointer rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
               >
-                Supprimer
+                {t.ui.deleteLabel}
               </button>
             </div>
           </div>

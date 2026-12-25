@@ -31,8 +31,7 @@ export const ProfileResolutionErrorScreen: React.FC<
         {labels.profileErrorTitle}
       </h1>
       <p className="mt-2 max-w-sm text-[0.875rem] leading-5 text-[#6E6E6E] dark:text-[#A3A3A3]">
-        {message ||
-          'Votre session est active, mais votre fiche profil Supabase (profiles.account_type) est inaccessible pour le moment.'}
+        {message || labels.profileErrorTitle}
       </p>
 
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

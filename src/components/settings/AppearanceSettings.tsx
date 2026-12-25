@@ -1,5 +1,6 @@
 import React from 'react';
 import { Check } from 'lucide-react';
+import { useSungaI18n } from '../../i18n';
 import { useSungaTheme } from '../../theme/ThemeContext';
 import { SungaBrandMark } from '../SungaBrandMark';
 
@@ -86,10 +87,11 @@ const PhonePreview: React.FC<PhonePreviewProps> = ({ variant }) => {
 
 export const AppearanceSettings: React.FC = () => {
   const { isDark, setThemeMode } = useSungaTheme();
+  const { t } = useSungaI18n();
 
   const options: ReadonlyArray<{ id: ThemeChoice; label: string }> = [
-    { id: 'light', label: 'Clair' },
-    { id: 'dark', label: 'Sombre' },
+    { id: 'light', label: t.ui.lightShort },
+    { id: 'dark', label: t.ui.darkShort },
   ];
 
   return (
@@ -97,7 +99,7 @@ export const AppearanceSettings: React.FC = () => {
       <div
         className="grid grid-cols-2 gap-5 sm:gap-6"
         role="radiogroup"
-        aria-label="Apparence"
+        aria-label={t.appearance.title}
       >
         {options.map((option) => {
           const isSelected = option.id === 'dark' ? isDark : !isDark;

@@ -80,12 +80,14 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile }) => {
           </Text>
         </View>
 
-        <View style={styles.metaItem}>
-          <Ionicons name="calendar-outline" size={16} color={SUNGA_COLORS.orangePrimary} />
-          <Text style={styles.metaText}>
-            Inscrit : {profile.joinedDemoDate}
-          </Text>
-        </View>
+        {profile.joinedDemoDate ? (
+          <View style={styles.metaItem}>
+            <Ionicons name="calendar-outline" size={16} color={SUNGA_COLORS.orangePrimary} />
+            <Text style={styles.metaText}>
+              Membre depuis : {profile.joinedDemoDate}
+            </Text>
+          </View>
+        ) : null}
       </View>
     </View>
   );

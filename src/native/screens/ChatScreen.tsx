@@ -9,6 +9,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { DemoConversation } from '../../data/sungaMockData';
+import {
+  SungaGuardSendOutcome,
+  SungaGuardSuspensionInfo,
+} from '../../chat/sungaGuard';
 import { filterConversations } from '../../utils/sungaLogic';
 import { ConversationItem } from '../components/ConversationItem';
 import { SUNGA_COLORS, SUNGA_SURFACES } from '../theme/colors';
@@ -18,9 +22,15 @@ import { ChatConversationScreen } from './ChatConversationScreen';
 interface ChatScreenProps {
   conversations: readonly DemoConversation[];
   activeConversationId: string | null;
+  activeSuspension?: SungaGuardSuspensionInfo | null;
+  onSuspensionExpired?: () => void;
   onOpenConversation: (conversationId: string) => void;
   onCloseConversation: () => void;
-  onSendMessage: (conversationId: string, text: string) => void;
+  onSendMessage: (
+    conversationId: string,
+    text: string,
+    clientRequestId?: string,
+  ) => Promise<SungaGuardSendOutcome | void> | SungaGuardSendOutcome | void;
 }
 
 /**
@@ -31,6 +41,8 @@ interface ChatScreenProps {
 export const ChatScreen: React.FC<ChatScreenProps> = ({
   conversations,
   activeConversationId,
+  activeSuspension = null,
+  onSuspensionExpired,
   onOpenConversation,
   onCloseConversation,
   onSendMessage,
@@ -53,6 +65,8 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     return (
       <ChatConversationScreen
         conversation={activeConversation}
+        activeSuspension={activeSuspension}
+        onSuspensionExpired={onSuspensionExpired}
         onBack={onCloseConversation}
         onSendMessage={onSendMessage}
       />

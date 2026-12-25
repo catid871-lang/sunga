@@ -135,7 +135,7 @@ export const WebFullscreenVideoModal: React.FC<WebFullscreenVideoModalProps> = (
           {target.provider.isVerified ? (
             <span className="inline-flex items-center gap-1 rounded-lg border border-[#FFFFFF]/25 bg-[#FFFFFF]/10 px-2.5 py-1 text-[0.8125rem] font-medium text-[#FFFFFF]">
               <BadgeCheck className="h-3.5 w-3.5 text-[#E86E00]" aria-hidden="true" />
-              {target.provider.isDemo === false ? 'Vérifié' : 'Vérifié (démo)'}
+              Vérifié
             </span>
           ) : null}
         </div>

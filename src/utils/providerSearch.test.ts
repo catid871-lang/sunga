@@ -334,8 +334,11 @@ const BASE_FIXTURE: DatasetFixture = {
     {
       id: 'med-1',
       provider_id: 'prov-active-verified',
+      object_path: 'prov-active-verified/photo1.jpg',
       media_url: 'prov-active-verified/photo1.jpg',
+      caption: 'Chantier Gombe',
       title: 'Chantier Gombe',
+      is_visible: true,
       is_approved: true,
     },
   ],

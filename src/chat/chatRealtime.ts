@@ -4,6 +4,7 @@ import {
   SupabaseConversationRow,
   SupabaseMessageAttachmentRow,
   SupabaseMessageRow,
+  SupabaseMessageTranslationRow,
 } from './chatTypes';
 
 /**
@@ -61,6 +62,7 @@ export function verifyChatRealtimePreconditions(
 export const CHAT_REALTIME_PUBLICATION_CONFIRMED = verifyChatRealtimePreconditions();
 
 export type ChatRealtimeTable = (typeof CHAT_REALTIME_CANDIDATE_TABLES)[number];
+export type ChatRealtimeSubscriptionTable = ChatRealtimeTable | 'message_translations';
 
 export type ChatRealtimeStatus =
   | 'disabled'
@@ -92,13 +94,19 @@ export type ChatRealtimeEvent =
       record: SupabaseConversationRow;
     };
 
+export interface MessageTranslationRealtimeEvent {
+  table: 'message_translations';
+  eventType: 'INSERT' | 'UPDATE' | 'DELETE';
+  record: SupabaseMessageTranslationRow;
+}
+
 export interface ChatRealtimeChannelLike {
   on: (
     type: 'postgres_changes',
     filter: {
       event: '*' | 'INSERT' | 'UPDATE' | 'DELETE';
       schema: 'public';
-      table: ChatRealtimeTable;
+      table: ChatRealtimeSubscriptionTable;
       filter?: string;
     },
     callback: (payload: {
@@ -133,11 +141,23 @@ export interface ChatRealtimeSubscriptionHandle {
   readonly unsubscribe: () => void;
 }
 
+export interface MessageTranslationSubscriptionOptions {
+  recipientId: string;
+  onEvent: (event: MessageTranslationRealtimeEvent) => void;
+  onStatusChange?: (status: ChatRealtimeStatus, detail?: string) => void;
+  isPublicationEnabled?: boolean;
+  maxReconnectAttempts?: number;
+  reconnectBaseDelayMs?: number;
+}
+
 export interface ChatRealtimeAdapter {
   readonly mode: 'local_only' | 'supabase_realtime';
   readonly isPublicationVerified: boolean;
   subscribeToConversation: (
     options: ChatRealtimeSubscriptionOptions,
+  ) => ChatRealtimeSubscriptionHandle;
+  subscribeToMessageTranslations?: (
+    options: MessageTranslationSubscriptionOptions,
   ) => ChatRealtimeSubscriptionHandle;
 }
 
@@ -168,6 +188,17 @@ export const localNoopChatRealtimeAdapter: ChatRealtimeAdapter = {
     options.onStatusChange?.(
       'disabled',
       'Mode local : aucun abonnement Realtime distant actif.',
+    );
+    return {
+      isActive: false,
+      status: 'disabled',
+      unsubscribe: () => {},
+    };
+  },
+  subscribeToMessageTranslations(options) {
+    options.onStatusChange?.(
+      'disabled',
+      'Mode local : aucun abonnement de traductions distant actif.',
     );
     return {
       isActive: false,
@@ -430,6 +461,180 @@ export function createSupabaseChatRealtimeAdapter(
       };
 
       activeCleanupByConversation.set(conversationId, handle.unsubscribe);
+      openChannel();
+
+      return handle;
+    },
+
+    subscribeToMessageTranslations(options) {
+      const enabled = options.isPublicationEnabled ?? publicationVerified;
+      if (!enabled) {
+        options.onStatusChange?.(
+          'disabled',
+          'Realtime traductions désactivé.',
+        );
+        return {
+          isActive: false,
+          status: 'disabled',
+          unsubscribe: () => {},
+        };
+      }
+
+      const recipientId = options.recipientId.trim();
+      if (!isValidUuid(recipientId)) {
+        options.onStatusChange?.(
+          'error',
+          'Identifiant utilisateur invalide pour les traductions Realtime.',
+        );
+        return {
+          isActive: false,
+          status: 'error',
+          unsubscribe: () => {},
+        };
+      }
+
+      const client = getClient();
+      if (!client) {
+        options.onStatusChange?.(
+          'error',
+          'Client Supabase indisponible pour les traductions Realtime.',
+        );
+        return {
+          isActive: false,
+          status: 'error',
+          unsubscribe: () => {},
+        };
+      }
+
+      const dedupKey = `translations:${recipientId}`;
+      const existingCleanup = activeCleanupByConversation.get(dedupKey);
+      if (existingCleanup) {
+        existingCleanup();
+        activeCleanupByConversation.delete(dedupKey);
+      }
+
+      const maxRetries = options.maxReconnectAttempts ?? 2;
+      const baseDelayMs = options.reconnectBaseDelayMs ?? 1500;
+      let disposed = false;
+      let currentStatus: ChatRealtimeStatus = 'connecting';
+      let currentChannel: ChatRealtimeChannelLike | null = null;
+      let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+      let attempts = 0;
+      const seenKeys = new Set<string>();
+
+      const emitStatus = (next: ChatRealtimeStatus, detail?: string) => {
+        if (disposed && next !== 'closed') return;
+        currentStatus = next;
+        options.onStatusChange?.(next, detail);
+      };
+
+      const cleanupChannel = () => {
+        if (currentChannel) {
+          const toRemove = currentChannel;
+          currentChannel = null;
+          void client.removeChannel(toRemove);
+        }
+      };
+
+      const scheduleReconnect = (reason: string) => {
+        if (disposed) return;
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        if (attempts >= maxRetries) {
+          emitStatus('error', reason);
+          return;
+        }
+        attempts += 1;
+        const delay = baseDelayMs * 2 ** (attempts - 1);
+        emitStatus('reconnecting', `Tentative ${attempts}/${maxRetries}`);
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
+          if (!disposed) {
+            openChannel();
+          }
+        }, delay);
+      };
+
+      const openChannel = () => {
+        if (disposed) return;
+        cleanupChannel();
+        const ch = client
+          .channel(`sunga-lingua:${recipientId}`)
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'message_translations',
+              filter: `recipient_id=eq.${recipientId}`,
+            },
+            (payload) => {
+              if (disposed) return;
+              const record =
+                payload.eventType === 'DELETE'
+                  ? (payload.old ?? payload.new)
+                  : (payload.new ?? payload.old);
+              if (!record || typeof record !== 'object') return;
+              if (record.recipient_id && String(record.recipient_id) !== recipientId) {
+                return;
+              }
+              const key = `message_translations:${payload.eventType}:${String(record.message_id ?? '')}:${String(record.target_language ?? '')}:${String(record.created_at ?? '')}:${String(record.translated_body ?? '')}:${payload.commit_timestamp ?? ''}`;
+              if (seenKeys.has(key)) return;
+              seenKeys.add(key);
+              if (seenKeys.size > 500) {
+                const oldest = seenKeys.values().next().value;
+                if (typeof oldest === 'string') seenKeys.delete(oldest);
+              }
+              options.onEvent({
+                table: 'message_translations',
+                eventType: payload.eventType,
+                record: record as unknown as SupabaseMessageTranslationRow,
+              });
+            },
+          );
+
+        currentChannel = ch;
+        emitStatus('connecting');
+
+        ch.subscribe((status, err) => {
+          if (disposed) return;
+          if (status === 'SUBSCRIBED') {
+            attempts = 0;
+            emitStatus('subscribed');
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            scheduleReconnect(err?.message || `Statut Realtime : ${status}`);
+          } else if (status === 'CLOSED') {
+            emitStatus('closed');
+          }
+        });
+      };
+
+      const handle: ChatRealtimeSubscriptionHandle = {
+        get isActive() {
+          return !disposed && currentStatus === 'subscribed';
+        },
+        get status() {
+          return currentStatus;
+        },
+        unsubscribe() {
+          if (disposed) return;
+          disposed = true;
+          if (activeCleanupByConversation.get(dedupKey) === handle.unsubscribe) {
+            activeCleanupByConversation.delete(dedupKey);
+          }
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+          }
+          cleanupChannel();
+          currentStatus = 'closed';
+          options.onStatusChange?.('closed');
+        },
+      };
+
+      activeCleanupByConversation.set(dedupKey, handle.unsubscribe);
       openChannel();
 
       return handle;

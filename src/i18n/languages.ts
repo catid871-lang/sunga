@@ -192,3 +192,25 @@ export function getLanguageMeta(code: string): LanguageMeta {
     SUNGA_LANGUAGES.find((lang) => lang.code === code) ?? SUNGA_LANGUAGES[0]
   );
 }
+
+export function isSupportedLanguageCode(code: string | null | undefined): boolean {
+  if (!code) return false;
+  return SUNGA_LANGUAGES.some((lang) => lang.code === code);
+}
+
+export function normalizeLanguageCode(raw: string | null | undefined): string {
+  if (!raw) return 'fr';
+  const trimmed = raw.trim();
+  const exact = SUNGA_LANGUAGES.find(
+    (lang) => lang.code.toLowerCase() === trimmed.toLowerCase(),
+  );
+  if (exact) return exact.code;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('zh')) return 'zh-Hans';
+  const base = lower.split('-')[0];
+  if (base === 'tl') return 'fil';
+  if (base === 'in') return 'id';
+  const baseMatch = SUNGA_LANGUAGES.find((lang) => lang.code.toLowerCase() === base);
+  return baseMatch ? baseMatch.code : 'fr';
+}
+

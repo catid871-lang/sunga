@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEMO_PROVIDERS, DemoProvider } from '../../data/sungaMockData';
+import { useSungaI18n } from '../../i18n';
 import { DEMO_CLIENT_PARTICIPANT } from '../../missions/missionDemoData';
 import {
   computeMissionSummaryMetrics,
@@ -187,6 +188,7 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
   clientParticipant = DEMO_CLIENT_PARTICIPANT,
   lockedRole,
 }) => {
+  const { t, language } = useSungaI18n();
   const {
     missions,
     notifications,
@@ -348,10 +350,10 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
     label: string;
     count: number;
   }> = [
-    { key: 'all', label: 'Toutes', count: missions.length },
-    { key: 'pending', label: 'En attente', count: metrics.pending },
-    { key: 'in_progress', label: 'En cours', count: metrics.inProgress },
-    { key: 'completed', label: 'Terminées', count: metrics.completed },
+    { key: 'all', label: t.missions.tabAll, count: missions.length },
+    { key: 'pending', label: t.missions.tabPending, count: metrics.pending },
+    { key: 'in_progress', label: t.missions.tabInProgress, count: metrics.inProgress },
+    { key: 'completed', label: t.missions.tabCompleted, count: metrics.completed },
   ];
 
   // 1. Fiche détaillée d'une mission
@@ -591,7 +593,7 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
             <button
               type="button"
               onClick={onBack}
-              aria-label="Retour"
+              aria-label={t.common.back}
               className="sunga-pressable flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] hover:bg-[#F4F4F2] dark:text-[#FFFFFF] dark:hover:bg-[#222220]"
             >
               <ArrowLeft className="h-5 w-5 rtl:rotate-180" strokeWidth={1.8} aria-hidden="true" />
@@ -599,12 +601,12 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
           ) : null}
           <div className="min-w-0">
             <h1 className="truncate text-[1.4375rem] font-extrabold leading-tight tracking-[-0.025em] text-[#151515] dark:text-[#FFFFFF] sm:text-[1.6875rem]">
-              Mes missions
+              {t.missions.title}
             </h1>
             <p className="truncate text-[0.8125rem] font-medium text-[#666664] dark:text-[#A3A3A0]">
-              {effectiveRole === 'provider'
+              {language === 'fr' && effectiveRole === 'provider'
                 ? 'Suivi des demandes, devis et interventions'
-                : 'Vos demandes de service et devis en cours'}
+                : t.ui.myMissionsDesc}
             </p>
           </div>
         </div>
@@ -967,7 +969,7 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
         <button
           type="button"
           onClick={() => setShowProviderPicker(true)}
-          aria-label="Nouvelle demande"
+          aria-label={t.missions.newRequest}
           className="sunga-pressable fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] end-4 z-30 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] text-[#FFFFFF] shadow-[0_8px_24px_rgba(255,122,0,0.34)] hover:bg-[#E86E00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] sm:end-[max(1.5rem,calc(50%-28rem+1.5rem))]"
         >
           <Plus className="h-6 w-6 stroke-[2.25]" aria-hidden="true" />

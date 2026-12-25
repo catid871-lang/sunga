@@ -30,7 +30,7 @@ export const ClientNavigation: React.FC<ClientNavigationProps> = ({
 
   return (
     <nav
-      aria-label="Navigation SUNGA Client"
+      aria-label={t.ui.mainNavLabel}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#151515] transition-colors"
     >
       <div className="mx-auto grid w-full max-w-3xl grid-cols-5 items-stretch px-1 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
@@ -66,7 +66,7 @@ export const ClientNavigation: React.FC<ClientNavigationProps> = ({
                 />
                 {id === 'chat' && unreadChatCount > 0 ? (
                   <span
-                    aria-label={`${unreadChatCount} messages non lus`}
+                    aria-label={t.ui.unreadMessagesLabel.replace('{n}', String(unreadChatCount))}
                     className="absolute -top-1 -right-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-[#FFFFFF] dark:border-[#151515] bg-[#FF7A00] px-1 text-[0.625rem] font-bold leading-none text-[#FFFFFF]"
                   >
                     {unreadChatCount > 9 ? '9+' : unreadChatCount}

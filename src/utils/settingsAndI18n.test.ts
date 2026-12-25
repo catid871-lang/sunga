@@ -63,7 +63,9 @@ test('includes at least the 25 required languages with Congolese and RTL metadat
 });
 
 test('guarantees 100% translation key parity and non-empty strings across all 25 locales', () => {
-  const referenceEntries = collectKeysAndValues(fr as unknown as Record<string, unknown>);
+  const referenceEntries = collectKeysAndValues(
+    SUNGA_TRANSLATION_RESOURCES.fr as unknown as Record<string, unknown>,
+  );
   const referenceKeys = referenceEntries.map(([k]) => k).sort();
 
   for (const lang of SUNGA_LANGUAGES) {

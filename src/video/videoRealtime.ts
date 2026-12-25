@@ -203,10 +203,11 @@ export function subscribeToProviderMediaModeration(params: {
         if (!row) return;
         const mediaId = String(row.id ?? '');
         if (!mediaId) return;
+        const modStatus = resolveModerationStatusFromRow(row);
         params.onUpdate(
           mediaId,
-          row.is_approved === true,
-          resolveModerationStatusFromRow(row),
+          modStatus === 'approved',
+          modStatus,
         );
       },
     )

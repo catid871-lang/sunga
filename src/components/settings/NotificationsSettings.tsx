@@ -126,7 +126,7 @@ export const NotificationsSettings: React.FC = () => {
     setPrefs(allEnabled);
     await saveNotificationPreferences(allEnabled);
     setShowManageMenu(false);
-    setNotice('Toutes les notifications sont désormais activées.');
+    setNotice(t.ui.allNotifEnabled);
     setTimeout(() => setNotice(null), 3000);
   };
 
@@ -138,7 +138,7 @@ export const NotificationsSettings: React.FC = () => {
     setPrefs(allDisabled);
     await saveNotificationPreferences(allDisabled);
     setShowManageMenu(false);
-    setNotice('Toutes les notifications sont désormais désactivées.');
+    setNotice(t.ui.allNotifDisabled);
     setTimeout(() => setNotice(null), 3000);
   };
 
@@ -147,7 +147,7 @@ export const NotificationsSettings: React.FC = () => {
     await saveNotificationPreferences(DEFAULT_NOTIFICATION_PREFERENCES);
     setShowManageMenu(false);
     setShowResetConfirm(false);
-    setNotice('Paramètres de notification par défaut restaurés.');
+    setNotice(t.ui.defaultsRestored);
     setTimeout(() => setNotice(null), 3000);
   };
 
@@ -192,18 +192,18 @@ export const NotificationsSettings: React.FC = () => {
             onClick={() => setShowManageMenu((prev) => !prev)}
             aria-expanded={showManageMenu}
             aria-haspopup="menu"
-            aria-label="Gérer les notifications"
+            aria-label={t.ui.manage}
             className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-3.5 py-1.5 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00]"
           >
             <SlidersHorizontal className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
-            <span className="hidden sm:inline">Gérer</span>
+            <span className="hidden sm:inline">{t.ui.manage}</span>
             <MoreVertical className="h-4 w-4 sm:hidden" aria-hidden="true" />
           </button>
 
           {showManageMenu ? (
             <div
               role="menu"
-              aria-label="Options de gestion des notifications"
+              aria-label={t.notifications.title}
               className="absolute end-0 top-[44px] z-30 w-64 rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] py-1.5 shadow-xl"
             >
               <button
@@ -257,7 +257,7 @@ export const NotificationsSettings: React.FC = () => {
         <CategorySection
           icon={<MessagesIcon className="h-5 w-5 text-[#FF7A00]" />}
           title={t.notifications.messagesGroup}
-          description="Nouveaux messages, sons et vibrations."
+          description={t.ui.notifMessagesDesc}
           activeCount={`${countActive(messagesKeys)}/${messagesKeys.length}`}
           isOpen={openSections.messages}
           onToggle={() => toggleSection('messages')}
@@ -288,7 +288,7 @@ export const NotificationsSettings: React.FC = () => {
         <CategorySection
           icon={<MissionsIcon className="h-5 w-5 text-[#FF7A00]" />}
           title={t.notifications.missionsGroup}
-          description="Demandes, devis, statuts et fin de mission."
+          description={t.ui.notifMissionsDesc}
           activeCount={`${countActive(missionsKeys)}/${missionsKeys.length}`}
           isOpen={openSections.missions}
           onToggle={() => toggleSection('missions')}
@@ -331,7 +331,7 @@ export const NotificationsSettings: React.FC = () => {
         <CategorySection
           icon={<SecurityIcon className="h-5 w-5 text-[#FF7A00]" />}
           title={t.notifications.accountGroup}
-          description="Vérification de profil, modifications et alertes."
+          description={t.ui.notifAccountDesc}
           activeCount={`${countActive(accountKeys)}/${accountKeys.length}`}
           isOpen={openSections.account}
           onToggle={() => toggleSection('account')}
@@ -362,7 +362,7 @@ export const NotificationsSettings: React.FC = () => {
         <CategorySection
           icon={<SungaOneIcon className="h-5 w-5 text-[#FF7A00]" />}
           title={t.notifications.s1Group}
-          description="Mises en avant, expiration et avantages S1."
+          description={t.ui.notifS1Desc}
           activeCount={`${countActive(s1Keys)}/${s1Keys.length}`}
           isOpen={openSections.s1}
           onToggle={() => toggleSection('s1')}
@@ -406,11 +406,11 @@ export const NotificationsSettings: React.FC = () => {
             <div className="mb-3 flex items-center gap-2.5 text-[#B42318]">
               <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
               <h3 id="reset-modal-title" className="text-[1.0625rem] font-extrabold">
-                Restaurer les réglages par défaut
+                {t.ui.resetNotifTitle}
               </h3>
             </div>
             <p className="text-[0.875rem] text-[#4A4A4A] dark:text-[#A3A3A3] leading-relaxed">
-              Toutes vos préférences de notification personnalisées seront réinitialisées. Voulez-vous continuer ?
+              {t.ui.resetNotifBody}
             </p>
             <div className="mt-5 flex gap-3">
               <button
@@ -418,14 +418,14 @@ export const NotificationsSettings: React.FC = () => {
                 onClick={() => setShowResetConfirm(false)}
                 className="min-h-[42px] flex-1 cursor-pointer rounded-xl border border-[#E5E5E5] dark:border-[#333333] font-bold text-[#151515] dark:text-[#FFFFFF] hover:bg-[#F5F5F5] dark:hover:bg-[#2A2A2A]"
               >
-                Annuler
+                {t.common.cancel}
               </button>
               <button
                 type="button"
                 onClick={handleResetDefaults}
                 className="min-h-[42px] flex-1 cursor-pointer rounded-xl bg-[#B42318] font-bold text-[#FFFFFF] hover:bg-[#991B1B]"
               >
-                Confirmer
+                {t.common.confirm}
               </button>
             </div>
           </div>
@@ -511,7 +511,7 @@ const ToggleRow: React.FC<{
         onChange={(e) => onChange(e.target.checked)}
         className="peer sr-only"
       />
-      <div className="peer h-6 w-11 rounded-full bg-[#E5E5E5] dark:bg-[#2A2A2A] after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-[#FFFFFF] after:transition-all after:content-[''] peer-checked:bg-[#FF7A00] peer-checked:after:translate-x-full" />
+      <div className="peer h-6 w-11 rounded-full bg-[#E5E5E5] dark:bg-[#2A2A2A] after:absolute after:start-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-[#FFFFFF] after:transition-all after:content-[''] peer-checked:bg-[#FF7A00] peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full" />
     </label>
   </div>
 );

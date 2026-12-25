@@ -153,7 +153,7 @@ export const REVIEWS_PUBLIC_SELECT_COLUMNS =
   'id, provider_id, rating, comment, is_verified_service, status, created_at';
 
 export const PROVIDER_MEDIA_PUBLIC_SELECT_COLUMNS =
-  'id, provider_id, media_type, media_url, title, caption, is_approved';
+  'id, provider_id, media_type, object_path, caption, sort_order, is_visible, created_at, moderation_status';
 
 export function isEligiblePublicProvider(row: Record<string, unknown>): boolean {
   const status = String(row.account_status ?? '').trim().toLowerCase();
@@ -162,6 +162,19 @@ export function isEligiblePublicProvider(row: Record<string, unknown>): boolean 
     (ELIGIBLE_PROVIDER_ACCOUNT_STATUSES as readonly string[]).includes(status) &&
     isVisible
   );
+}
+
+/**
+ * Un média du portfolio prestataire ne doit être affiché publiquement que s'il est visible ET approuvé.
+ * Comme `provider_media` INSERT exige `is_visible = true` avec `moderation_status = 'pending'`,
+ * il faut impérativement exclure tout statut `pending`, `rejected` ou `hidden`.
+ */
+export function isPubliclyApprovedProviderMediaRow(m: Record<string, unknown>): boolean {
+  const modStatus = String(m.moderation_status ?? '').trim().toLowerCase();
+  if (modStatus) {
+    return modStatus === 'approved' || modStatus === 'published';
+  }
+  return m.is_approved === true || (m.is_approved === undefined && m.is_visible === true);
 }
 
 /**
@@ -559,8 +572,8 @@ export async function fetchActiveProvidersWithClient(
 
       // Services actifs (si la colonne is_active est absente du schéma initial, ne pas exclure arbitrairement)
       const servicesArr = servicesRaw.filter((s) => s.is_active !== false);
-      // Médias approuvés UNIQUEMENT (is_approved === true strict)
-      const mediaArr = mediaRaw.filter((m) => m.is_approved === true);
+      // Médias visibles et approuvés uniquement (jamais pending/rejected/hidden)
+      const mediaArr = mediaRaw.filter(isPubliclyApprovedProviderMediaRow);
       // Avis publiés UNIQUEMENT
       const reviewsArr = reviewsRaw.filter(
         (r) => String(r.status ?? '').trim().toLowerCase() === 'published',
@@ -590,7 +603,7 @@ export async function fetchActiveProvidersWithClient(
       // Résolution signée stricte des médias privés du bucket `sunga-provider-media`
       const realisationGallery: RealisationMediaItem[] = await Promise.all(
         mediaArr.map(async (m, idx) => {
-          const rawUrl = String(m.media_url ?? '');
+          const rawUrl = String(m.object_path ?? '');
           const resolved = await resolvePrivateMediaUrl(client, rawUrl);
           if (resolved.isUnavailable) {
             warnings.push(
@@ -599,8 +612,8 @@ export async function fetchActiveProvidersWithClient(
           }
           return {
             id: String(m.id ?? `real-${idx}`),
-            title: String(m.title ?? '').trim(),
-            caption: String(m.caption ?? m.title ?? '').trim(),
+            title: String(m.caption ?? '').trim(),
+            caption: String(m.caption ?? '').trim(),
             mediaUrl: resolved.url ?? '',
             storagePath: rawUrl.trim() || undefined,
             isUnavailable: resolved.isUnavailable,
@@ -1285,14 +1298,14 @@ export async function searchProvidersWithClient(
           mQ = mQ.in('provider_id', targetIds);
         }
         if (typeof mQ.eq === 'function') {
-          mQ = mQ.eq('is_approved', true);
+          mQ = mQ.eq('is_visible', true);
         }
         const mRes = await mQ;
         if (mRes.error) {
           warnings.push(`provider_media : ${mRes.error.message ?? 'erreur de lecture'}`);
         } else if (Array.isArray(mRes.data)) {
           for (const item of mRes.data as Record<string, unknown>[]) {
-            if (item.is_approved !== true) continue;
+            if (!isPubliclyApprovedProviderMediaRow(item)) continue;
             const pid = String(item.provider_id ?? '').trim();
             if (!pid) continue;
             const list = mediaByProvider.get(pid) ?? [];
@@ -1453,7 +1466,7 @@ export async function searchProvidersWithClient(
         if (mediaArr.length === 0) return prov;
         const realisationGallery: RealisationMediaItem[] = await Promise.all(
           mediaArr.map(async (m, idx) => {
-            const rawUrl = String(m.media_url ?? '');
+            const rawUrl = String(m.object_path ?? '');
             const resolved = await resolvePrivateMediaUrl(client, rawUrl);
             if (resolved.isUnavailable) {
               warnings.push(
@@ -1462,8 +1475,8 @@ export async function searchProvidersWithClient(
             }
             return {
               id: String(m.id ?? `real-${idx}`),
-              title: String(m.title ?? '').trim(),
-              caption: String(m.caption ?? m.title ?? '').trim(),
+              title: String(m.caption ?? '').trim(),
+              caption: String(m.caption ?? '').trim(),
               mediaUrl: resolved.url ?? '',
               storagePath: rawUrl.trim() || undefined,
               isUnavailable: resolved.isUnavailable,
@@ -1604,7 +1617,7 @@ export async function fetchPublicProviderById(
           .from('provider_media')
           .select(PROVIDER_MEDIA_PUBLIC_SELECT_COLUMNS)
           .eq('provider_id', cleanId)
-          .eq('is_approved', true),
+          .eq('is_visible', true),
         client
           .from('categories')
           .select(CATEGORIES_PUBLIC_SELECT_COLUMNS)
@@ -1652,20 +1665,20 @@ export async function fetchPublicProviderById(
     }
 
     const mediaRaw = (
-      !mediaRes.error && Array.isArray(mediaRes.data) ? mediaRes.data : []
-    ) as unknown as Record<string, unknown>[];
+      (!mediaRes.error && Array.isArray(mediaRes.data) ? mediaRes.data : []) as unknown as Record<string, unknown>[]
+    ).filter(isPubliclyApprovedProviderMediaRow);
 
     const realisationGallery: RealisationMediaItem[] = await Promise.all(
       mediaRaw.map(async (m, idx) => {
-        const rawUrl = String(m.media_url ?? '');
+        const rawUrl = String(m.object_path ?? '');
         const resolved = await resolvePrivateMediaUrl(
           client as unknown as ProviderQueryClient,
           rawUrl,
         );
         return {
           id: String(m.id ?? `real-${idx}`),
-          title: String(m.title ?? '').trim(),
-          caption: String(m.caption ?? m.title ?? '').trim(),
+          title: String(m.caption ?? '').trim(),
+          caption: String(m.caption ?? '').trim(),
           mediaUrl: resolved.url ?? '',
           storagePath: rawUrl.trim() || undefined,
           isUnavailable: resolved.isUnavailable,

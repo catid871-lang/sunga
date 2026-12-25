@@ -5,7 +5,13 @@ import {
   ServiceCategoryId,
   UserProfileState,
 } from '../../data/sungaMockData';
-import { ChatAttachment, ChatReplyPreview } from '../../chat';
+import {
+  ChatAttachment,
+  ChatReplyPreview,
+  MessageTranslationMap,
+  SungaGuardSendOutcome,
+  SungaGuardSuspensionInfo,
+} from '../../chat';
 import { QrResolvedProfile } from '../../qr';
 import { MissionParticipant } from '../../missions/missionTypes';
 import {
@@ -51,6 +57,9 @@ export interface ClientLayoutProps {
   chatLoaded: boolean;
   chatLoadError: string | null;
   chatActionError: string | null;
+  messageTranslations?: MessageTranslationMap;
+  messagingSuspension?: SungaGuardSuspensionInfo | null;
+  onMessagingSuspensionExpired?: () => void;
   onDismissChatActionError: () => void;
   onRetryLoadChat: () => void;
   onLoadOlderMessages: (conversationId: string, cursor: string) => void;
@@ -62,7 +71,8 @@ export interface ClientLayoutProps {
     attachments?: readonly ChatAttachment[],
     replyTo?: ChatReplyPreview | null,
     rawFiles?: readonly File[],
-  ) => void;
+    clientRequestId?: string,
+  ) => Promise<SungaGuardSendOutcome | void> | SungaGuardSendOutcome | void;
   onMarkChatAsRead: (id: string) => void;
   onToggleArchive: (id: string, archived: boolean) => void;
   onDeleteConversation?: (id: string) => void;
@@ -124,6 +134,9 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
   chatLoaded,
   chatLoadError,
   chatActionError,
+  messageTranslations,
+  messagingSuspension,
+  onMessagingSuspensionExpired,
   onDismissChatActionError,
   onRetryLoadChat,
   onLoadOlderMessages,
@@ -318,6 +331,9 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             isLoading={!chatLoaded}
             loadError={chatLoadError}
             actionError={chatActionError}
+            translationsByMessageId={messageTranslations}
+            activeSuspension={messagingSuspension}
+            onSuspensionExpired={onMessagingSuspensionExpired}
             onDismissActionError={onDismissChatActionError}
             onRetryLoad={onRetryLoadChat}
             onOpenConversation={onOpenConversation}
@@ -419,6 +435,8 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
 
       <WebProviderDetailModal
         provider={selectedProvider}
+        viewerUserId={role === 'visitor' ? null : (profile.authUserId ?? null)}
+        onRequireLogin={onNavigateToLogin}
         onClose={() => onSelectProvider(null)}
         onStartChat={onStartChatWithProvider}
         onRequestMission={

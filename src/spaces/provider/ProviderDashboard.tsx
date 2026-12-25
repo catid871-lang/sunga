@@ -23,6 +23,7 @@ import { getSpaceUiLabels } from '../shared/spaceI18n';
 import { SungaAnimatedCounter, SungaListReveal } from '../../components/missions/SungaMotion';
 import { ProviderRouteId, ProviderWorkspaceTab } from './ProviderRoutes';
 import { ProviderEarningsSummary } from './ProviderServices';
+import { EditorialHomeZone } from '../../components/editorial/EditorialHomeZone';
 
 export interface ProviderDashboardProps {
   profile: UserProfileState;
@@ -252,6 +253,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-6 pb-8 font-['Manrope',sans-serif] sm:space-y-8">
+      <EditorialHomeZone audience="provider" />
       {/* A. En-tête compact et sobre */}
       <header className="flex items-start justify-between gap-3 border-b border-[#EBEBEB] dark:border-[#262626] pb-4 sm:pb-5">
         <div className="min-w-0 flex-1 space-y-1.5">

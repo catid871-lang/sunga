@@ -89,14 +89,30 @@ export interface ReputationLeaderboardEntry {
   bio: string;
 }
 
+export type ServiceErrorSource =
+  | 'auth'
+  | 'storage'
+  | 'postgres'
+  | 'validation'
+  | 'network'
+  | 'unknown';
+
 export interface ServiceResult<T> {
   success: boolean;
   data?: T;
   error?: string;
   errorCode?: string;
+  errorSource?: ServiceErrorSource;
   isSchemaError?: boolean;
   isPermissionError?: boolean;
   isSessionError?: boolean;
+  isNetworkError?: boolean;
+}
+
+export interface PendingVideoUploadIntent {
+  fingerprint: string;
+  storagePath: string;
+  tusUploadUrl?: string | null;
 }
 
 export interface UploadProgressInfo {

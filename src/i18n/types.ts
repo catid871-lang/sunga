@@ -1,4 +1,4 @@
-export interface SungaTranslations {
+export interface SungaBaseTranslations {
   common: {
     cancel: string;
     confirm: string;
@@ -207,3 +207,141 @@ export interface SungaTranslations {
     localNotice: string;
   };
 }
+
+export interface SungaUiExtension {
+  ui: {
+    clear: string;
+    retry: string;
+    deleteLabel: string;
+    remove: string;
+    yes: string;
+    no: string;
+    today: string;
+    justNow: string;
+    notSent: string;
+    savedLocallyNotice: string;
+    manage: string;
+    consult: string;
+    lightShort: string;
+    darkShort: string;
+    languageShortTitle: string;
+    noLanguageFound: string;
+    signOutTitle: string;
+    signOutDesc: string;
+    signOutAction: string;
+    mainNavLabel: string;
+    unreadMessagesLabel: string;
+    myMissions: string;
+    myMissionsDesc: string;
+    allNotifEnabled: string;
+    allNotifDisabled: string;
+    defaultsRestored: string;
+    resetNotifTitle: string;
+    resetNotifBody: string;
+    notifMessagesDesc: string;
+    notifMissionsDesc: string;
+    notifAccountDesc: string;
+    notifS1Desc: string;
+    reportHistory: string;
+    reportEmptyHistory: string;
+    reportTitlePlaceholder: string;
+    reportDescPlaceholder: string;
+    reportAddFileRef: string;
+    reportAddContact: string;
+    reportFileRefLabel: string;
+    reportContactLabel: string;
+    reportVerifyTitle: string;
+    reportTitleMinError: string;
+    reportDescMinError: string;
+    reportCatBug: string;
+    reportCatConnection: string;
+    reportCatChat: string;
+    reportCatProvider: string;
+    reportCatPayment: string;
+    reportCatSecurity: string;
+    reportCatOther: string;
+    supportHeroTitle: string;
+    supportFaqEmpty: string;
+    supportContactUs: string;
+    supportSubjectPlaceholder: string;
+    supportMessagePlaceholder: string;
+    supportAddAttachment: string;
+    supportAttachmentLabel: string;
+    supportSavedRequests: string;
+    supportMissingError: string;
+    supportSavedNotice: string;
+    s1EcosystemBadge: string;
+    s1EcosystemDesc: string;
+    homeLoadError: string;
+    chatArchivedTab: string;
+    chatNewChat: string;
+    chatDeleteTitle: string;
+    chatDeleteConfirm: string;
+  };
+  missions: {
+    title: string;
+    newRequest: string;
+    tabAll: string;
+    tabPending: string;
+    tabInProgress: string;
+    tabCompleted: string;
+    quotesReceived: string;
+    accepted: string;
+    cancelled: string;
+    history: string;
+    newRequests: string;
+    quotesSent: string;
+    searchPlaceholder: string;
+    emptyTitle: string;
+  };
+  spaces: {
+    clientSpaceBadge: string;
+    providerSpaceBadge: string;
+    providerNavDashboard: string;
+    providerNavServices: string;
+    providerNavMissions: string;
+    providerNavMessages: string;
+    providerNavProfile: string;
+    providerNavSettings: string;
+    clientNavMissions: string;
+    roleLoadingTitle: string;
+    roleLoadingSubtitle: string;
+    profileErrorTitle: string;
+    profileErrorRetry: string;
+    profileErrorSignOut: string;
+  };
+  guard: {
+    blockedLine1: string;
+    blockedLine2: string;
+    blockedLine3: string;
+    warningLine1: string;
+    warningLine2: string;
+    suspendedLine1: string;
+    suspendedWithDuration: string;
+    suspendedFallback: string;
+    networkError: string;
+    composerSuspendedPlaceholder: string;
+    closeNoticeLabel: string;
+    oneHour: string;
+    soon: string;
+    hourOne: string;
+    hourMany: string;
+    minuteOne: string;
+    minuteMany: string;
+    dayOne: string;
+    dayMany: string;
+    hoursAndMinutes: string;
+    daysAndHours: string;
+  };
+  video: {
+    realisationsTitle: string;
+    addVideo: string;
+    pendingModeration: string;
+    uploadFailed: string;
+    closeLabel: string;
+    emptyTitle: string;
+    emptySubtitle: string;
+  };
+}
+
+export interface SungaTranslations extends SungaBaseTranslations, SungaUiExtension {}

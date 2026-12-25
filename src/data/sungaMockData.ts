@@ -180,7 +180,7 @@ export interface UserProfileState {
   authUserId?: string | null;
   isVisitor?: boolean;
   email?: string;
-  preferredLanguage?: import('../utils/authValidation').RegistrationLanguageCode;
+  preferredLanguage?: string;
   avatarPath?: string | null;
   avatarPublicUrl?: string | null;
   accountType: AccountType;

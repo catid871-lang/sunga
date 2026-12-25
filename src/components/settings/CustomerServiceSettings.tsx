@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowLeft, CheckCircle2, ChevronDown, Search, X } from 'lucide-react';
+import { useSungaI18n } from '../../i18n';
 import {
   loadSavedSupportTickets,
   saveSupportTicket,
@@ -59,6 +60,7 @@ interface CustomerServiceSettingsProps {
 export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = ({
   onBack,
 }) => {
+  const { t, formatDate } = useSungaI18n();
   const [searchFaq, setSearchFaq] = useState('');
   const [expandedFaqId, setExpandedFaqId] = useState<string | null>(null);
   const [showContactScreen, setShowContactScreen] = useState(false);
@@ -89,7 +91,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
   const handleSaveTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !description.trim()) {
-      setErrorMsg('Veuillez renseigner un objet et un message.');
+      setErrorMsg(t.ui.supportMissingError);
       return;
     }
 
@@ -98,9 +100,9 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
       id: `ticket-${Date.now()}`,
       subject: subject.trim(),
       description: description.trim(),
-      category: 'Général',
+      category: t.support.title,
       attachmentName: attachmentName.trim() || undefined,
-      createdAt: new Date().toLocaleDateString('fr-FR', {
+      createdAt: formatDate(new Date(), {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
@@ -114,7 +116,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
     setDescription('');
     setAttachmentName('');
     setShowAttachmentField(false);
-    setSuccessMsg('Demande enregistrée sur cet appareil.');
+    setSuccessMsg(t.ui.supportSavedNotice);
     window.setTimeout(() => setSuccessMsg(null), 3500);
   };
 
@@ -129,13 +131,13 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
               setErrorMsg(null);
               setShowContactScreen(false);
             }}
-            aria-label="Retour"
+            aria-label={t.common.back}
             className="-ms-2 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#151515] active:opacity-60 dark:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
           >
             <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
           </button>
           <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
-            Nous contacter
+            {t.ui.supportContactUs}
           </h1>
         </header>
 
@@ -162,7 +164,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
               htmlFor="support-subject-input"
               className="mb-2 block text-[14px] font-semibold text-[#151515] dark:text-[#FFFFFF]"
             >
-              Objet
+              {t.support.subjectLabel}
             </label>
             <input
               id="support-subject-input"
@@ -172,7 +174,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
                 setSubject(e.target.value);
                 if (errorMsg) setErrorMsg(null);
               }}
-              placeholder="Ex : Question sur mon compte"
+              placeholder={t.ui.supportSubjectPlaceholder}
               className="w-full rounded-2xl border-2 border-transparent bg-[#F5F5F7] px-4 py-3.5 text-[15px] text-[#151515] placeholder:text-[#8E8E93] transition-colors focus:border-[#FF7A00] focus:bg-[#FFFFFF] focus:outline-none dark:bg-[#1E1E1F] dark:text-[#FFFFFF] dark:placeholder:text-[#71717A] dark:focus:bg-[#181819]"
             />
           </div>
@@ -182,7 +184,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
               htmlFor="support-message-input"
               className="mb-2 block text-[14px] font-semibold text-[#151515] dark:text-[#FFFFFF]"
             >
-              Message
+              {t.support.messageLabel}
             </label>
             <textarea
               id="support-message-input"
@@ -192,7 +194,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
                 setDescription(e.target.value);
                 if (errorMsg) setErrorMsg(null);
               }}
-              placeholder="Expliquez votre demande…"
+              placeholder={t.ui.supportMessagePlaceholder}
               className="w-full resize-none rounded-2xl border-2 border-transparent bg-[#F5F5F7] px-4 py-3.5 text-[15px] leading-relaxed text-[#151515] placeholder:text-[#8E8E93] transition-colors focus:border-[#FF7A00] focus:bg-[#FFFFFF] focus:outline-none dark:bg-[#1E1E1F] dark:text-[#FFFFFF] dark:placeholder:text-[#71717A] dark:focus:bg-[#181819]"
             />
           </div>
@@ -204,7 +206,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
                   htmlFor="support-attachment-input"
                   className="text-[13px] font-semibold text-[#4A4A4A] dark:text-[#B5B5B5]"
                 >
-                  Pièce jointe
+                  {t.ui.supportAttachmentLabel}
                 </label>
                 <button
                   type="button"
@@ -214,7 +216,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
                   }}
                   className="cursor-pointer text-[12px] font-medium text-[#7A7A7A] hover:text-[#151515] dark:hover:text-[#FFFFFF]"
                 >
-                  Retirer
+                  {t.ui.remove}
                 </button>
               </div>
               <input
@@ -223,7 +225,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
                 autoFocus
                 value={attachmentName}
                 onChange={(e) => setAttachmentName(e.target.value)}
-                placeholder="Ex : facture_recu.pdf"
+                placeholder="receipt.pdf"
                 className="w-full rounded-2xl border-2 border-transparent bg-[#F5F5F7] px-4 py-3 text-[15px] text-[#151515] placeholder:text-[#8E8E93] transition-colors focus:border-[#FF7A00] focus:bg-[#FFFFFF] focus:outline-none dark:bg-[#1E1E1F] dark:text-[#FFFFFF] dark:placeholder:text-[#71717A] dark:focus:bg-[#181819]"
               />
             </div>
@@ -233,7 +235,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
               onClick={() => setShowAttachmentField(true)}
               className="block cursor-pointer text-[14px] font-medium text-[#6E6E6E] transition-colors hover:text-[#FF7A00] dark:text-[#A3A3A3] dark:hover:text-[#FF9E44]"
             >
-              + Pièce jointe
+              {t.ui.supportAddAttachment}
             </button>
           )}
 
@@ -242,10 +244,10 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
               type="submit"
               className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl bg-[#FF7A00] px-4 text-[15px] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] active:bg-[#D96500] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
             >
-              Enregistrer
+              {t.common.save}
             </button>
             <p className="mt-2.5 text-center text-[12px] text-[#7A7A7A] dark:text-[#9A9A9A]">
-              Enregistré sur cet appareil, pas encore envoyé.
+              {t.ui.savedLocallyNotice}
             </p>
           </div>
         </form>
@@ -254,7 +256,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
         {tickets.length > 0 ? (
           <section className="mt-10">
             <h2 className="mb-1 text-[13px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
-              Demandes enregistrées
+              {t.ui.supportSavedRequests}
             </h2>
             <div className="-mx-4">
               {tickets.map((tk, index) => (
@@ -271,7 +273,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
                     </p>
                   </div>
                   <span className="shrink-0 whitespace-nowrap pt-0.5 text-[12px] font-medium text-[#7A7A7A] dark:text-[#A3A3A3]">
-                    Non envoyé
+                    {t.ui.notSent}
                   </span>
 
                   {index < tickets.length - 1 ? (
@@ -298,41 +300,41 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
           <button
             type="button"
             onClick={onBack}
-            aria-label="Retour"
+            aria-label={t.common.back}
             className="-ms-2 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#151515] active:opacity-60 dark:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
           >
             <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
           </button>
         ) : null}
         <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
-          Service client
+          {t.support.title}
         </h1>
       </header>
 
-      {/* Icône 72 px orange centrée + « Comment vous aider ? » */}
+      {/* Icône 72 px orange centrée */}
       <div className="flex flex-col items-center justify-center pt-3 pb-7 text-center">
         <SupportHeadsetIcon className="h-[72px] w-[72px] text-[#FF7A00]" />
         <h2 className="mt-3 text-[18px] font-bold text-[#151515] dark:text-[#FFFFFF]">
-          Comment vous aider ?
+          {t.ui.supportHeroTitle}
         </h2>
       </div>
 
-      {/* Recherche : « Rechercher » */}
+      {/* Recherche */}
       <div className="mb-7 flex h-11 items-center gap-2.5 rounded-2xl bg-[#F5F5F7] ps-3.5 pe-2 transition-colors focus-within:ring-1 focus-within:ring-[#FF7A00] dark:bg-[#1E1E1F]">
         <Search className="h-4 w-4 shrink-0 text-[#7A7A7A]" aria-hidden="true" />
         <input
           type="search"
           value={searchFaq}
           onChange={(e) => setSearchFaq(e.target.value)}
-          placeholder="Rechercher"
-          aria-label="Rechercher"
+          placeholder={t.common.search}
+          aria-label={t.common.search}
           className="min-w-0 flex-1 bg-transparent font-['Manrope',sans-serif] text-[15px] text-[#151515] placeholder:text-[#7A7A7A] focus:outline-none dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
         />
         {searchFaq ? (
           <button
             type="button"
             onClick={() => setSearchFaq('')}
-            aria-label="Effacer"
+            aria-label={t.ui.clear}
             className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#7A7A7A] hover:bg-[#EAEAEA] dark:hover:bg-[#333333]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -340,15 +342,15 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
         ) : null}
       </div>
 
-      {/* FAQ : titre « Questions fréquentes », sans icône ni compteur, liste à séparateurs fins */}
+      {/* FAQ */}
       <section>
         <h3 className="mb-1 text-[13px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
-          Questions fréquentes
+          {t.support.faqTitle}
         </h3>
 
         {filteredFaqs.length === 0 ? (
           <p className="py-10 text-center text-[15px] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Aucune question trouvée
+            {t.ui.supportFaqEmpty}
           </p>
         ) : (
           <div className="-mx-4">
@@ -401,7 +403,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
             className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-[#FF7A00] px-4 text-[15px] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] active:bg-[#D96500] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
           >
             <SupportHeadsetIcon className="h-5 w-5 shrink-0 text-[#FFFFFF]" />
-            <span>Nous contacter</span>
+            <span>{t.ui.supportContactUs}</span>
           </button>
         </div>
       </div>

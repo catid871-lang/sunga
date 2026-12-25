@@ -14,6 +14,7 @@ import {
   fetchSignedInProfileSnapshot,
   isProfileFinalizationInFlight,
   loadPendingRegistrationDraft,
+  persistPreferredLanguageToSupabase,
   resolveAuthenticatedAccountRegistration,
   SignedInProfileSnapshot,
 } from './services/registrationService';
@@ -49,6 +50,7 @@ import {
   toggleFavoriteProviderId,
 } from './utils/sungaLogic';
 import {
+  applyMessageTranslationRealtimeEvent,
   applyRealtimeChatEventToConversations,
   CHAT_REALTIME_PUBLICATION_CONFIRMED,
   ChatAttachment,
@@ -59,8 +61,13 @@ import {
   createSupabaseChatRealtimeAdapter,
   isValidChatAttachmentObjectPath,
   localDemoChatAdapter,
+  mergeMessageTranslations,
   mergePaginatedMessages,
+  MessageTranslationMap,
+  normalizeTargetLanguage,
   SupabaseChatClientLike,
+  SungaGuardSendOutcome,
+  SungaGuardSuspensionInfo,
 } from './chat';
 import { QrResolvedProfile } from './qr';
 import { WebAuthCallbackScreen } from './components/auth/WebAuthCallbackScreen';
@@ -136,40 +143,71 @@ function hydrateProfileFromDbSnapshot(
   const indicativeRates =
     p && (p.minPrice !== null || p.maxPrice !== null)
       ? `${p.minPrice ?? 0} – ${p.maxPrice ?? p.minPrice ?? 0} ${p.currency}`
-      : prev.providerDetails.indicativeRates;
+      : '';
 
   return {
     ...prev,
     authUserId: snap.authUserId,
-    email: snap.email || prev.email,
+    email: snap.email || '',
     preferredLanguage: snap.preferredLanguage,
     avatarPath: snap.avatarPath,
     avatarPublicUrl: snap.avatarPublicUrl,
     accountType: snap.accountType,
-    firstName: snap.firstName || prev.firstName,
-    lastName: snap.lastName || prev.lastName,
-    commune: snap.commune || prev.commune,
-    quartier: snap.quartier || prev.quartier,
+    firstName: snap.firstName || '',
+    lastName: snap.lastName || '',
+    commune: snap.commune || '',
+    quartier: snap.quartier || '',
+    joinedDemoDate: '',
     providerDetails: p
       ? {
-          ...prev.providerDetails,
           displayName: p.displayName,
-          mainProfession: p.displayName || prev.providerDetails.mainProfession,
-          description: p.bio || prev.providerDetails.description,
+          mainProfession: '',
+          skills: '',
+          description: p.bio ?? '',
           yearsExperience:
-            p.yearsExperience !== null
-              ? `${p.yearsExperience} ans`
-              : prev.providerDetails.yearsExperience,
+            p.yearsExperience !== null ? `${p.yearsExperience} ans` : '',
           indicativeRates,
           minPrice: p.minPrice,
           maxPrice: p.maxPrice,
           currency: p.currency,
+          interventionZone: '',
+          availability: '',
+          videoDemoLabel: '',
+          portfolioLabels: [],
+          publishedServices: [],
           isVisible: p.isVisible,
           accountStatus: p.accountStatus,
           verificationBadgeStatus: p.verificationBadgeStatus,
           isVerifiedDemo: p.verificationBadgeStatus === 'verified',
+          promotionStatus: 'none',
+          promotionStartDate: '',
+          promotionEndDate: '',
+          promotionMediaUrl: undefined,
         }
-      : prev.providerDetails,
+      : {
+          displayName: '',
+          mainProfession: '',
+          skills: '',
+          yearsExperience: '',
+          description: '',
+          indicativeRates: '',
+          minPrice: null,
+          maxPrice: null,
+          currency: 'CDF',
+          interventionZone: '',
+          availability: '',
+          videoDemoLabel: '',
+          portfolioLabels: [],
+          publishedServices: [],
+          isVerifiedDemo: false,
+          isVisible: false,
+          accountStatus: 'pending',
+          verificationBadgeStatus: 'unverified',
+          promotionStatus: 'none',
+          promotionStartDate: '',
+          promotionEndDate: '',
+          promotionMediaUrl: undefined,
+        },
   };
 }
 
@@ -236,7 +274,7 @@ function buildProfileFromRegisterSeed(
 }
 
 function AppContent() {
-  const { t, isRTL, setLanguage } = useSungaI18n();
+  const { language, t, isRTL, setLanguage, registerRemoteSyncHandler } = useSungaI18n();
   const { showState, clearState } = useSystemState();
   const {
     missions,
@@ -303,6 +341,29 @@ function AppContent() {
     }
     return DEFAULT_DEMO_PROFILE;
   });
+  const profileSyncRef = useRef<{ authUserId?: string | null; isVisitor?: boolean }>({
+    authUserId: profile.authUserId,
+    isVisitor: profile.isVisitor,
+  });
+  useEffect(() => {
+    profileSyncRef.current = {
+      authUserId: profile.authUserId,
+      isVisitor: profile.isVisitor,
+    };
+  }, [profile.authUserId, profile.isVisitor]);
+
+  useEffect(() => {
+    registerRemoteSyncHandler(async (code) => {
+      setProfile((prev) =>
+        prev.preferredLanguage === code ? prev : { ...prev, preferredLanguage: code },
+      );
+      const { authUserId, isVisitor } = profileSyncRef.current;
+      if (authUserId && !isVisitor) {
+        await persistPreferredLanguageToSupabase(authUserId, code);
+      }
+    });
+    return () => registerRemoteSyncHandler(null);
+  }, [registerRemoteSyncHandler]);
   const [favoriteProviderIds, setFavoriteProviderIds] = useState<string[]>(() => {
     if (typeof window === 'undefined') return [];
     try {
@@ -411,6 +472,10 @@ function AppContent() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
     null,
   );
+  const [messageTranslations, setMessageTranslations] =
+    useState<MessageTranslationMap>({});
+  const [messagingSuspension, setMessagingSuspension] =
+    useState<SungaGuardSuspensionInfo | null>(null);
   const [selectedProvider, setSelectedProvider] = useState<DemoProvider | null>(
     null,
   );
@@ -644,6 +709,96 @@ function AppContent() {
     };
   }, [isRemoteChatMode, profile.authUserId, activeConversationId, remoteChatService]);
 
+  // SUNGA LINGUA : langue cible = langue préférée du destinataire connecté.
+  const recipientTargetLanguage = useMemo(
+    () => normalizeTargetLanguage(profile.preferredLanguage || language),
+    [profile.preferredLanguage, language],
+  );
+
+  // Charge les traductions réelles existantes pour la conversation ouverte (aucune simulation).
+  const activeConversationMessageIdsKey = useMemo(() => {
+    if (!activeConversationId) return '';
+    const conv = conversations.find((c) => c.id === activeConversationId);
+    if (!conv || conv.messages.length === 0) return '';
+    return conv.messages.map((m) => m.id).join(',');
+  }, [conversations, activeConversationId]);
+
+  useEffect(() => {
+    const currentUserId = profile.authUserId;
+    if (!isRemoteChatMode || !currentUserId || !activeConversationMessageIdsKey) {
+      return;
+    }
+    const messageIds = activeConversationMessageIdsKey.split(',').filter(Boolean);
+    let cancelled = false;
+    void remoteChatService
+      .loadMessageTranslations({
+        messageIds,
+        currentUserId,
+        targetLanguage: recipientTargetLanguage,
+      })
+      .then((res) => {
+        if (cancelled || !res.success || !res.data) return;
+        const rows = Object.values(res.data);
+        if (rows.length === 0) return;
+        setMessageTranslations((prev) =>
+          mergeMessageTranslations(prev, rows, currentUserId, recipientTargetLanguage),
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isRemoteChatMode,
+    profile.authUserId,
+    activeConversationMessageIdsKey,
+    recipientTargetLanguage,
+    remoteChatService,
+  ]);
+
+  // Réinitialise les traductions en mémoire si la langue cible ou l'utilisateur change.
+  useEffect(() => {
+    setMessageTranslations({});
+  }, [profile.authUserId, recipientTargetLanguage]);
+
+  // Réinitialise l'état de suspension lors d'un changement de compte.
+  useEffect(() => {
+    setMessagingSuspension(null);
+  }, [profile.authUserId]);
+
+  // Abonnement Realtime SUNGA LINGUA strictement filtré sur `recipient_id`.
+  useEffect(() => {
+    const currentUserId = profile.authUserId;
+    if (!isRemoteChatMode || !currentUserId || !activeConversationId) {
+      return;
+    }
+    let disposed = false;
+    const handle = remoteChatService.subscribeToMessageTranslations({
+      recipientId: currentUserId,
+      onEvent: (event) => {
+        if (disposed) return;
+        setMessageTranslations((prev) =>
+          applyMessageTranslationRealtimeEvent(
+            prev,
+            event.eventType,
+            event.record,
+            currentUserId,
+            recipientTargetLanguage,
+          ),
+        );
+      },
+    });
+    return () => {
+      disposed = true;
+      handle.unsubscribe();
+    };
+  }, [
+    isRemoteChatMode,
+    profile.authUserId,
+    activeConversationId,
+    recipientTargetLanguage,
+    remoteChatService,
+  ]);
+
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = window.setInterval(() => {
@@ -700,7 +855,7 @@ function AppContent() {
           setAuthoritativeDbRole(resolvedRole);
           setProfileResolutionError(null);
           setRoleResolutionPhase('resolved');
-          void setLanguage(snapshot.preferredLanguage);
+          void setLanguage(snapshot.preferredLanguage, { skipRemoteSync: true });
         } else {
           // Fail-closed : aucune bascule silencieuse vers user_metadata ; afficher l'erreur exacte
           setProfile((prev) => ({
@@ -863,7 +1018,7 @@ function AppContent() {
         setAuthoritativeDbRole(resolveAuthoritativeRoleFromSnapshot(snapshot));
         setProfileResolutionError(null);
         setRoleResolutionPhase('resolved');
-        void setLanguage(snapshot.preferredLanguage);
+        void setLanguage(snapshot.preferredLanguage, { skipRemoteSync: true });
       } else {
         setAuthoritativeDbRole(null);
         setProfileResolutionError(
@@ -1016,7 +1171,7 @@ function AppContent() {
         setShowProviderSetupAssistant(
           resolution.wasNewlyFinalized && resolvedRole === 'provider',
         );
-        void setLanguage(snapshot.preferredLanguage);
+        void setLanguage(snapshot.preferredLanguage, { skipRemoteSync: true });
       } else {
         // Fail-closed : ne jamais déduire le rôle depuis user_metadata et ne jamais masquer finRes.failure
         setProfile((prev) => ({
@@ -1192,88 +1347,101 @@ function AppContent() {
     setConversations((prev) => markConversationAsRead(prev, id));
   };
 
-  const handleSendMessage = (
+  const handleSendMessage = async (
     conversationId: string,
     text: string,
     attachments?: readonly ChatAttachment[],
     replyTo?: ChatReplyPreview | null,
     rawFiles?: readonly File[],
-  ) => {
+    clientRequestId?: string,
+  ): Promise<SungaGuardSendOutcome | void> => {
     if (isRemoteChatMode && profile.authUserId) {
       setChatActionError(null);
-      void remoteChatService
-        .sendMessage({
-          conversationId,
-          senderId: profile.authUserId,
-          body: text,
-          replyTo: replyTo?.id ?? null,
-          replyPreview: replyTo ?? null,
-          files: rawFiles,
-        })
-        .then((res) => {
-          if (res.success && res.data) {
-            const savedMsg = res.data;
-            const summary =
-              savedMsg.text.trim() ||
-              (savedMsg.attachments && savedMsg.attachments.length === 1
-                ? `Pièce jointe : ${savedMsg.attachments[0].name}`
-                : savedMsg.attachments && savedMsg.attachments.length > 1
-                  ? `${savedMsg.attachments.length} pièces jointes`
-                  : '');
-            setConversations((prev) =>
-              prev.map((c) =>
-                c.id === conversationId
-                  ? {
-                      ...c,
-                      lastMessage: summary,
-                      lastTime: savedMsg.timestamp,
-                      updatedAt: savedMsg.createdAt,
-                      messages: mergePaginatedMessages(c.messages, [savedMsg]),
-                    }
-                  : c,
-              ),
-            );
-          } else {
-            const errMsg = res.error || 'Échec de l’envoi du message.';
-            setChatActionError(errMsg);
-            const classified = classifySystemError(errMsg, {
-              scope: rawFiles && rawFiles.length > 0 ? 'upload' : 'general',
-            });
-            if (classified.kind === 'system_state') {
-              if (
-                classified.stateId === 'upload_interrupted' &&
-                rawFiles &&
-                rawFiles.length > 0
-              ) {
-                showState('upload_interrupted', {
-                  fileName: rawFiles[0]?.name,
-                  onPrimary: () => {
-                    clearState('upload_interrupted');
-                    handleSendMessage(
-                      conversationId,
-                      text,
-                      attachments,
-                      replyTo,
-                      rawFiles,
-                    );
-                  },
-                  secondaryLabel: 'Fermer',
-                  onSecondary: () => clearState('upload_interrupted'),
-                });
-              } else if (
-                classified.stateId === 'access_denied' ||
-                classified.stateId === 'offline' ||
-                classified.stateId === 'timeout' ||
-                classified.stateId === 'content_unavailable'
-              ) {
-                showState(classified.stateId, {
-                  onPrimary: () => clearState(classified.stateId),
-                });
-              }
-            }
-          }
+      const res = await remoteChatService.sendMessage({
+        conversationId,
+        senderId: profile.authUserId,
+        body: text,
+        clientRequestId,
+        replyTo: replyTo?.id ?? null,
+        replyPreview: replyTo ?? null,
+        files: rawFiles,
+      });
+
+      const resolvedRequestId = res.clientRequestId ?? clientRequestId ?? '';
+
+      if (res.success && res.data) {
+        const savedMsg = res.data;
+        const summary =
+          savedMsg.text.trim() ||
+          (savedMsg.attachments && savedMsg.attachments.length === 1
+            ? `Pièce jointe : ${savedMsg.attachments[0].name}`
+            : savedMsg.attachments && savedMsg.attachments.length > 1
+              ? `${savedMsg.attachments.length} pièces jointes`
+              : '');
+        setMessagingSuspension(null);
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === conversationId
+              ? {
+                  ...c,
+                  lastMessage: summary,
+                  lastTime: savedMsg.timestamp,
+                  updatedAt: savedMsg.createdAt,
+                  messages: mergePaginatedMessages(c.messages, [savedMsg]),
+                }
+              : c,
+          ),
+        );
+        return {
+          status: 'sent',
+          message: savedMsg,
+          clientRequestId: resolvedRequestId,
+        };
+      }
+
+      if (res.errorCode === 'GUARD_BLOCKED' && res.guardBlock) {
+        return {
+          status: 'blocked_by_guard',
+          ruleCodes: res.guardBlock.ruleCodes,
+          violations30d: res.guardBlock.violations30d,
+          message: res.guardBlock.message,
+          clientRequestId: resolvedRequestId,
+        };
+      }
+
+      if (res.errorCode === 'MESSAGING_SUSPENDED' && res.guardSuspension) {
+        setMessagingSuspension(res.guardSuspension);
+        return {
+          status: 'messaging_suspended',
+          suspendedUntil: res.guardSuspension.suspendedUntil,
+          ruleCodes: res.guardSuspension.ruleCodes,
+          violations30d: res.guardSuspension.violations30d,
+          message: res.guardSuspension.message,
+          clientRequestId: resolvedRequestId,
+        };
+      }
+
+      // Erreur technique ou fonctionnalité temporairement désactivée :
+      // ne jamais compter comme une infraction SUNGA GUARD.
+      const errMsg = res.error || 'Erreur technique lors de l’envoi du message.';
+      const classified = classifySystemError(errMsg, { scope: 'general' });
+      if (
+        classified.kind === 'system_state' &&
+        (classified.stateId === 'access_denied' ||
+          classified.stateId === 'offline' ||
+          classified.stateId === 'timeout' ||
+          classified.stateId === 'content_unavailable')
+      ) {
+        showState(classified.stateId, {
+          onPrimary: () => clearState(classified.stateId),
         });
-      return;
+      }
+      return {
+        status: 'technical_error',
+        error: errMsg,
+        errorCode: res.errorCode,
+        clientRequestId: resolvedRequestId,
+      };
     }
 
     setConversations((prev) =>
@@ -1576,6 +1744,9 @@ function AppContent() {
           chatLoaded={chatLoaded}
           chatLoadError={chatLoadError}
           chatActionError={chatActionError}
+          messageTranslations={messageTranslations}
+          messagingSuspension={messagingSuspension}
+          onMessagingSuspensionExpired={() => setMessagingSuspension(null)}
           onDismissChatActionError={() => setChatActionError(null)}
           onRetryLoadChat={() => void reloadConversations()}
           onLoadOlderMessages={(convId, cursor) =>
@@ -1698,6 +1869,9 @@ function AppContent() {
         chatLoaded={chatLoaded}
         chatLoadError={chatLoadError}
         chatActionError={chatActionError}
+        messageTranslations={messageTranslations}
+        messagingSuspension={messagingSuspension}
+        onMessagingSuspensionExpired={() => setMessagingSuspension(null)}
         onDismissChatActionError={() => setChatActionError(null)}
         onRetryLoadChat={() => void reloadConversations()}
         onLoadOlderMessages={(convId, cursor) =>
@@ -1867,7 +2041,7 @@ function AppContent() {
               setAuthoritativeDbRole(resolvedRole);
               setProfileResolutionError(null);
               setRoleResolutionPhase('resolved');
-              void setLanguage(snapshot.preferredLanguage);
+              void setLanguage(snapshot.preferredLanguage, { skipRemoteSync: true });
               setShowProviderSetupAssistant(false);
               setClientRoute('home');
               setProviderRoute('dashboard');
@@ -1896,7 +2070,7 @@ function AppContent() {
                   })
                   .catch(() => {});
               }
-              void setLanguage(seed.preferredLanguage);
+              void setLanguage(seed.preferredLanguage, { skipRemoteSync: true });
               setRegistrationWarnings(seed.warnings ?? []);
               setShowProviderSetupAssistant(seed.accountType === 'provider');
               setClientRoute('home');
@@ -1938,7 +2112,7 @@ function AppContent() {
                 })
                 .catch(() => {});
             }
-            void setLanguage(seed.preferredLanguage);
+            void setLanguage(seed.preferredLanguage, { skipRemoteSync: true });
             setRegistrationWarnings(seed.warnings ?? []);
             setShowProviderSetupAssistant(seed.accountType === 'provider');
             setClientRoute('home');
@@ -2072,7 +2246,33 @@ function AppContent() {
                       accountType: 'provider',
                       firstName: 'Christian',
                       lastName: 'Mulamba',
+                      middleName: '',
+                      joinedDemoDate: '',
                       isVisitor: false,
+                      providerDetails: {
+                        displayName: 'Christian Mulamba',
+                        mainProfession: '',
+                        skills: '',
+                        yearsExperience: '',
+                        description: '',
+                        indicativeRates: '',
+                        minPrice: null,
+                        maxPrice: null,
+                        currency: 'CDF',
+                        interventionZone: '',
+                        availability: '',
+                        videoDemoLabel: '',
+                        portfolioLabels: [],
+                        publishedServices: [],
+                        isVerifiedDemo: false,
+                        isVisible: false,
+                        accountStatus: 'pending',
+                        verificationBadgeStatus: 'unverified',
+                        promotionStatus: 'none',
+                        promotionStartDate: '',
+                        promotionEndDate: '',
+                        promotionMediaUrl: undefined,
+                      },
                     }));
                     setAuthoritativeDbRole('provider');
                     setProfileResolutionError(null);

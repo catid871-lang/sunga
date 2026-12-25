@@ -174,9 +174,9 @@ test('fetchActiveProvidersWithClient filtre strictement statuts, médias approuv
               data:
                 id === 'prov-no-reviews'
                   ? [
-                      { id: 'm-ok', media_url: 'prov-no-reviews/fail.jpg', is_approved: true, title: 'Chantier' },
-                      { id: 'm-undef', media_url: 'prov-no-reviews/unreviewed.jpg', title: 'Non approuvé' },
-                      { id: 'm-false', media_url: 'prov-no-reviews/rejected.jpg', is_approved: false, title: 'Rejeté' },
+                      { id: 'm-ok', object_path: 'prov-no-reviews/fail.jpg', media_url: 'prov-no-reviews/fail.jpg', is_visible: true, is_approved: true, caption: 'Chantier', title: 'Chantier' },
+                      { id: 'm-undef', object_path: 'prov-no-reviews/unreviewed.jpg', media_url: 'prov-no-reviews/unreviewed.jpg', is_visible: false, title: 'Non approuvé' },
+                      { id: 'm-false', object_path: 'prov-no-reviews/rejected.jpg', media_url: 'prov-no-reviews/rejected.jpg', is_visible: false, is_approved: false, title: 'Rejeté' },
                     ]
                   : [],
             }),

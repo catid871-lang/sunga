@@ -6,6 +6,11 @@ export type ChatAttachmentUploadStatus =
   | 'uploaded'
   | 'failed';
 
+export type ChatAttachmentValidationStatus =
+  | 'pending_scan'
+  | 'approved'
+  | 'rejected';
+
 export interface ChatAttachment {
   id: string;
   name: string;
@@ -23,6 +28,8 @@ export interface ChatAttachment {
   signedUrl?: string;
   signedUrlExpiresAt?: string;
   uploadStatus?: ChatAttachmentUploadStatus;
+  /** Préparation future pour le pipeline OCR/modération backend (non actif côté client). */
+  validationStatus?: ChatAttachmentValidationStatus;
   createdAt?: string;
 }
 
@@ -114,6 +121,19 @@ export interface SupabaseMessageAttachmentRow {
 }
 
 /**
+ * Ligne `public.message_translations` (SUNGA LINGUA — lecture seule par destinataire).
+ * `target_language` correspond à la langue préférée du destinataire (pas de l'expéditeur).
+ */
+export interface SupabaseMessageTranslationRow {
+  message_id: string;
+  recipient_id: string;
+  target_language: string;
+  translated_body: string;
+  provider: string | null;
+  created_at: string;
+}
+
+/**
  * Résumé non sensible d'un participant résolu depuis les vues/tables autorisées.
  */
 export interface SupabaseChatUserSummary {
@@ -136,6 +156,9 @@ export type ChatOperationErrorCode =
   | 'MODE_MISMATCH'
   | 'UPLOAD_FAILED'
   | 'ATTACHMENT_METADATA_FAILED'
+  | 'ATTACHMENTS_TEMPORARILY_DISABLED'
+  | 'GUARD_BLOCKED'
+  | 'MESSAGING_SUSPENDED'
   | 'INVALID_OBJECT_PATH'
   | 'PUBLIC_URL_FORBIDDEN'
   | 'SIGNING_FAILED'
@@ -150,6 +173,9 @@ export interface ChatOperationResult<T> {
   errorCode?: ChatOperationErrorCode;
   requiresConfiguration?: boolean;
   cleanupPerformed?: boolean;
+  clientRequestId?: string;
+  guardBlock?: import('./sungaGuard').SungaGuardBlockInfo;
+  guardSuspension?: import('./sungaGuard').SungaGuardSuspensionInfo;
 }
 
 export interface ChatPaginatedMessagesResult {
@@ -162,6 +188,8 @@ export interface ChatAdapterCapabilities {
   readonly mode: ChatDataSource | 'supabase_remote';
   readonly supportsRemotePersistence: boolean;
   readonly supportsDirectConversationRpc: boolean;
+  readonly supportsGuardedSendRpc?: boolean;
+  readonly supportsTranslationsRead?: boolean;
   readonly supportsPagination: boolean;
   readonly supportsReplies: boolean;
   readonly supportsReadReceipts: boolean;
@@ -185,11 +213,18 @@ export interface SendMessageInput {
   conversationId: string;
   senderId: string;
   body: string;
+  clientRequestId?: string;
   messageType?: ChatMessageType;
   replyTo?: string | null;
   replyPreview?: ChatReplyPreview | null;
   files?: readonly File[];
   localAttachments?: readonly ChatAttachment[];
+}
+
+export interface LoadMessageTranslationsInput {
+  messageIds: readonly string[];
+  currentUserId: string;
+  targetLanguage: string;
 }
 
 export interface LoadMessagesInput {
@@ -231,6 +266,9 @@ export interface ChatServiceAdapter {
     conversationId?: string;
     expiresInSeconds?: number;
   }) => Promise<ChatOperationResult<{ signedUrl: string; expiresAt: string }>>;
+  loadMessageTranslations?: (
+    input: LoadMessageTranslationsInput,
+  ) => Promise<ChatOperationResult<import('./sungaLingua').MessageTranslationMap>>;
 }
 
 /**

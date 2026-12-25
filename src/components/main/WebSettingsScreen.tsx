@@ -134,7 +134,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
               <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
             </button>
             <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
-              {activeItem?.title ?? 'Apparence'}
+              {activeItem?.title ?? t.appearance.title}
             </h1>
           </header>
 
@@ -156,7 +156,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
               <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
             </button>
             <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
-              Langue
+              {t.ui.languageShortTitle}
             </h1>
           </header>
 
@@ -181,7 +181,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
             onClick={() => setActiveRubric(null)}
             className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-full bg-[#F6F6F6] dark:bg-[#242424] px-3.5 py-1.5 text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:bg-[#EBEBEB] dark:hover:bg-[#2E2E2E]"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
             <span>{t.common.back}</span>
           </button>
 
@@ -208,16 +208,16 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
         <button
           type="button"
           onClick={() => onOpenMissions?.()}
-          className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#F6F6F6]/70 dark:hover:bg-[#1E1E1E]"
+          className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-start transition-colors hover:bg-[#F6F6F6]/70 dark:hover:bg-[#1E1E1E]"
         >
           <div className="flex min-w-0 items-center gap-3">
             <ClipboardList className="h-5 w-5 shrink-0 text-[#FF7A00]" aria-hidden="true" />
             <div className="min-w-0">
               <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-                Mes missions
+                {t.ui.myMissions}
               </p>
               <p className="truncate text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                Demandes, devis et suivi
+                {t.ui.myMissionsDesc}
               </p>
             </div>
           </div>
@@ -229,7 +229,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
               </span>
             ) : null}
             <ChevronRight
-              className="h-4 w-4 text-[#6E6E6E] dark:text-[#A3A3A3]"
+              className="h-4 w-4 text-[#6E6E6E] dark:text-[#A3A3A3] rtl:rotate-180"
               aria-hidden="true"
             />
           </div>
@@ -242,7 +242,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
               key={rubric.id}
               type="button"
               onClick={() => setActiveRubric(rubric.id)}
-              className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#F6F6F6]/70 dark:hover:bg-[#1E1E1E]"
+              className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-start transition-colors hover:bg-[#F6F6F6]/70 dark:hover:bg-[#1E1E1E]"
             >
               <div className="flex min-w-0 items-center gap-3">
                 <Icon
@@ -261,7 +261,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   </span>
                 ) : null}
                 <ChevronRight
-                  className="h-4 w-4 text-[#6E6E6E] dark:text-[#A3A3A3]"
+                  className="h-4 w-4 text-[#6E6E6E] dark:text-[#A3A3A3] rtl:rotate-180"
                   aria-hidden="true"
                 />
               </div>
@@ -272,7 +272,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
         <button
           type="button"
           onClick={() => setShowSignOutConfirm(true)}
-          className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#FFF4EB]/60 dark:hover:bg-[#241B14]"
+          className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-start transition-colors hover:bg-[#FFF4EB]/60 dark:hover:bg-[#241B14]"
         >
           <div className="flex items-center gap-3">
             <LogOut className="h-5 w-5 shrink-0 text-[#FF7A00]" aria-hidden="true" />
@@ -280,7 +280,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
               {t.profile.logoutButton}
             </span>
           </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-[#6E6E6E] dark:text-[#A3A3A3]" aria-hidden="true" />
+          <ChevronRight className="h-4 w-4 shrink-0 text-[#6E6E6E] dark:text-[#A3A3A3] rtl:rotate-180" aria-hidden="true" />
         </button>
       </div>
 
@@ -297,10 +297,10 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="settings-signout-title" className="text-[1rem] font-bold">
-              Se déconnecter ?
+              {t.ui.signOutTitle}
             </h2>
             <p className="mt-1.5 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-              Vous reviendrez à l’écran de connexion SUNGA.
+              {t.ui.signOutDesc}
             </p>
             <div className="mt-4 flex items-center justify-end gap-2">
               <button
@@ -308,7 +308,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                 onClick={() => setShowSignOutConfirm(false)}
                 className="min-h-[38px] cursor-pointer rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] px-4 py-1.5 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
               >
-                Annuler
+                {t.common.cancel}
               </button>
               <button
                 type="button"
@@ -318,7 +318,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                 }}
                 className="min-h-[38px] cursor-pointer rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
               >
-                Se déconnecter
+                {t.ui.signOutAction}
               </button>
             </div>
           </div>

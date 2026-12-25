@@ -74,7 +74,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBackToLogin })
 
   const handleReportSubmit = async () => {
     if (reportTitle.trim().length < 3 || reportDesc.trim().length < 8) {
-      setReportNotice('Veuillez renseigner un titre et une description.');
+      setReportNotice(t.ui.reportDescMinError);
       return;
     }
     const item: ProblemReportItem = {
@@ -83,31 +83,31 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBackToLogin })
       categoryLabel: reportCategory,
       title: reportTitle.trim(),
       description: reportDesc.trim(),
-      createdAt: 'Aujourd’hui',
+      createdAt: t.ui.today,
       status: 'local_recorded',
     };
     await saveProblemReport(item);
     setReportTitle('');
     setReportDesc('');
-    setReportNotice('Signalement enregistré localement sur l’appareil.');
+    setReportNotice(t.report.successNotice);
   };
 
   const handleSupportSubmit = async () => {
     if (!supportSubject.trim() || !supportMessage.trim()) {
-      setSupportNotice('Veuillez compléter le sujet et le message.');
+      setSupportNotice(t.ui.supportMissingError);
       return;
     }
     await saveSupportTicket({
       id: `ticket-${Date.now()}`,
       subject: supportSubject.trim(),
       description: supportMessage.trim(),
-      category: 'Général',
-      createdAt: 'Aujourd’hui',
+      category: t.support.title,
+      createdAt: t.ui.today,
       status: 'local_recorded',
     });
     setSupportSubject('');
     setSupportMessage('');
-    setSupportNotice('Votre demande d’aide a été enregistrée localement.');
+    setSupportNotice(t.ui.supportSavedNotice);
   };
 
   const filteredLanguages = SUNGA_LANGUAGES.filter(
@@ -250,28 +250,34 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBackToLogin })
               />
 
               <View style={styles.langListCard}>
-                {filteredLanguages.map((l, idx) => {
-                  const isSelected = language === l.code;
-                  return (
-                    <Pressable
-                      key={l.code}
-                      onPress={() => setLanguage(l.code)}
-                      style={[
-                        styles.langRow,
-                        idx < filteredLanguages.length - 1 && styles.rowBorder,
-                        isSelected && styles.langRowSelected,
-                      ]}
-                    >
-                      <View>
-                        <Text style={styles.langNative}>{l.nativeName}</Text>
-                        <Text style={styles.langFrench}>{l.frenchName} ({l.code})</Text>
-                      </View>
-                      {isSelected ? (
-                        <Ionicons name="checkmark-circle" size={20} color={SUNGA_COLORS.orangePrimary} />
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
+                {filteredLanguages.length === 0 ? (
+                  <Text style={{ padding: 16, textAlign: 'center', color: '#737373' }}>
+                    {t.ui.noLanguageFound}
+                  </Text>
+                ) : (
+                  filteredLanguages.map((l, idx) => {
+                    const isSelected = language === l.code;
+                    return (
+                      <Pressable
+                        key={l.code}
+                        onPress={() => setLanguage(l.code)}
+                        style={[
+                          styles.langRow,
+                          idx < filteredLanguages.length - 1 && styles.rowBorder,
+                          isSelected && styles.langRowSelected,
+                        ]}
+                      >
+                        <View>
+                          <Text style={styles.langNative}>{l.nativeName}</Text>
+                          <Text style={styles.langFrench}>{l.frenchName} ({l.code})</Text>
+                        </View>
+                        {isSelected ? (
+                          <Ionicons name="checkmark-circle" size={20} color={SUNGA_COLORS.orangePrimary} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })
+                )}
               </View>
             </View>
           )}
@@ -292,7 +298,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBackToLogin })
                 <TextInput
                   value={reportTitle}
                   onChangeText={setReportTitle}
-                  placeholder="Ex : Erreur survenue"
+                  placeholder={t.ui.reportTitlePlaceholder}
                   style={styles.textInput}
                 />
 
@@ -302,7 +308,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBackToLogin })
                   numberOfLines={4}
                   value={reportDesc}
                   onChangeText={setReportDesc}
-                  placeholder="Décrivez précisément ce qui s'est produit..."
+                  placeholder={t.ui.reportDescPlaceholder}
                   style={styles.textArea}
                 />
 
@@ -344,7 +350,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBackToLogin })
                 <TextInput
                   value={supportSubject}
                   onChangeText={setSupportSubject}
-                  placeholder="Objet de la demande..."
+                  placeholder={t.ui.supportSubjectPlaceholder}
                   style={styles.textInput}
                 />
 
@@ -354,7 +360,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBackToLogin })
                   numberOfLines={3}
                   value={supportMessage}
                   onChangeText={setSupportMessage}
-                  placeholder="Expliquez votre question..."
+                  placeholder={t.ui.supportMessagePlaceholder}
                   style={styles.textArea}
                 />
 
@@ -408,7 +414,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBackToLogin })
       {onBackToLogin ? (
         <Pressable onPress={onBackToLogin} style={styles.logoutBtn} accessibilityRole="button">
           <Ionicons name="log-out-outline" size={18} color={SUNGA_COLORS.black} />
-          <Text style={styles.logoutBtnText}>Revenir à l'écran de connexion</Text>
+          <Text style={styles.logoutBtnText}>{t.profile.logoutButton}</Text>
         </Pressable>
       ) : null}
     </ScrollView>

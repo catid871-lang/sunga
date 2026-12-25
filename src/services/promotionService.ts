@@ -60,7 +60,7 @@ export async function fetchActivePromotionsResult(): Promise<FetchPromotionsResu
         promotionStartDate: String(p.start_date || ''),
         promotionEndDate: String(p.end_date || ''),
         mediaType: String(p.media_type) === 'video' ? 'video' : 'photo',
-        mediaUrl: p.media_url ? String(p.media_url) : '',
+        mediaUrl: String(p.object_path || p.media_url || ''),
         posterUrl: p.poster_url ? String(p.poster_url) : undefined,
         mediaTitle: String(p.title || 'Mise en avant SUNGA ONE'),
         mediaCaption: String(p.caption || ''),

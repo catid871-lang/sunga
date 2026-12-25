@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -10,6 +10,7 @@ import {
   FileText,
   Film,
   Image as ImageIcon,
+  Languages,
   Reply,
 } from 'lucide-react';
 import {
@@ -19,10 +20,15 @@ import {
 } from '../../chat/chatAttachmentUtils';
 import { formatDeliveryStatusLabel } from '../../chat/chatRules';
 import { ChatAttachment } from '../../chat/chatTypes';
+import {
+  MessageTranslation,
+  resolveDisplayedMessageText,
+} from '../../chat/sungaLingua';
 import { ChatMessage } from '../../data/sungaMockData';
 
 interface WebMessageBubbleProps {
   message: ChatMessage;
+  translation?: MessageTranslation | null;
   onPreviewImage?: (attachment: ChatAttachment) => void;
   onReply?: (message: ChatMessage) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
@@ -30,12 +36,20 @@ interface WebMessageBubbleProps {
 
 export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
   message,
+  translation = null,
   onPreviewImage,
   onReply,
   onRequestSignedUrl,
 }) => {
   const isMe = message.sender === 'me';
   const attachments = message.attachments ?? [];
+  const [showOriginal, setShowOriginal] = useState(false);
+
+  const displayedContent = resolveDisplayedMessageText({
+    originalText: message.text,
+    translation,
+    showOriginal,
+  });
 
   const renderDeliveryIcon = () => {
     if (!isMe) return null;
@@ -111,7 +125,9 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
 
         {message.text ? (
           <div className="flow-root whitespace-pre-wrap break-words text-[1rem] leading-[1.375]">
-            <span className={message.deletedAt ? 'italic opacity-75' : ''}>{message.text}</span>
+            <span className={message.deletedAt ? 'italic opacity-75' : ''}>
+              {displayedContent.text}
+            </span>
             <span
               className={`float-end ms-2.5 mt-[6px] inline-flex items-center gap-1 text-[0.6875rem] leading-none font-medium select-none ${
                 isMe ? 'text-[#FFFFFF]/95' : 'text-[#595959] dark:text-[#A3A3A3]'
@@ -131,6 +147,35 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
             {renderDeliveryIcon()}
           </div>
         )}
+
+        {displayedContent.canToggleOriginal && !message.deletedAt ? (
+          <div
+            className={`mt-1 flex items-center gap-1.5 border-t pt-1 text-[0.6875rem] leading-none ${
+              isMe
+                ? 'border-[#FFFFFF]/25 text-[#FFFFFF]/90'
+                : 'border-[#E0E0E0] text-[#595959] dark:border-[#363636] dark:text-[#A3A3A3]'
+            }`}
+          >
+            <Languages className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>
+              {displayedContent.isTranslated ? 'Traduit' : 'Original'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setShowOriginal((prev) => !prev)}
+              className={`cursor-pointer font-semibold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 ${
+                isMe
+                  ? 'text-[#FFFFFF] focus-visible:outline-[#FFFFFF]'
+                  : 'text-[#FF7A00] focus-visible:outline-[#FF7A00]'
+              }`}
+            >
+              {displayedContent.isTranslated
+                ? 'Voir l’original'
+                : 'Voir la traduction'}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {!isMe && onReply && !message.deletedAt ? (

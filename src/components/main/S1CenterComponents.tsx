@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { UserProfileState } from '../../data/sungaMockData';
 import { getActiveSupabaseSession, getSupabaseUrl } from '../../services/supabaseClient';
-import { X, ArrowLeft } from 'lucide-react';
+import { X } from 'lucide-react';
 
 export type S1FintechSpaceId = 'apercu' | 'paiements' | 'commandes' | 'services' | 'plus';
 export type S1FintechSubView =
@@ -37,7 +37,7 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
   useEffect(() => {
     async function loadHtml() {
       try {
-        const res = await fetch('/assets/aistudio/sunga-one_9ddfe350.html');
+        const res = await fetch('/assets/aistudio/sunga-one_latest.html');
         let text = await res.text();
 
         const supabaseUrl = getSupabaseUrl();
@@ -49,12 +49,30 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
               api: '${apiEndpoint}',
               token: async () => {
                 try {
-                  return window.__SUNGA_GET_TOKEN ? await window.__SUNGA_GET_TOKEN() : '';
+                  if (window.parent && typeof window.parent.__SUNGA_GET_TOKEN === 'function') {
+                    return await window.parent.__SUNGA_GET_TOKEN();
+                  }
+                  if (typeof window.__SUNGA_GET_TOKEN === 'function') {
+                    return await window.__SUNGA_GET_TOKEN();
+                  }
+                  return '';
                 } catch (e) {
                   return '';
                 }
               }
             };
+            window.addEventListener('sungaone:close', () => {
+              try {
+                window.parent.postMessage('close-sunga-one', '*');
+              } catch (e) {}
+            });
+            window.addEventListener('keydown', (e) => {
+              if (e.key === 'Escape') {
+                try {
+                  window.parent.postMessage('close-sunga-one', '*');
+                } catch (e) {}
+              }
+            });
           </script>
         `;
 
@@ -89,47 +107,47 @@ export const WebS1CenterScreen: React.FC<S1CenterScreenProps> = ({
         onClose();
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
     window.addEventListener('message', handleMessage);
-    return () => window.removeEventListener('message', handleMessage);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#151515] sm:items-center sm:justify-center">
-      <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#FFFFFF] text-[#151515] sm:max-h-[100dvh] sm:max-w-xl sm:border-0 sm:shadow-2xl">
-        <div className="flex items-center justify-between bg-[#171514] px-4 py-3 text-white border-b border-[#2a2928]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex items-center gap-2 text-xs font-bold text-[#ff8a1a] hover:underline cursor-pointer"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>Retour à SUNGA</span>
-          </button>
-          <span className="text-xs font-extrabold tracking-widest uppercase text-neutral-400">SUNGA ONE</span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-800 text-white hover:bg-neutral-700 cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <div className="fixed inset-0 z-50 flex h-full w-full flex-col bg-[#171514] overflow-hidden">
+      {/* Discreet close button for desktop or fallback */}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Fermer SUNGA ONE"
+        className="absolute top-3 right-3 z-50 flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900/80 text-white/70 hover:bg-neutral-800 hover:text-white transition-all cursor-pointer shadow-md backdrop-blur-sm border border-white/10"
+      >
+        <X className="h-4 w-4" />
+      </button>
 
-        {loading ? (
-          <div className="flex flex-1 items-center justify-center bg-white text-neutral-600">
-            Chargement de SUNGA ONE...
+      {loading ? (
+        <div className="flex flex-1 items-center justify-center bg-[#171514] text-neutral-400">
+          <div className="flex flex-col items-center gap-3">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#ff8a1a] border-t-transparent" />
+            <span className="text-xs font-semibold tracking-wider uppercase text-neutral-300">Chargement de SUNGA ONE...</span>
           </div>
-        ) : (
-          <iframe
-            ref={iframeRef}
-            srcDoc={htmlContent}
-            title="SUNGA ONE Fintech"
-            className="flex-1 w-full border-0 bg-white"
-            sandbox="allow-scripts allow-same-origin allow-forms"
-          />
-        )}
-      </div>
+        </div>
+      ) : (
+        <iframe
+          ref={iframeRef}
+          srcDoc={htmlContent}
+          title="SUNGA ONE Fintech"
+          className="h-full w-full border-0 bg-[#171514]"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        />
+      )}
     </div>
   );
 };

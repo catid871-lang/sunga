@@ -1,51 +1,169 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  AlertCircle,
-  ArrowLeft,
-  CheckCircle2,
-  Edit3,
-  Eye,
-  Film,
-  Heart,
-  MessageCircle,
-  Plus,
-  RefreshCw,
-  Trash2,
-  Upload,
-  X,
-} from 'lucide-react';
-import {
-  createProviderVideoRecord,
   deleteProviderVideo,
-  fetchProviderOwnVideos,
+  fetchProviderOwnMedia,
   getSignedProviderVideoUrl,
+  PROVIDER_VIDEO_USER_MESSAGES,
+  publishMultipleProviderPhotos,
+  publishProviderPortfolioMedia,
   updateProviderVideoCaption,
-  uploadProviderVideoWithProgress,
 } from './videoMediaService';
 import { subscribeToEngagementStats, subscribeToProviderMediaModeration } from './videoRealtime';
 import { VideoCommentsSheet } from './VideoCommentsSheet';
-import { ProviderMediaRecord, UploadProgressInfo } from './videoTypes';
 import {
+  MediaModerationStatus,
+  PendingVideoUploadIntent,
+  ProviderMediaRecord,
+} from './videoTypes';
+import {
+  ALLOWED_PROVIDER_PORTFOLIO_ACCEPT,
   formatCompactCount,
   getModerationStatusMeta,
   MAX_VIDEO_CAPTION_LENGTH,
-  validateProviderVideoFile,
+  PROVIDER_MEDIA_BUCKET,
+  validateProviderPortfolioFile,
+  validateProviderPortfolioFileDeep,
 } from './videoValidation';
-import { SungaLoader } from '../components/SungaLoader';
-import { useSystemState } from '../systemStates';
+
+export interface SungaRealListItem {
+  id: string;
+  url: string;
+  mediaType: 'photo' | 'video' | 'document';
+  caption: string;
+  status: string;
+  moderationStatus: MediaModerationStatus;
+  mediaPath: string;
+  createdAt: string;
+  record: ProviderMediaRecord;
+}
+
+export interface SungaRealApi {
+  list: () => Promise<SungaRealListItem[]>;
+  upload: (
+    file: File,
+    caption: string,
+    onProgress?: (ratio: number) => void,
+  ) => Promise<ProviderMediaRecord>;
+  uploadMany?: (
+    files: File[],
+    caption: string,
+    onProgress?: (ratio: number) => void,
+  ) => Promise<ProviderMediaRecord[]>;
+}
+
+declare global {
+  interface Window {
+    SUNGA_REAL?: SungaRealApi;
+  }
+}
 
 export interface ProviderRealisationsScreenProps {
   providerId: string | null;
   providerRole: 'client' | 'provider' | 'visitor';
   providerName: string;
   providerAvatarUrl?: string | null;
-  /** Prestations existantes du prestataire (option facultative d'association éditoriale dans la légende). */
   availableServices?: readonly { id: string; title: string }[];
   onBack?: () => void;
   onRequireLogin?: () => void;
 }
 
-type PublishStep = 'closed' | 'select' | 'details' | 'publishing' | 'done';
+type Stage = 'home' | 'edit' | 'sending' | 'done';
+
+const RING_CIRCUMFERENCE = 427.3;
+
+function isSafeVideoUrl(url: string | null | undefined): string {
+  if (!url) return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (trimmed.includes(`/storage/v1/object/public/${PROVIDER_MEDIA_BUCKET}/`)) {
+    return '';
+  }
+  if (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('blob:')
+  ) {
+    return trimmed;
+  }
+  return '';
+}
+
+function getStatusColorClass(status: MediaModerationStatus): string {
+  switch (status) {
+    case 'approved':
+      return 'text-[#0f6b3d]';
+    case 'rejected':
+      return 'text-[#a3231c]';
+    case 'hidden':
+      return 'text-[#6f6860]';
+    case 'pending':
+    default:
+      return 'text-[#d96500]';
+  }
+}
+
+const SilkPattern: React.FC = () => {
+  const ellipses = useMemo(
+    () =>
+      Array.from({ length: 24 }, (_, i) => (
+        <ellipse
+          key={i}
+          cx="100"
+          cy="100"
+          rx="90"
+          ry="38"
+          transform={`rotate(${i * 7.5} 100 100)`}
+          opacity="0.5"
+        />
+      )),
+    [],
+  );
+
+  return (
+    <svg
+      viewBox="0 0 200 200"
+      fill="none"
+      stroke="#f5780a"
+      strokeWidth="0.7"
+      aria-hidden="true"
+      className="sunga-real-silk pointer-events-none absolute -top-5 -right-[60px] w-[260px]"
+    >
+      {ellipses}
+    </svg>
+  );
+};
+
+const FilmReelSvg: React.FC = () => (
+  <svg
+    viewBox="0 0 160 160"
+    fill="none"
+    stroke="#f5780a"
+    strokeWidth="3"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className="w-[170px]"
+  >
+    <g className="sunga-real-reel-spin">
+      <circle cx="80" cy="80" r="66" />
+      <circle cx="80" cy="45" r="17" />
+      <circle cx="113" cy="69" r="17" />
+      <circle cx="101" cy="108" r="17" />
+      <circle cx="59" cy="108" r="17" />
+      <circle cx="47" cy="69" r="17" />
+    </g>
+    <path d="M72 68l20 12-20 12z" fill="#f5780a" />
+  </svg>
+);
+
+interface SelectedPortfolioItem {
+  id: string;
+  file: File;
+  mediaType: 'photo' | 'video';
+  previewUrl: string;
+  previewFailed: boolean;
+}
 
 export const ProviderRealisationsScreen: React.FC<
   ProviderRealisationsScreenProps
@@ -54,54 +172,239 @@ export const ProviderRealisationsScreen: React.FC<
   providerRole,
   providerName,
   providerAvatarUrl,
-  availableServices = [],
   onBack,
   onRequireLogin,
 }) => {
-  const { showState, clearState } = useSystemState();
+  const [stage, setStage] = useState<Stage>('home');
   const [videos, setVideos] = useState<ProviderMediaRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Parcours de publication en 3 étapes
-  const [step, setStep] = useState<PublishStep>('closed');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [selectedItems, setSelectedItems] = useState<SelectedPortfolioItem[]>([]);
+  const [lastPublishedSummary, setLastPublishedSummary] = useState<{
+    count: number;
+    mediaType: 'photo' | 'video';
+  }>({ count: 1, mediaType: 'video' });
   const [caption, setCaption] = useState('');
-  const [selectedServiceTitle, setSelectedServiceTitle] = useState('');
-  const [uploadProgress, setUploadProgress] = useState<UploadProgressInfo>({
-    loadedBytes: 0,
-    totalBytes: 0,
-    percent: 0,
-  });
-  const [publishError, setPublishError] = useState<string | null>(null);
-  const [publishedRecord, setPublishedRecord] = useState<ProviderMediaRecord | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [editorError, setEditorError] = useState<string | null>(null);
+  const [editorNeedsLogin, setEditorNeedsLogin] = useState(false);
+  const [editorBlocked, setEditorBlocked] = useState(false);
+  const [progressRatio, setProgressRatio] = useState(0);
 
-  // Édition / suppression / commentaires
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingCaption, setEditingCaption] = useState('');
   const [savingEditId, setSavingEditId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [commentsTarget, setCommentsTarget] = useState<ProviderMediaRecord | null>(null);
+  const [refreshingUrlIds, setRefreshingUrlIds] = useState<Record<string, boolean>>({});
+  const [failedPreviewIds, setFailedPreviewIds] = useState<Record<string, boolean>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const cleanupPreviewUrl = useCallback((url: string | null) => {
-    if (url && typeof URL !== 'undefined') {
-      URL.revokeObjectURL(url);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const viewContainerRef = useRef<HTMLDivElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const selectedItemsRef = useRef<SelectedPortfolioItem[]>([]);
+  const isPublishingRef = useRef(false);
+  const pendingIntentRef = useRef<PendingVideoUploadIntent | null>(null);
+  const autoRetriedIdsRef = useRef<Set<string>>(new Set());
+
+  const revokePreviews = useCallback((items: readonly SelectedPortfolioItem[]) => {
+    if (typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') return;
+    for (const item of items) {
+      if (item.previewUrl) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
     }
   }, []);
 
   useEffect(() => {
-    return () => {
-      cleanupPreviewUrl(previewUrl);
-      abortControllerRef.current?.abort();
-    };
-  }, [cleanupPreviewUrl, previewUrl]);
+    selectedItemsRef.current = selectedItems;
+  }, [selectedItems]);
 
-  const loadVideos = useCallback(async () => {
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      revokePreviews(selectedItemsRef.current);
+    };
+  }, [revokePreviews]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  const scrollTop = useCallback(() => {
+    if (viewContainerRef.current) {
+      viewContainerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  const listVideosViaStorage = useCallback(async (): Promise<SungaRealListItem[]> => {
+    if (!providerId || providerRole !== 'provider') {
+      return [];
+    }
+    const res = await fetchProviderOwnMedia(providerId);
+    if (!res.success || !res.data) {
+      const err = new Error(res.error || 'Impossible de charger vos réalisations.');
+      if (res.isSessionError) {
+        onRequireLogin?.();
+      }
+      throw err;
+    }
+    return res.data.map((record) => ({
+      id: record.id,
+      url: isSafeVideoUrl(record.signedUrl),
+      mediaType: record.mediaType,
+      caption: record.caption || record.title || '',
+      status: getModerationStatusMeta(record.moderationStatus).label,
+      moderationStatus: record.moderationStatus,
+      mediaPath: record.mediaPath,
+      createdAt: record.createdAt,
+      record,
+    }));
+  }, [providerId, providerRole, onRequireLogin]);
+
+  const uploadVideoViaStorage = useCallback(
+    async (
+      file: File,
+      rawCaption: string,
+      onProgress?: (ratio: number) => void,
+    ): Promise<ProviderMediaRecord> => {
+      if (!providerId || providerRole !== 'provider') {
+        const authErr = new Error(PROVIDER_VIDEO_USER_MESSAGES.UNAUTHENTICATED) as Error & {
+          isSessionError?: boolean;
+        };
+        authErr.isSessionError = true;
+        throw authErr;
+      }
+
+      const check = await validateProviderPortfolioFileDeep(file);
+      if (!check.valid) {
+        throw new Error(
+          check.error || PROVIDER_VIDEO_USER_MESSAGES.FORMAT_PORTFOLIO,
+        );
+      }
+
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      try {
+        const res = await publishProviderPortfolioMedia({
+          providerId,
+          file,
+          caption: rawCaption.trim(),
+          intent: pendingIntentRef.current,
+          onIntentChange: (next) => {
+            pendingIntentRef.current = next;
+          },
+          signal: controller.signal,
+          onProgress: (info) => {
+            const ratio = Math.max(0, Math.min(1, info.percent / 100));
+            onProgress?.(ratio);
+          },
+        });
+
+        if (!res.success || !res.data) {
+          const uploadErr = new Error(
+            res.error || PROVIDER_VIDEO_USER_MESSAGES.GENERIC,
+          ) as Error & { isSessionError?: boolean };
+          uploadErr.isSessionError = Boolean(res.isSessionError);
+          throw uploadErr;
+        }
+
+        return res.data;
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+      }
+    },
+    [providerId, providerRole],
+  );
+
+  const uploadManyPhotosViaStorage = useCallback(
+    async (
+      files: File[],
+      rawCaption: string,
+      onProgress?: (ratio: number) => void,
+    ): Promise<ProviderMediaRecord[]> => {
+      if (!providerId || providerRole !== 'provider') {
+        const authErr = new Error(PROVIDER_VIDEO_USER_MESSAGES.UNAUTHENTICATED) as Error & {
+          isSessionError?: boolean;
+        };
+        authErr.isSessionError = true;
+        throw authErr;
+      }
+
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      try {
+        const res = await publishMultipleProviderPhotos({
+          providerId,
+          files,
+          caption: rawCaption.trim(),
+          baseSortOrder: videos.length,
+          signal: controller.signal,
+          onProgress: (info) => {
+            const ratio = Math.max(0, Math.min(1, info.percent / 100));
+            onProgress?.(ratio);
+          },
+        });
+
+        if (res.data?.published?.length) {
+          setVideos((prev) => {
+            const existingIds = new Set(prev.map((item) => item.id));
+            const newOnes = res.data!.published.filter((p) => !existingIds.has(p.id));
+            return [...newOnes.reverse(), ...prev];
+          });
+        }
+
+        if (!res.success || !res.data) {
+          const err = new Error(
+            res.error || PROVIDER_VIDEO_USER_MESSAGES.GENERIC,
+          ) as Error & {
+            isSessionError?: boolean;
+            publishedRecords?: ProviderMediaRecord[];
+          };
+          err.isSessionError = Boolean(res.isSessionError);
+          err.publishedRecords = res.data?.published ?? [];
+          throw err;
+        }
+
+        return res.data.published;
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+      }
+    },
+    [providerId, providerRole, videos.length],
+  );
+
+  // Branchement explicite de window.SUNGA_REAL.{list, upload, uploadMany} sur le stockage réel SUNGA
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const api: SungaRealApi = {
+      list: listVideosViaStorage,
+      upload: uploadVideoViaStorage,
+      uploadMany: uploadManyPhotosViaStorage,
+    };
+    window.SUNGA_REAL = api;
+    return () => {
+      if (window.SUNGA_REAL === api) {
+        delete window.SUNGA_REAL;
+      }
+    };
+  }, [listVideosViaStorage, uploadVideoViaStorage, uploadManyPhotosViaStorage]);
+
+  const loadHome = useCallback(async () => {
     if (!providerId || providerRole !== 'provider') {
       setVideos([]);
       setIsLoading(false);
@@ -109,21 +412,30 @@ export const ProviderRealisationsScreen: React.FC<
     }
     setIsLoading(true);
     setLoadError(null);
-    const res = await fetchProviderOwnVideos(providerId);
-    if (!res.success || !res.data) {
-      setLoadError(res.error || 'Impossible de charger vos réalisations.');
+    setFailedPreviewIds({});
+    try {
+      const api = typeof window !== 'undefined' ? window.SUNGA_REAL : undefined;
+      const items = api?.list
+        ? await api.list()
+        : await listVideosViaStorage();
+      setVideos(items.map((item) => item.record));
+    } catch (err) {
       setVideos([]);
-    } else {
-      setVideos(res.data);
+      setLoadError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : 'Impossible de charger vos vidéos.',
+      );
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
-  }, [providerId, providerRole]);
+  }, [providerId, providerRole, listVideosViaStorage]);
 
   useEffect(() => {
-    void loadVideos();
-  }, [loadVideos]);
+    void loadHome();
+  }, [loadHome]);
 
-  // Synchronisation Realtime des statuts de modération
+  // Synchronisation temps réel des statuts de modération
   useEffect(() => {
     if (!providerId || providerRole !== 'provider') return;
     return subscribeToProviderMediaModeration({
@@ -138,7 +450,7 @@ export const ProviderRealisationsScreen: React.FC<
     });
   }, [providerId, providerRole]);
 
-  // Synchronisation Realtime des compteurs backend
+  // Synchronisation temps réel des compteurs backend
   const mediaIdsKey = videos.map((v) => v.id).join(',');
   useEffect(() => {
     if (!mediaIdsKey) return;
@@ -152,142 +464,269 @@ export const ProviderRealisationsScreen: React.FC<
     });
   }, [mediaIdsKey]);
 
-  const resetPublishFlow = () => {
+  const handleClose = useCallback(() => {
     abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    cleanupPreviewUrl(previewUrl);
-    setPreviewUrl(null);
-    setSelectedFile(null);
-    setCaption('');
-    setSelectedServiceTitle('');
-    setPublishError(null);
-    setPublishedRecord(null);
-    setUploadProgress({ loadedBytes: 0, totalBytes: 0, percent: 0 });
-    setStep('closed');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('realisations:close'));
+    }
+    onBack?.();
+  }, [onBack]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !commentsTarget) {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleClose, commentsTarget]);
+
+  const openFilePicker = () => {
+    fileInputRef.current?.click();
   };
 
-  const handleFilePicked = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
     e.target.value = '';
-    if (!file) return;
+    if (files.length === 0) return;
 
-    const check = validateProviderVideoFile(file);
-    if (!check.valid) {
-      if (check.errorKind === 'file_too_large') {
-        showState('file_too_large', {
-          fileName: file.name,
-          detail: 'Limite maximale : 100 Mo.',
-          onPrimary: () => {
-            clearState('file_too_large');
-            fileInputRef.current?.click();
-          },
-          secondaryLabel: 'Fermer',
-          onSecondary: () => clearState('file_too_large'),
-        });
-      } else if (check.errorKind === 'unsupported_format') {
-        showState('unsupported_format', {
-          fileName: file.name,
-          detail: 'Formats acceptés : MP4 ou WebM.',
-          onPrimary: () => {
-            clearState('unsupported_format');
-            fileInputRef.current?.click();
-          },
-          secondaryLabel: 'Fermer',
-          onSecondary: () => clearState('unsupported_format'),
-        });
-      }
-      setPublishError(check.error || 'Fichier vidéo invalide.');
+    const checked = files.map((file) => ({
+      file,
+      check: validateProviderPortfolioFile(file),
+    }));
+
+    const invalidItem = checked.find((item) => !item.check.valid || !item.check.mediaType);
+    if (invalidItem) {
+      pendingIntentRef.current = null;
+      revokePreviews(selectedItemsRef.current);
+      setSelectedItems([]);
+      setEditorError(
+        invalidItem.check.error || PROVIDER_VIDEO_USER_MESSAGES.FORMAT_PORTFOLIO,
+      );
+      setEditorBlocked(true);
+      setStage('edit');
+      scrollTop();
       return;
     }
 
-    cleanupPreviewUrl(previewUrl);
-    setPublishError(null);
-    setSelectedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-    setStep('select');
+    const hasVideo = checked.some((item) => item.check.mediaType === 'video');
+    if (hasVideo && checked.length > 1) {
+      pendingIntentRef.current = null;
+      revokePreviews(selectedItemsRef.current);
+      setSelectedItems([]);
+      setEditorError(
+        'Choisis soit une vidéo (MP4/WebM), soit une ou plusieurs photos (JPEG/PNG/WebP).',
+      );
+      setEditorBlocked(true);
+      setStage('edit');
+      scrollTop();
+      return;
+    }
+
+    pendingIntentRef.current = null;
+    revokePreviews(selectedItemsRef.current);
+
+    const nextItems: SelectedPortfolioItem[] = checked.map(({ file, check }, idx) => ({
+      id: `${Date.now()}-${idx}-${file.name}`,
+      file,
+      mediaType: check.mediaType!,
+      previewUrl:
+        typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+          ? URL.createObjectURL(file)
+          : '',
+      previewFailed: false,
+    }));
+
+    setSelectedItems(nextItems);
+    setEditorError(null);
+    setEditorNeedsLogin(false);
+    setEditorBlocked(false);
+    setStage('edit');
+    scrollTop();
+
+    void Promise.all(
+      nextItems.map(async (item) => ({
+        id: item.id,
+        deepCheck: await validateProviderPortfolioFileDeep(item.file),
+      })),
+    ).then((results) => {
+      const firstFail = results.find((r) => !r.deepCheck.valid);
+      if (firstFail) {
+        pendingIntentRef.current = null;
+        revokePreviews(selectedItemsRef.current);
+        setSelectedItems([]);
+        setEditorError(
+          firstFail.deepCheck.error || PROVIDER_VIDEO_USER_MESSAGES.FORMAT_PORTFOLIO,
+        );
+        setEditorBlocked(true);
+      }
+    });
   };
 
-  const handlePublish = async () => {
-    if (!providerId || providerRole !== 'provider') {
-      setPublishError('Connectez-vous avec un compte prestataire pour publier.');
-      onRequireLogin?.();
-      return;
-    }
-    if (!selectedFile) {
-      setPublishError('Sélectionnez une vidéo avant de publier.');
-      return;
-    }
-
-    setStep('publishing');
-    setPublishError(null);
-    setUploadProgress({ loadedBytes: 0, totalBytes: selectedFile.size, percent: 0 });
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    // 1. Envoi réel dans le bucket privé `sunga-provider-media`
-    const uploadRes = await uploadProviderVideoWithProgress({
-      providerId,
-      file: selectedFile,
-      signal: controller.signal,
-      onProgress: (info) => setUploadProgress(info),
+  const handleRemoveSelectedItem = (itemId: string) => {
+    setSelectedItems((prev) => {
+      const removed = prev.find((item) => item.id === itemId);
+      if (removed) {
+        revokePreviews([removed]);
+      }
+      const next = prev.filter((item) => item.id !== itemId);
+      if (next.length === 0) {
+        setEditorBlocked(true);
+        setEditorError('Choisis au moins une photo ou une vidéo avant de publier.');
+      }
+      return next;
     });
+  };
 
-    abortControllerRef.current = null;
+  const handleCancelEdit = () => {
+    abortControllerRef.current?.abort();
+    pendingIntentRef.current = null;
+    isPublishingRef.current = false;
+    setIsSubmitting(false);
+    revokePreviews(selectedItemsRef.current);
+    setSelectedItems([]);
+    setCaption('');
+    setEditorError(null);
+    setEditorNeedsLogin(false);
+    setEditorBlocked(false);
+    setProgressRatio(0);
+    setStage('home');
+    scrollTop();
+  };
 
-    if (!uploadRes.success || !uploadRes.data) {
-      setStep('details');
-      const errMsg = uploadRes.error || 'Envoi vidéo interrompu.';
-      setPublishError(errMsg);
-      if (uploadRes.isSessionError) {
-        showState('session_expired', {
-          onPrimary: () => {
-            clearState('session_expired');
-            onRequireLogin?.();
-          },
+  const handleSend = async () => {
+    if (isPublishingRef.current) {
+      return;
+    }
+
+    if (selectedItems.length === 0) {
+      setEditorError(
+        'Choisis une ou plusieurs photos (JPEG, PNG, WebP) ou une vidéo (MP4, WebM) avant de publier.',
+      );
+      setEditorBlocked(true);
+      return;
+    }
+
+    const api = typeof window !== 'undefined' ? window.SUNGA_REAL : undefined;
+    if (!api?.upload) {
+      setEditorError(PROVIDER_VIDEO_USER_MESSAGES.GENERIC);
+      setEditorBlocked(false);
+      return;
+    }
+
+    isPublishingRef.current = true;
+    setIsSubmitting(true);
+    setEditorError(null);
+    setEditorNeedsLogin(false);
+    setEditorBlocked(false);
+    setProgressRatio(0);
+    setStage('sending');
+    scrollTop();
+
+    try {
+      if (selectedItems.length === 1) {
+        const single = selectedItems[0];
+        const created = await api.upload(single.file, caption, (ratio) => {
+          const clamped = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
+          setProgressRatio(clamped);
         });
-      } else if (uploadRes.isPermissionError) {
-        showState('access_denied', {
-          onPrimary: () => clearState('access_denied'),
+        pendingIntentRef.current = null;
+        setVideos((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+        setLastPublishedSummary({
+          count: 1,
+          mediaType: created.mediaType === 'photo' ? 'photo' : 'video',
         });
-      } else if (uploadRes.errorCode === 'network_error') {
-        showState('upload_interrupted', {
-          fileName: selectedFile.name,
-          onPrimary: () => {
-            clearState('upload_interrupted');
-            void handlePublish();
-          },
-          secondaryLabel: 'Annuler',
-          onSecondary: () => clearState('upload_interrupted'),
+      } else {
+        const filesToUpload = selectedItems.map((it) => it.file);
+        const createdList = api.uploadMany
+          ? await api.uploadMany(filesToUpload, caption, (ratio) => {
+              const clamped = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
+              setProgressRatio(clamped);
+            })
+          : await (async () => {
+              const results: ProviderMediaRecord[] = [];
+              for (let idx = 0; idx < filesToUpload.length; idx += 1) {
+                const created = await api.upload(filesToUpload[idx], caption, (ratio) => {
+                  const totalRatio = (idx + ratio) / filesToUpload.length;
+                  setProgressRatio(Math.max(0, Math.min(1, totalRatio)));
+                });
+                results.push(created);
+                setVideos((prev) => [
+                  created,
+                  ...prev.filter((item) => item.id !== created.id),
+                ]);
+              }
+              return results;
+            })();
+        pendingIntentRef.current = null;
+        setLastPublishedSummary({
+          count: createdList.length,
+          mediaType: 'photo',
         });
       }
-      return;
+
+      revokePreviews(selectedItemsRef.current);
+      setSelectedItems([]);
+      setCaption('');
+      setProgressRatio(1);
+      setStage('done');
+      scrollTop();
+    } catch (err) {
+      const errObj = err as Error & {
+        isSessionError?: boolean;
+        publishedRecords?: ProviderMediaRecord[];
+      };
+      if (errObj?.publishedRecords && errObj.publishedRecords.length > 0) {
+        const publishedNames = new Set(
+          errObj.publishedRecords.map((r) => r.mediaPath.split('/').pop() ?? ''),
+        );
+        const publishedCount = errObj.publishedRecords.length;
+        setSelectedItems((prev) => prev.slice(publishedCount));
+        void publishedNames;
+      }
+      const detail =
+        err instanceof Error && err.message.trim()
+          ? err.message.trim()
+          : PROVIDER_VIDEO_USER_MESSAGES.GENERIC;
+      setEditorError(detail);
+      setEditorNeedsLogin(Boolean(errObj?.isSessionError));
+      setEditorBlocked(false);
+      setStage('edit');
+      scrollTop();
+    } finally {
+      isPublishingRef.current = false;
+      setIsSubmitting(false);
     }
+  };
 
-    // 2. Insertion métadonnées dans `public.provider_media` (statut forcé côté backend)
-    const composedCaption = selectedServiceTitle
-      ? `${caption.trim()}${caption.trim() ? '\n' : ''}Prestation : ${selectedServiceTitle}`
-      : caption.trim();
-
-    const recordRes = await createProviderVideoRecord({
-      providerId,
-      storagePath: uploadRes.data.storagePath,
-      caption: composedCaption,
-      title: selectedServiceTitle || composedCaption.slice(0, 80) || selectedFile.name,
-    });
-
-    if (!recordRes.success || !recordRes.data) {
-      setStep('details');
-      setPublishError(
-        recordRes.error ||
-          "La vidéo a été envoyée, mais l'enregistrement des informations a échoué.",
-      );
-      return;
+  const handleRefreshVideoUrl = async (video: ProviderMediaRecord) => {
+    if (refreshingUrlIds[video.id]) return;
+    setRefreshingUrlIds((prev) => ({ ...prev, [video.id]: true }));
+    try {
+      const signed = await getSignedProviderVideoUrl(video.mediaPath, {
+        forceRefresh: true,
+      });
+      if (signed.signedUrl) {
+        setFailedPreviewIds((prev) => ({ ...prev, [video.id]: false }));
+        setVideos((prev) =>
+          prev.map((v) =>
+            v.id === video.id
+              ? {
+                  ...v,
+                  signedUrl: signed.signedUrl,
+                  signedUrlExpiresAt: signed.expiresAt,
+                }
+              : v,
+          ),
+        );
+      } else {
+        setFailedPreviewIds((prev) => ({ ...prev, [video.id]: true }));
+      }
+    } finally {
+      setRefreshingUrlIds((prev) => ({ ...prev, [video.id]: false }));
     }
-
-    setPublishedRecord(recordRes.data);
-    setVideos((prev) => [recordRes.data!, ...prev]);
-    setStep('done');
   };
 
   const handleSaveCaption = async (mediaId: string) => {
@@ -333,516 +772,568 @@ export const ProviderRealisationsScreen: React.FC<
     setVideos((prev) => prev.filter((v) => v.id !== video.id));
   };
 
-  const handleRefreshVideoUrl = async (video: ProviderMediaRecord) => {
-    const signed = await getSignedProviderVideoUrl(video.mediaPath, {
-      forceRefresh: true,
-    });
-    if (signed.signedUrl) {
-      setVideos((prev) =>
-        prev.map((v) =>
-          v.id === video.id
-            ? {
-                ...v,
-                signedUrl: signed.signedUrl,
-                signedUrlExpiresAt: signed.expiresAt,
-              }
-            : v,
-        ),
-      );
-    }
-  };
-
   if (providerRole !== 'provider' || !providerId) {
-    return (
-      <div className="mx-auto max-w-lg py-16 text-center">
-        <Film className="mx-auto h-10 w-10 text-[#FF7A00]" aria-hidden="true" />
-        <h1 className="mt-4 text-[1.25rem] font-bold">
-          Espace réservé aux prestataires
-        </h1>
-        <p className="mt-2 text-[0.875rem] text-[#666664] dark:text-[#A3A3A0]">
-          Connectez-vous avec un compte prestataire SUNGA pour publier vos réalisations vidéo.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6 pb-8">
-      {/* En-tête éditorial */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAEAE8] dark:border-[#282826] pb-4">
-        <div className="flex items-center gap-3 min-w-0">
-          {onBack ? (
+    const guestNode = (
+      <div
+        ref={viewContainerRef}
+        className="sunga-real-font fixed inset-0 z-50 h-dvh w-full overflow-y-auto bg-[#171514] text-[#161616]"
+      >
+        <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col bg-white md:max-w-[760px] md:shadow-[0_0_60px_rgba(0,0,0,0.35)]">
+          <header className="relative overflow-hidden bg-[#171514] px-[22px] pt-[calc(16px+env(safe-area-inset-top))] pb-[58px] text-white">
+            <SilkPattern />
             <button
               type="button"
-              onClick={onBack}
-              aria-label="Retour au profil"
-              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#EAEAE8] dark:border-[#282826] hover:border-[#FF7A00]"
+              onClick={handleClose}
+              className="relative flex min-h-[40px] cursor-pointer items-center p-0 font-extrabold text-[#ff8a1a] transition-transform active:scale-95"
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              ← Retour
             </button>
-          ) : null}
-          <div className="min-w-0">
-            <h1 className="text-[1.25rem] font-extrabold tracking-[-0.02em] text-[#151515] dark:text-[#FFFFFF]">
-              MES RÉALISATIONS
+            <h1 className="relative mt-[10px] mb-[6px] text-[32px] leading-[1.1] font-extrabold">
+              Mes
+              <br />
+              <em className="not-italic text-[#ff8a1a]">réalisations</em>
             </h1>
-            <p className="text-[0.8125rem] text-[#666664] dark:text-[#A3A3A0]">
-              Partagez vos chantiers et interventions en vidéo (MP4, WebM · 100 Mo max).
-            </p>
+            <p className="relative m-0 text-[#c9c0b8]">Votre savoir-faire en images.</p>
+          </header>
+          <div className="sunga-real-stagger relative -mt-[28px] flex-1 rounded-t-[28px] bg-white px-[22px] pt-[28px] pb-[40px]">
+            <div className="grid place-items-center py-6 text-center">
+              <FilmReelSvg />
+              <h2 className="mt-4 mb-1 text-[21px] font-extrabold">
+                Espace réservé aux prestataires
+              </h2>
+              <small className="text-[#77706a]">
+                Connectez-vous avec un compte prestataire SUNGA pour publier vos réalisations vidéo.
+              </small>
+            </div>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="sunga-real-go block w-full cursor-pointer rounded-full py-[17px] text-center font-extrabold text-[#161616] transition-transform active:scale-95"
+            >
+              Retour
+            </button>
           </div>
         </div>
+      </div>
+    );
+    return typeof document !== 'undefined' && document.body
+      ? createPortal(guestNode, document.body)
+      : guestNode;
+  }
 
-        <button
-          type="button"
-          onClick={() => {
-            setPublishError(null);
-            setStep('select');
-          }}
-          className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#FF7A00] px-5 text-[0.875rem] font-bold text-[#151515] transition-colors hover:bg-[#E86E00] whitespace-nowrap"
+  const percentDisplay = Math.round(progressRatio * 100);
+  const ringDashOffset = RING_CIRCUMFERENCE * (1 - progressRatio);
+
+  const screenNode = (
+    <div
+      ref={viewContainerRef}
+      className="sunga-real-font fixed inset-0 z-50 h-dvh w-full overflow-y-auto bg-[#171514] text-[#161616]"
+    >
+      <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col bg-white md:max-w-[760px] md:shadow-[0_0_60px_rgba(0,0,0,0.35)]">
+        <header className="relative overflow-hidden bg-[#171514] px-[22px] pt-[calc(16px+env(safe-area-inset-top))] pb-[58px] text-white">
+          <SilkPattern />
+          <button
+            type="button"
+            onClick={handleClose}
+            className="relative cursor-pointer p-0 font-extrabold text-[#ff8a1a] transition-transform active:scale-95 min-h-[40px] flex items-center"
+          >
+            ← Retour
+          </button>
+          <h1 className="relative mt-[10px] mb-[6px] text-[32px] leading-[1.1] font-extrabold">
+            Mes
+            <br />
+            <em className="not-italic text-[#ff8a1a]">réalisations</em>
+          </h1>
+          <p className="relative m-0 text-[#c9c0b8]">Votre savoir-faire en images.</p>
+        </header>
+
+        <div
+          id="view"
+          className="sunga-real-stagger relative -mt-[28px] flex-1 rounded-t-[28px] bg-white px-[22px] pt-[28px] pb-[40px]"
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Publier une réalisation</span>
-        </button>
+          {stage === 'home' ? (
+            <>
+              {actionError ? (
+                <div
+                  role="alert"
+                  className="mb-3 rounded-[14px] bg-[#fdeeec] p-3 text-[14px] text-[#a3231c]"
+                >
+                  {actionError}
+                </div>
+              ) : null}
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="video/mp4,video/webm"
-          onChange={handleFilePicked}
-          className="hidden"
-          aria-label="Choisir une vidéo depuis la galerie"
-        />
-      </header>
-
-      {/* Tunnel de publication en 3 étapes */}
-      {step !== 'closed' ? (
-        <section
-          aria-label="Publier une réalisation vidéo"
-          className="rounded-3xl border border-[#EAEAE8] dark:border-[#282826] bg-[#FFFFFF] dark:bg-[#1C1C1A] p-5 sm:p-6"
-        >
-          <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#EAEAE8] dark:border-[#282826]">
-            <div>
-              <p className="text-[0.75rem] font-semibold text-[#FF7A00]">
-                {step === 'select'
-                  ? 'Étape 1 sur 3 · Sélection'
-                  : step === 'details'
-                    ? 'Étape 2 sur 3 · Informations'
-                    : step === 'publishing'
-                      ? 'Étape 3 sur 3 · Envoi sécurisé'
-                      : 'Publication envoyée'}
-              </p>
-              <h2 className="mt-0.5 text-[1.05rem] font-bold">
-                {step === 'done'
-                  ? 'Votre réalisation est en attente de validation'
-                  : 'Nouvelle réalisation vidéo'}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={resetPublishFlow}
-              aria-label="Fermer la publication"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full hover:bg-[#F5F5F3] dark:hover:bg-[#282826]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          {publishError ? (
-            <div
-              role="alert"
-              className="mt-4 flex items-start gap-2 rounded-xl border border-[#F1B8BE] bg-[#FCEBEC] px-3.5 py-2.5 text-[0.8125rem] text-[#842029]"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{publishError}</span>
-            </div>
-          ) : null}
-
-          {step === 'select' ? (
-            <div className="mt-5 space-y-4">
-              {previewUrl && selectedFile ? (
-                <>
-                  <div className="overflow-hidden rounded-2xl bg-[#151515]">
-                    <video
-                      src={previewUrl}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      className="max-h-[360px] w-full object-contain"
-                    />
-                  </div>
-                  <p className="text-[0.8125rem] text-[#666664] dark:text-[#A3A3A0] tabular-nums">
-                    {selectedFile.name} · {(selectedFile.size / (1024 * 1024)).toFixed(1)} Mo
+              {isLoading ? (
+                <div className="grid place-items-center py-8 text-center">
+                  <FilmReelSvg />
+                  <p className="mt-3 text-[15px] font-extrabold text-[#161616]">
+                    Chargement de vos réalisations…
                   </p>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setStep('details')}
-                      className="min-h-[46px] flex-1 cursor-pointer rounded-full bg-[#FF7A00] px-5 text-[0.875rem] font-bold text-[#151515]"
-                    >
-                      Continuer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="min-h-[46px] cursor-pointer rounded-full border border-[#EAEAE8] dark:border-[#2E2E2B] px-4 text-[0.875rem] font-semibold hover:border-[#FF7A00]"
-                    >
-                      Remplacer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={resetPublishFlow}
-                      className="min-h-[46px] cursor-pointer rounded-full px-4 text-[0.875rem] font-medium text-[#666664]"
-                    >
-                      Annuler
-                    </button>
+                </div>
+              ) : loadError ? (
+                <>
+                  <div
+                    role="alert"
+                    className="mb-3 rounded-[14px] bg-[#fdeeec] p-3 text-[14px] text-[#a3231c]"
+                  >
+                    {loadError}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadHome()}
+                    className="sunga-real-go block w-full cursor-pointer rounded-full py-[17px] font-extrabold text-[#161616] transition-transform active:scale-95"
+                  >
+                    Réessayer
+                  </button>
                 </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex min-h-[200px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#DADAD6] dark:border-[#343430] bg-[#FAF9F7] dark:bg-[#151515] px-6 text-center transition-colors hover:border-[#FF7A00]"
-                >
-                  <Upload className="h-8 w-8 text-[#FF7A00]" aria-hidden="true" />
-                  <p className="mt-3 text-[0.95rem] font-bold">
-                    Choisir une vidéo depuis votre galerie
-                  </p>
-                  <p className="mt-1 text-[0.8125rem] text-[#666664] dark:text-[#A3A3A0]">
-                    MP4 ou WebM · Taille maximale 100 Mo
-                  </p>
-                </button>
+                <>
+                  {videos.length > 0 ? (
+                    <div className="mb-5 space-y-[22px] md:grid md:grid-cols-2 md:gap-5 md:space-y-0">
+                      {videos.map((video) => {
+                        const meta = getModerationStatusMeta(video.moderationStatus);
+                        const safeUrl = isSafeVideoUrl(video.signedUrl);
+                        const showFallback = !safeUrl || failedPreviewIds[video.id];
+                        const isEditing = editingId === video.id;
+                        const isPhoto = video.mediaType === 'photo';
+
+                        return (
+                          <article key={video.id} className="mb-[22px] md:mb-0">
+                            {showFallback ? (
+                              <div className="flex h-[220px] w-full flex-col items-center justify-center gap-3 rounded-[22px] bg-[#171514] px-4 text-center text-white">
+                                <span className="text-[14px] text-[#c9c0b8]">
+                                  {isPhoto
+                                    ? 'Aperçu photo indisponible.'
+                                    : 'Aperçu vidéo indisponible.'}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={refreshingUrlIds[video.id]}
+                                  onClick={() => void handleRefreshVideoUrl(video)}
+                                  className="cursor-pointer rounded-full border border-white/25 px-4 py-2 text-[13px] font-extrabold text-[#ff8a1a] transition-transform active:scale-95"
+                                >
+                                  {refreshingUrlIds[video.id]
+                                    ? 'Actualisation…'
+                                    : 'Actualiser le lien'}
+                                </button>
+                              </div>
+                            ) : isPhoto ? (
+                              <img
+                                src={safeUrl}
+                                alt={video.caption || video.title || 'Réalisation photo'}
+                                onError={() => {
+                                  if (
+                                    !autoRetriedIdsRef.current.has(video.id) &&
+                                    !refreshingUrlIds[video.id]
+                                  ) {
+                                    autoRetriedIdsRef.current.add(video.id);
+                                    void handleRefreshVideoUrl(video);
+                                  } else {
+                                    setFailedPreviewIds((prev) => ({ ...prev, [video.id]: true }));
+                                  }
+                                }}
+                                className="block max-h-[52vh] w-full rounded-[22px] bg-[#171514] object-cover"
+                              />
+                            ) : (
+                              <video
+                                controls
+                                playsInline
+                                preload="metadata"
+                                src={safeUrl}
+                                onError={() => {
+                                  if (
+                                    !autoRetriedIdsRef.current.has(video.id) &&
+                                    !refreshingUrlIds[video.id]
+                                  ) {
+                                    autoRetriedIdsRef.current.add(video.id);
+                                    void handleRefreshVideoUrl(video);
+                                  } else {
+                                    setFailedPreviewIds((prev) => ({ ...prev, [video.id]: true }));
+                                  }
+                                }}
+                                className="block max-h-[52vh] w-full rounded-[22px] bg-[#171514] object-contain"
+                              />
+                            )}
+
+                            {isEditing ? (
+                              <div className="mt-2 space-y-2">
+                                <textarea
+                                  value={editingCaption}
+                                  onChange={(e) => setEditingCaption(e.target.value)}
+                                  maxLength={MAX_VIDEO_CAPTION_LENGTH}
+                                  placeholder="Racontez cette réalisation…"
+                                  className="h-[96px] w-full resize-none rounded-[18px] border-2 border-[#eee] p-[15px] text-[15px] outline-[#f5780a]"
+                                />
+                                <div className="flex items-center justify-between gap-3">
+                                  <small className="text-[#77706a] tabular-nums">
+                                    {editingCaption.length}/{MAX_VIDEO_CAPTION_LENGTH}
+                                  </small>
+                                  <div className="flex items-center gap-3">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingId(null);
+                                        setEditingCaption('');
+                                      }}
+                                      className="cursor-pointer px-2 py-1 text-[13px] font-extrabold text-[#6f6860]"
+                                    >
+                                      Annuler
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={savingEditId === video.id}
+                                      onClick={() => void handleSaveCaption(video.id)}
+                                      className="sunga-real-go cursor-pointer rounded-full px-4 py-2 text-[13px] font-extrabold text-[#161616]"
+                                    >
+                                      {savingEditId === video.id ? 'Enregistrement…' : 'Enregistrer'}
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="mx-[2px] my-[8px] text-[15px] leading-[1.5]">
+                                {video.caption || video.title || 'Réalisation vidéo'}
+                                <br />
+                                <span
+                                  className={`text-[12px] font-extrabold ${getStatusColorClass(
+                                    video.moderationStatus,
+                                  )}`}
+                                >
+                                  ● {meta.label}
+                                </span>
+                                {video.createdAt ? (
+                                  <span className="ml-2 text-[12px] text-[#77706a]">
+                                    · {new Date(video.createdAt).toLocaleDateString('fr-FR')}
+                                  </span>
+                                ) : null}
+                              </p>
+                            )}
+
+                            {!isEditing ? (
+                              <div className="mx-[2px] flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#77706a] tabular-nums">
+                                <span>{formatCompactCount(video.stats.viewsCount)} vues</span>
+                                <span>{formatCompactCount(video.stats.likesCount)} j’aime</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setCommentsTarget(video)}
+                                  className="cursor-pointer p-0 font-extrabold text-[#6f6860] hover:text-[#161616]"
+                                >
+                                  {formatCompactCount(video.stats.commentsCount)} commentaires
+                                </button>
+                                <span className="ml-auto flex items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingId(video.id);
+                                      setEditingCaption(video.caption || '');
+                                    }}
+                                    className="cursor-pointer p-0 font-extrabold text-[#6f6860] hover:text-[#161616]"
+                                  >
+                                    Modifier
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(video.id)}
+                                    className="cursor-pointer p-0 font-extrabold text-[#a3231c]"
+                                  >
+                                    Supprimer
+                                  </button>
+                                </span>
+                              </div>
+                            ) : null}
+
+                            {confirmDeleteId === video.id ? (
+                              <div className="mt-2 flex items-center justify-between gap-2 rounded-[14px] bg-[#fdeeec] px-3 py-2 text-[13px] text-[#a3231c]">
+                                <span className="font-extrabold">Supprimer définitivement ?</span>
+                                <div className="flex items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    className="cursor-pointer font-extrabold text-[#6f6860]"
+                                  >
+                                    Non
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={deletingId === video.id}
+                                    onClick={() => void handleDeleteVideo(video)}
+                                    className="cursor-pointer font-extrabold text-[#a3231c]"
+                                  >
+                                    {deletingId === video.id ? '…' : 'Oui, supprimer'}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : null}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="grid place-items-center pt-[14px] pb-[26px] text-center">
+                      <FilmReelSvg />
+                      <h2 className="mt-[14px] mb-[4px] text-[21px] font-extrabold">
+                        Votre première scène
+                      </h2>
+                      <small className="text-[#77706a]">
+                        Montrez un chantier en photos ou en vidéo et inspirez confiance.
+                      </small>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={openFilePicker}
+                    className="sunga-real-go block w-full cursor-pointer rounded-full py-[17px] text-center font-extrabold text-[#161616] transition-transform active:scale-95"
+                  >
+                    ＋ Publier une réalisation
+                  </button>
+                  <small className="mt-[12px] block text-center text-[#77706a]">
+                    Photos (JPEG, PNG, WebP) ou vidéo (MP4, WebM) · 100 Mo max
+                  </small>
+                </>
               )}
-            </div>
+            </>
           ) : null}
 
-          {step === 'details' && selectedFile ? (
-            <div className="mt-5 space-y-4">
-              {previewUrl ? (
-                <div className="overflow-hidden rounded-2xl bg-[#151515]">
-                  <video
-                    src={previewUrl}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="max-h-[240px] w-full object-contain"
-                  />
-                </div>
-              ) : null}
-
-              <div>
-                <label
-                  htmlFor="sunga-video-caption"
-                  className="mb-1.5 block text-[0.8125rem] font-semibold"
-                >
-                  Légende de la réalisation
-                </label>
-                <textarea
-                  id="sunga-video-caption"
-                  value={caption}
-                  onChange={(e) => setCaption(e.target.value)}
-                  maxLength={MAX_VIDEO_CAPTION_LENGTH}
-                  rows={3}
-                  placeholder="Décrivez brièvement le travail réalisé, les matériaux ou le résultat obtenu…"
-                  className="w-full rounded-2xl border border-[#EAEAE8] dark:border-[#2E2E2B] bg-[#F8F8F7] dark:bg-[#151515] px-3.5 py-2.5 text-[0.875rem] focus:border-[#FF7A00] focus:outline-none"
-                />
-                <p className="mt-1 text-right text-[0.72rem] text-[#666664] tabular-nums">
-                  {caption.length}/{MAX_VIDEO_CAPTION_LENGTH}
-                </p>
-              </div>
-
-              {availableServices.length > 0 ? (
-                <div>
-                  <label
-                    htmlFor="sunga-video-service"
-                    className="mb-1.5 block text-[0.8125rem] font-semibold"
-                  >
-                    Prestation associée (facultatif)
-                  </label>
-                  <select
-                    id="sunga-video-service"
-                    value={selectedServiceTitle}
-                    onChange={(e) => setSelectedServiceTitle(e.target.value)}
-                    className="min-h-[46px] w-full rounded-xl border border-[#EAEAE8] dark:border-[#2E2E2B] bg-[#F8F8F7] dark:bg-[#151515] px-3.5 text-[0.875rem] focus:border-[#FF7A00] focus:outline-none"
-                  >
-                    <option value="">Aucune prestation sélectionnée</option>
-                    {availableServices.map((svc) => (
-                      <option key={svc.id} value={svc.title}>
-                        {svc.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-
-              <p className="text-[0.75rem] text-[#666664] dark:text-[#A3A3A0]">
-                Par sécurité, chaque vidéo est enregistrée avec le statut « En attente » avant d’être diffusée publiquement.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => void handlePublish()}
-                  className="min-h-[48px] flex-1 cursor-pointer rounded-full bg-[#FF7A00] px-5 text-[0.9rem] font-bold text-[#151515]"
-                >
-                  Publier la réalisation
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStep('select')}
-                  className="min-h-[48px] cursor-pointer rounded-full border border-[#EAEAE8] dark:border-[#2E2E2B] px-4 text-[0.875rem] font-semibold"
-                >
-                  Retour
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {step === 'publishing' ? (
-            <div className="mt-6 space-y-4 py-4">
-              <div className="flex items-center justify-between text-[0.875rem] font-semibold tabular-nums">
-                <span>Envoi de la vidéo vers SUNGA…</span>
-                <span className="text-[#FF7A00]">{uploadProgress.percent}%</span>
-              </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EFEFED] dark:bg-[#2A2A28]">
+          {stage === 'edit' ? (
+            <>
+              {editorError ? (
                 <div
-                  className="h-full rounded-full bg-[#FF7A00] transition-all duration-200"
-                  style={{ width: `${uploadProgress.percent}%` }}
+                  role="alert"
+                  className="mb-3 rounded-[14px] bg-[#fdeeec] p-3 text-[14px] text-[#a3231c]"
+                >
+                  <p className="m-0">{editorError}</p>
+                  {editorNeedsLogin && onRequireLogin ? (
+                    <button
+                      type="button"
+                      onClick={() => onRequireLogin()}
+                      className="mt-2 cursor-pointer rounded-full bg-[#a3231c] px-4 py-1.5 text-[13px] font-extrabold text-white transition-transform active:scale-95"
+                    >
+                      Se reconnecter
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {editorBlocked ? (
+                <button
+                  type="button"
+                  onClick={openFilePicker}
+                  className="sunga-real-go block w-full cursor-pointer rounded-full py-[17px] font-extrabold text-[#161616] transition-transform active:scale-95"
+                >
+                  Choisir une photo ou vidéo
+                </button>
+              ) : (
+                <>
+                  {selectedItems.length === 1 && selectedItems[0].mediaType === 'video' ? (
+                    <>
+                      {selectedItems[0].previewUrl ? (
+                        <video
+                          controls
+                          playsInline
+                          preload="metadata"
+                          src={selectedItems[0].previewUrl}
+                          onError={() =>
+                            setSelectedItems((prev) =>
+                              prev.map((it, i) => (i === 0 ? { ...it, previewFailed: true } : it)),
+                            )
+                          }
+                          className="block max-h-[52vh] w-full rounded-[22px] bg-[#171514] object-contain"
+                        />
+                      ) : null}
+                      <small className="mt-2 block text-[#77706a] tabular-nums">
+                        {selectedItems[0].file.name} ·{' '}
+                        {(selectedItems[0].file.size / (1024 * 1024)).toFixed(1)} Mo
+                      </small>
+                    </>
+                  ) : selectedItems.length === 1 ? (
+                    <>
+                      {selectedItems[0].previewUrl ? (
+                        <img
+                          src={selectedItems[0].previewUrl}
+                          alt={selectedItems[0].file.name}
+                          onError={() =>
+                            setSelectedItems((prev) =>
+                              prev.map((it, i) => (i === 0 ? { ...it, previewFailed: true } : it)),
+                            )
+                          }
+                          className="block max-h-[52vh] w-full rounded-[22px] bg-[#171514] object-contain"
+                        />
+                      ) : null}
+                      <small className="mt-2 block text-[#77706a] tabular-nums">
+                        {selectedItems[0].file.name} ·{' '}
+                        {(selectedItems[0].file.size / (1024 * 1024)).toFixed(1)} Mo
+                      </small>
+                    </>
+                  ) : selectedItems.length > 1 ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {selectedItems.map((item) => (
+                          <div
+                            key={item.id}
+                            className="relative overflow-hidden rounded-[16px] bg-[#171514]"
+                          >
+                            <img
+                              src={item.previewUrl}
+                              alt={item.file.name}
+                              className="h-[140px] w-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              aria-label={`Retirer ${item.file.name}`}
+                              onClick={() => handleRemoveSelectedItem(item.id)}
+                              className="absolute top-2 right-2 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/70 text-[14px] font-extrabold text-white"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <small className="mt-2 block text-[#77706a] tabular-nums">
+                        {selectedItems.length} photos sélectionnées
+                      </small>
+                    </>
+                  ) : null}
+                  <div>
+                    <textarea
+                      value={caption}
+                      onChange={(e) => setCaption(e.target.value)}
+                      maxLength={MAX_VIDEO_CAPTION_LENGTH}
+                      placeholder="Racontez cette réalisation…"
+                      className="mt-[14px] mb-[2px] h-[96px] w-full resize-none rounded-[18px] border-2 border-[#eee] p-[15px] text-[15px] text-[#161616] outline-[#f5780a]"
+                    />
+                    <small className="text-[#77706a] tabular-nums">
+                      <span>{caption.length}</span>/{MAX_VIDEO_CAPTION_LENGTH} · Vérifiée avant diffusion
+                    </small>
+                    {selectedItems.some((item) => item.previewFailed) ? (
+                      <div
+                        role="alert"
+                        className="mt-3 rounded-[14px] bg-[#fdeeec] p-3 text-[14px] text-[#a3231c]"
+                      >
+                        Aperçu impossible : essayez un autre format (JPEG, PNG, WebP, MP4 H.264 ou WebM).
+                      </div>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => void handleSend()}
+                    className="sunga-real-go mt-4 block w-full cursor-pointer rounded-full py-[17px] font-extrabold text-[#161616] transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isSubmitting
+                      ? 'Envoi en cours…'
+                      : selectedItems.length > 1
+                        ? `Publier (${selectedItems.length} photos)`
+                        : 'Publier'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openFilePicker}
+                    className="block w-full cursor-pointer py-[10px] text-[14px] font-extrabold text-[#d96500] transition-transform active:scale-95"
+                  >
+                    Changer de sélection
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                className="block w-full cursor-pointer py-[14px] font-extrabold text-[#6f6860] transition-transform active:scale-95"
+              >
+                Annuler
+              </button>
+            </>
+          ) : null}
+
+          {stage === 'sending' ? (
+            <div className="grid place-items-center pt-[14px] pb-[26px] text-center">
+              <svg
+                viewBox="0 0 160 160"
+                fill="none"
+                strokeWidth="9"
+                strokeLinecap="round"
+                aria-hidden="true"
+                className="w-[170px] -rotate-90"
+              >
+                <circle cx="80" cy="80" r="68" stroke="#ffe7cc" />
+                <circle
+                  cx="80"
+                  cy="80"
+                  r="68"
+                  stroke="#f5780a"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={ringDashOffset}
+                  className="transition-[stroke-dashoffset] duration-300"
                 />
+              </svg>
+              <div className="-mt-[116px] flex h-[116px] items-center justify-center text-[34px] font-extrabold tabular-nums">
+                {percentDisplay} %
               </div>
-              <p className="text-[0.78rem] text-[#666664] dark:text-[#A3A3A0]">
-                Vous pouvez continuer à consulter la page pendant le transfert sécurisé.
-              </p>
+              <h2 className="mt-[14px] mb-[4px] text-[21px] font-extrabold">
+                Envoi en cours
+              </h2>
+              <small className="text-[#77706a]">Gardez cette page ouverte.</small>
               <button
                 type="button"
                 onClick={() => abortControllerRef.current?.abort()}
-                className="min-h-[42px] cursor-pointer rounded-full border border-[#EAEAE8] dark:border-[#2E2E2B] px-4 text-[0.8125rem] font-semibold"
+                className="mt-5 cursor-pointer px-4 py-2 font-extrabold text-[#6f6860] transition-transform active:scale-95"
               >
-                Annuler l&apos;envoi
+                Annuler l’envoi
               </button>
             </div>
           ) : null}
 
-          {step === 'done' && publishedRecord ? (
-            <div className="mt-5 space-y-4 py-2 text-center">
-              <CheckCircle2 className="mx-auto h-10 w-10 text-[#FF7A00]" aria-hidden="true" />
-              <p className="text-[0.9rem] text-[#4A4A46] dark:text-[#D4D4CE]">
-                Votre vidéo a bien été enregistrée dans le stockage privé et soumise à modération (« {getModerationStatusMeta(publishedRecord.moderationStatus).label} »).
-              </p>
+          {stage === 'done' ? (
+            <>
+              <div className="grid place-items-center pt-[14px] pb-[26px] text-center">
+                <svg
+                  viewBox="0 0 160 160"
+                  fill="none"
+                  stroke="#f5780a"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className="sunga-real-done-icon w-[170px]"
+                >
+                  <circle cx="80" cy="80" r="66" />
+                  <path d="M50 82l21 21 41-44" strokeWidth="8" />
+                </svg>
+                <h2 className="mt-[14px] mb-[4px] text-[21px] font-extrabold">
+                  C’est envoyé
+                </h2>
+                <small className="text-[#77706a]">
+                  {lastPublishedSummary.count > 1
+                    ? `Vos ${lastPublishedSummary.count} photos sont en attente de validation.`
+                    : lastPublishedSummary.mediaType === 'photo'
+                      ? 'Votre photo est en attente de validation.'
+                      : 'Votre vidéo est en attente de validation.'}
+                </small>
+              </div>
               <button
                 type="button"
-                onClick={resetPublishFlow}
-                className="min-h-[46px] w-full cursor-pointer rounded-full bg-[#151515] dark:bg-[#FFFFFF] px-5 text-[0.875rem] font-bold text-[#FFFFFF] dark:text-[#151515]"
+                onClick={() => {
+                  setStage('home');
+                  scrollTop();
+                }}
+                className="sunga-real-go block w-full cursor-pointer rounded-full py-[17px] font-extrabold text-[#161616] transition-transform active:scale-95"
               >
                 Voir mes réalisations
               </button>
-            </div>
+            </>
           ) : null}
-        </section>
-      ) : null}
 
-      {actionError ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-xl border border-[#F1B8BE] bg-[#FCEBEC] px-3.5 py-2.5 text-[0.8125rem] text-[#842029]"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="flex-1">{actionError}</span>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ALLOWED_PROVIDER_PORTFOLIO_ACCEPT}
+            multiple
+            onChange={handleFileChange}
+            className="hidden"
+            aria-label="Choisir une ou plusieurs photos (JPEG, PNG, WebP) ou une vidéo (MP4, WebM)"
+          />
         </div>
-      ) : null}
-
-      {/* Liste des réalisations */}
-      {isLoading ? (
-        <div className="py-16">
-          <SungaLoader variant="screen" />
-        </div>
-      ) : loadError ? (
-        <div className="rounded-2xl border border-[#EAEAE8] dark:border-[#282826] p-8 text-center">
-          <AlertCircle className="mx-auto h-8 w-8 text-[#FF7A00]" aria-hidden="true" />
-          <p className="mt-3 text-[0.9375rem] font-bold">{loadError}</p>
-          <button
-            type="button"
-            onClick={() => void loadVideos()}
-            className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#FF7A00] px-5 text-[0.875rem] font-bold text-[#151515]"
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            <span>Réessayer</span>
-          </button>
-        </div>
-      ) : videos.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-[#DADAD6] dark:border-[#2E2E2B] px-6 py-14 text-center">
-          <Film className="mx-auto h-9 w-9 text-[#FF7A00]" aria-hidden="true" />
-          <h2 className="mt-3 text-[1.05rem] font-bold">
-            Aucune réalisation publiée
-          </h2>
-          <p className="mx-auto mt-1 max-w-sm text-[0.875rem] text-[#666664] dark:text-[#A3A3A0]">
-            Montrez votre savoir-faire en vidéo pour inspirer confiance aux clients de votre commune.
-          </p>
-          <button
-            type="button"
-            onClick={() => setStep('select')}
-            className="mt-5 inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-full bg-[#FF7A00] px-5 text-[0.875rem] font-bold text-[#151515]"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Publier ma première vidéo</span>
-          </button>
-        </div>
-      ) : (
-        <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          {videos.map((video) => {
-            const statusMeta = getModerationStatusMeta(video.moderationStatus);
-            const isEditing = editingId === video.id;
-            return (
-              <li
-                key={video.id}
-                className="overflow-hidden rounded-2xl border border-[#EAEAE8] dark:border-[#282826] bg-[#FFFFFF] dark:bg-[#1C1C1A]"
-              >
-                <div className="relative aspect-[4/3] w-full bg-[#151515]">
-                  {video.signedUrl ? (
-                    <video
-                      src={video.signedUrl}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      onError={() => void handleRefreshVideoUrl(video)}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center text-[#FFFFFF]/80">
-                      <Film className="h-7 w-7 text-[#FF7A00]" aria-hidden="true" />
-                      <p className="text-[0.8125rem]">Aperçu vidéo indisponible</p>
-                      <button
-                        type="button"
-                        onClick={() => void handleRefreshVideoUrl(video)}
-                        className="cursor-pointer rounded-full border border-[#FFFFFF]/30 px-3 py-1 text-[0.75rem] font-semibold text-[#FFFFFF]"
-                      >
-                        Actualiser le lien
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-3 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[0.72rem] font-bold ${statusMeta.toneClass}`}
-                    >
-                      {statusMeta.label}
-                    </span>
-                    <span className="text-[0.72rem] text-[#666664] dark:text-[#A3A3A0]">
-                      {video.createdAt
-                        ? new Date(video.createdAt).toLocaleDateString('fr-FR')
-                        : ''}
-                    </span>
-                  </div>
-
-                  {isEditing ? (
-                    <div className="space-y-2">
-                      <textarea
-                        value={editingCaption}
-                        onChange={(e) => setEditingCaption(e.target.value)}
-                        maxLength={MAX_VIDEO_CAPTION_LENGTH}
-                        rows={2}
-                        className="w-full rounded-xl border border-[#DADAD6] dark:border-[#343430] bg-[#F8F8F7] dark:bg-[#151515] px-3 py-2 text-[0.875rem] focus:border-[#FF7A00] focus:outline-none"
-                      />
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditingId(null)}
-                          className="min-h-[36px] cursor-pointer px-3 text-[0.8125rem] font-semibold text-[#666664]"
-                        >
-                          Annuler
-                        </button>
-                        <button
-                          type="button"
-                          disabled={savingEditId === video.id}
-                          onClick={() => void handleSaveCaption(video.id)}
-                          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 text-[0.8125rem] font-bold text-[#151515]"
-                        >
-                          {savingEditId === video.id ? (
-                            <SungaLoader variant="button" />
-                          ) : null}
-                          <span>Enregistrer</span>
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="line-clamp-2 text-[0.875rem] leading-snug text-[#2A2A28] dark:text-[#E5E5E1]">
-                      {video.caption || video.title || 'Sans légende'}
-                    </p>
-                  )}
-
-                  {/* Statistiques autoritaires backend */}
-                  <div className="flex items-center gap-4 border-t border-[#EFEFED] dark:border-[#282826] pt-3 text-[0.8rem] text-[#666664] dark:text-[#A3A3A0] tabular-nums">
-                    <span className="inline-flex items-center gap-1">
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      {formatCompactCount(video.stats.viewsCount)}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Heart className="h-3.5 w-3.5" aria-hidden="true" />
-                      {formatCompactCount(video.stats.likesCount)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setCommentsTarget(video)}
-                      className="inline-flex cursor-pointer items-center gap-1 hover:text-[#FF7A00]"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                      {formatCompactCount(video.stats.commentsCount)}
-                    </button>
-
-                    <div className="ml-auto flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingId(video.id);
-                          setEditingCaption(video.caption || '');
-                        }}
-                        aria-label="Modifier la légende"
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full hover:bg-[#F5F5F3] dark:hover:bg-[#282826]"
-                      >
-                        <Edit3 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deletingId === video.id}
-                        onClick={() => setConfirmDeleteId(video.id)}
-                        aria-label="Supprimer la réalisation"
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full hover:bg-[#FCEBEC] hover:text-[#B91C1C]"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {confirmDeleteId === video.id ? (
-                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#FCEBEC] dark:bg-[#2B1416] px-3 py-2 text-[0.78rem]">
-                      <span className="font-semibold text-[#842029] dark:text-[#F5A3AC]">
-                        Supprimer définitivement ?
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="cursor-pointer rounded-full px-2.5 py-1 font-semibold text-[#4A4A46] dark:text-[#E5E5E1]"
-                        >
-                          Non
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingId === video.id}
-                          onClick={() => void handleDeleteVideo(video)}
-                          className="cursor-pointer rounded-full bg-[#B91C1C] px-3 py-1 font-bold text-[#FFFFFF]"
-                        >
-                          {deletingId === video.id ? '…' : 'Supprimer'}
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      </div>
 
       <VideoCommentsSheet
         mediaId={commentsTarget?.id ?? null}
@@ -854,4 +1345,8 @@ export const ProviderRealisationsScreen: React.FC<
       />
     </div>
   );
+
+  return typeof document !== 'undefined' && document.body
+    ? createPortal(screenNode, document.body)
+    : screenNode;
 };

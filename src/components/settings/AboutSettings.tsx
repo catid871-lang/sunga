@@ -39,7 +39,7 @@ export const AboutSettings: React.FC = () => {
             </h3>
           </div>
           <p className="text-[0.875rem] text-[#4A4A4A] dark:text-[#CBD5E1] leading-relaxed">
-            Démocratiser la mise en relation sécurisée entre les ménages kinois et les artisans qualifiés. Offrir des tarifs clairs, des avis transparents et une vérification rigoureuse des compétences.
+            {t.about.missionContent}
           </p>
         </div>
 
@@ -52,7 +52,7 @@ export const AboutSettings: React.FC = () => {
             </h3>
           </div>
           <p className="text-[0.875rem] text-[#4A4A4A] dark:text-[#CBD5E1] leading-relaxed">
-            Conçu par une équipe d’ingénieurs passionnés par le développement technologique en République démocratique du Congo, avec une interface haute lisibilité adaptée à toutes les conditions d’éclairage.
+            {t.about.teamContent}
           </p>
         </div>
       </div>
@@ -63,11 +63,11 @@ export const AboutSettings: React.FC = () => {
           <S1Logo size="lg" variant="icon" />
           <div>
             <span className="rounded bg-[#FF7A00] px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wider text-[#FFFFFF]">
-              Écosystème S1
+              {t.ui.s1EcosystemBadge}
             </span>
             <h4 className="font-bold text-[1.125rem] text-[#FFFFFF] mt-1">SUNGA ONE</h4>
             <p className="text-[0.8125rem] text-[#CBD5E1]">
-              L&apos;infrastructure de services payants, mise en avant publicitaire et labellisation officielle.
+              {t.ui.s1EcosystemDesc}
             </p>
           </div>
         </div>
@@ -84,7 +84,7 @@ export const AboutSettings: React.FC = () => {
             <FileText className="h-4 w-4 text-[#FF7A00]" />
             <span>{t.about.cguButton}</span>
           </div>
-          <span className="text-[0.8125rem] text-[#6E6E6E]">Consulter</span>
+          <span className="text-[0.8125rem] text-[#6E6E6E]">{t.ui.consult}</span>
         </button>
 
         <button
@@ -96,7 +96,7 @@ export const AboutSettings: React.FC = () => {
             <Shield className="h-4 w-4 text-[#FF7A00]" />
             <span>{t.about.privacyButton}</span>
           </div>
-          <span className="text-[0.8125rem] text-[#6E6E6E]">Consulter</span>
+          <span className="text-[0.8125rem] text-[#6E6E6E]">{t.ui.consult}</span>
         </button>
       </div>
 
@@ -121,13 +121,12 @@ export const AboutSettings: React.FC = () => {
           >
             <div className="flex items-center justify-between border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3 mb-4">
               <h3 className="font-bold text-[1.125rem]">
-                {modalType === 'cgu'
-                  ? 'Conditions Générales d’Utilisation (CGU)'
-                  : 'Politique de Confidentialité'}
+                {modalType === 'cgu' ? t.about.cguButton : t.about.privacyButton}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalType(null)}
+                aria-label={t.common.close}
                 className="rounded-lg p-1 text-[#6E6E6E] hover:text-[#151515]"
               >
                 <X className="h-5 w-5" />

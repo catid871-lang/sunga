@@ -1,6 +1,6 @@
-import { SungaTranslations } from '../types';
+import { SungaBaseTranslations } from '../types';
 
-export const lua: SungaTranslations = {
+export const lua: SungaBaseTranslations = {
   common: {
     cancel: 'Lekela',
     confirm: 'Jadika',

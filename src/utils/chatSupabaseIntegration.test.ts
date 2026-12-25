@@ -267,6 +267,33 @@ function createInMemorySupabaseClient(options?: {
       if (fnName === 'create_direct_conversation') {
         return { data: CONV_1, error: null };
       }
+      if (fnName === 'submit_guarded_message') {
+        const created: SupabaseMessageRow = {
+          id: MSG_3,
+          conversation_id: String(args?.p_conversation_id ?? CONV_1),
+          sender_id: sessionUserId ?? USER_A,
+          message_type: 'text',
+          body: (args?.p_body as string | null) ?? null,
+          reply_to: (args?.p_reply_to as string | null) ?? null,
+          created_at: '2026-12-23T12:05:00.000Z',
+          edited_at: null,
+          deleted_at: null,
+        };
+        messages.push(created);
+        return {
+          data: {
+            status: 'sent',
+            message_id: created.id,
+            conversation_id: created.conversation_id,
+            sender_id: created.sender_id,
+            message_type: created.message_type,
+            body: created.body,
+            reply_to: created.reply_to,
+            created_at: created.created_at,
+          },
+          error: null,
+        };
+      }
       return { data: null, error: { message: 'Unknown RPC' } };
     },
     storage: {
@@ -435,6 +462,11 @@ test('Phase 2.3 (local unit): sendMessage supports reply_to, tolerates RLS-block
   assert.equal(sent.success, true);
   assert.equal(sent.data?.replyTo, MSG_1);
   assert.equal(sent.data?.deliveryStatus, 'sent_server');
+  assert.equal(mock.rpcCalls[0]?.fnName, 'submit_guarded_message');
+  assert.equal(mock.rpcCalls[0]?.args?.p_conversation_id, CONV_1);
+  assert.equal(mock.rpcCalls[0]?.args?.p_body, 'Avenue du Commerce, Gombe');
+  assert.equal(mock.rpcCalls[0]?.args?.p_reply_to, MSG_1);
+  assert.equal(typeof mock.rpcCalls[0]?.args?.p_client_request_id, 'string');
   assert.equal(
     formatDeliveryStatusLabel(sent.data?.deliveryStatus),
     'Reçu par le serveur (livraison non vérifiée)',
@@ -563,23 +595,22 @@ test('Phase 2.3 (local unit): validates private sunga-chat-files attachments, cl
     true,
   );
 
-  // Orphan cleanup when message_attachments insert fails
-  const mockFail = createInMemorySupabaseClient({
-    insertAttachmentError: { message: 'row-level security policy violation', code: '42501' },
-  });
-  const adapterFail = createSupabaseChatAdapter(() => mockFail.client);
+  // Direct attachment upload is strictly disabled pending secure OCR pipeline
+  const mockBlocked = createInMemorySupabaseClient();
+  const adapterBlocked = createSupabaseChatAdapter(() => mockBlocked.client);
   const file = new File(['hello'], 'devis.pdf', { type: 'application/pdf' });
-  const failRes = await adapterFail.sendMessage({
+  const blockedRes = await adapterBlocked.sendMessage({
     conversationId: CONV_1,
     senderId: USER_A,
     body: 'Avec devis',
     files: [file],
   });
-  assert.equal(failRes.success, false);
-  assert.equal(failRes.errorCode, 'PERMISSION_DENIED');
-  assert.equal(failRes.cleanupPerformed, true);
-  assert.equal(mockFail.removedPaths.length, 1);
-  assert.equal(mockFail.uploadedFiles.size, 0);
+  assert.equal(blockedRes.success, false);
+  assert.equal(blockedRes.errorCode, 'ATTACHMENTS_TEMPORARILY_DISABLED');
+  assert.equal(mockBlocked.uploadedFiles.size, 0);
+  assert.equal(mockBlocked.rpcCalls.length, 0);
+  assert.equal(SUPABASE_CHAT_ADAPTER_CAPABILITIES.supportsAttachments, false);
+  assert.equal(SUPABASE_CHAT_ADAPTER_CAPABILITIES.supportsSignedUrls, true);
 
   // Reject public URL returned from signing
   const mockPublic = createInMemorySupabaseClient({
@@ -932,30 +963,25 @@ test('Phase 2.3.3 (local unit): reconciles all 4 Realtime tables and executes fu
   );
   assert.equal(state[0].unreadCount, 0);
 
-  // 5. Send reply + attachment upload with signed URL
-  const pdf = new File(['devis'], 'devis_sunga.pdf', { type: 'application/pdf' });
+  // 5. Send reply strictly via submit_guarded_message RPC (direct file upload blocked)
   const sentReply = await service.sendMessage({
     conversationId: CONV_1,
     senderId: USER_A,
-    body: 'Oui, voici mon devis.',
+    body: 'Oui, je confirme ma disponibilité.',
     replyTo: MSG_1,
     replyPreview: {
       id: MSG_1,
       senderLabel: 'Patrick Kambale',
       text: 'Bonjour, êtes-vous disponible ?',
     },
-    files: [pdf],
   });
   assert.equal(sentReply.success, true);
   assert.equal(sentReply.data?.replyTo, MSG_1);
   assert.equal(sentReply.data?.replyPreview?.text, 'Bonjour, êtes-vous disponible ?');
-  assert.ok(sentReply.data?.attachments?.[0].signedUrl?.includes('/storage/v1/object/sign/'));
-  assert.equal(
-    isForbiddenChatPublicUrl(sentReply.data?.attachments?.[0].signedUrl ?? ''),
-    false,
-  );
+  assert.equal(mock.uploadedFiles.size, 0);
 
-  // Reconcile sent message + attachment + conversation last_message_at + peer read receipt via Realtime
+  // Reconcile sent message + existing authorized attachment + conversation last_message_at + peer read receipt via Realtime
+  const existingObjPath = `${CONV_1}/${USER_A}/devis_sunga.pdf`;
   state = applyRealtimeChatEventToConversations(
     state,
     {
@@ -965,8 +991,8 @@ test('Phase 2.3.3 (local unit): reconciles all 4 Realtime tables and executes fu
         id: sentReply.data!.id,
         conversation_id: CONV_1,
         sender_id: USER_A,
-        message_type: 'file',
-        body: 'Oui, voici mon devis.',
+        message_type: 'text',
+        body: 'Oui, je confirme ma disponibilité.',
         reply_to: MSG_1,
         created_at: sentReply.data!.createdAt!,
         edited_at: null,
@@ -985,7 +1011,7 @@ test('Phase 2.3.3 (local unit): reconciles all 4 Realtime tables and executes fu
         message_id: sentReply.data!.id,
         conversation_id: CONV_1,
         uploader_id: USER_A,
-        object_path: sentReply.data!.attachments![0].objectPath!,
+        object_path: existingObjPath,
         file_name: 'devis_sunga.pdf',
         mime_type: 'application/pdf',
         size_bytes: 5,
@@ -1029,7 +1055,7 @@ test('Phase 2.3.3 (local unit): reconciles all 4 Realtime tables and executes fu
   const sentMsgInState = state[0].messages.find((m) => m.id === sentReply.data!.id);
   assert.equal(sentMsgInState?.deliveryStatus, 'read_by_peer');
   assert.equal(sentMsgInState?.attachments?.length, 1);
-  assert.equal(state[0].lastMessage, 'Oui, voici mon devis.');
+  assert.equal(state[0].lastMessage, 'Oui, je confirme ma disponibilité.');
 
   // 6. Toggle mute (is_muted)
   const muteRes = await service.setConversationMuted({
@@ -1040,12 +1066,13 @@ test('Phase 2.3.3 (local unit): reconciles all 4 Realtime tables and executes fu
   assert.equal(muteRes.success, true);
   assert.equal(mock.members.find((m) => m.user_id === USER_A)?.is_muted, true);
 
-  // 7. Signed URL refresh & DELETE event with REPLICA IDENTITY FULL
+  // 7. Signed URL refresh for existing authorized attachment & DELETE event with REPLICA IDENTITY FULL
   const signedRes = await service.getAttachmentSignedUrl({
-    objectPath: sentReply.data!.attachments![0].objectPath!,
+    objectPath: existingObjPath,
     conversationId: CONV_1,
   });
   assert.equal(signedRes.success, true);
+  assert.equal(isForbiddenChatPublicUrl(signedRes.data?.signedUrl ?? ''), false);
 
   state = applyRealtimeChatEventToConversations(
     state,

@@ -68,7 +68,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     }
     onUpdateProfile(draft);
     setIsEditing(false);
-    setSavedBanner('Profil mis à jour localement (démonstration en mémoire).');
+    setSavedBanner('Profil mis à jour.');
   };
 
   const isProvider = profile.accountType === 'provider';
@@ -115,24 +115,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 color={SUNGA_COLORS.orangePrimary}
               />
               <Text style={styles.verifiedText}>
-                {profile.providerDetails.isVerifiedDemo
-                  ? 'Vérifié (démo)'
-                  : 'Standard (démo)'}
+                {profile.providerDetails.verificationBadgeStatus === 'verified'
+                  ? 'Vérifié'
+                  : 'Standard'}
               </Text>
             </View>
           </View>
 
-          <InfoRow label="Métier principal" value={profile.providerDetails.mainProfession} />
-          <InfoRow label="Compétences" value={profile.providerDetails.skills} />
-          <InfoRow label="Expérience" value={profile.providerDetails.yearsExperience} />
-          <InfoRow label="Description" value={profile.providerDetails.description} />
-          <InfoRow label="Tarifs indicatifs" value={profile.providerDetails.indicativeRates} />
-          <InfoRow label="Zone d'intervention" value={profile.providerDetails.interventionZone} />
-          <InfoRow label="Disponibilité" value={profile.providerDetails.availability} />
-          <InfoRow label="Présentation vidéo" value={profile.providerDetails.videoDemoLabel} />
+          <InfoRow label="Métier principal" value={profile.providerDetails.mainProfession || 'Non renseigné'} />
+          <InfoRow label="Compétences" value={profile.providerDetails.skills || 'Non renseignées'} />
+          <InfoRow label="Expérience" value={profile.providerDetails.yearsExperience || 'Non renseignée'} />
+          <InfoRow label="Description" value={profile.providerDetails.description || 'Non renseignée'} />
+          <InfoRow label="Tarifs indicatifs" value={profile.providerDetails.indicativeRates || 'Non renseignés'} />
+          <InfoRow label="Zone d'intervention" value={profile.providerDetails.interventionZone || 'Non renseignée'} />
+          <InfoRow label="Disponibilité" value={profile.providerDetails.availability || 'Non renseignée'} />
+          <InfoRow label="Présentation vidéo" value={profile.providerDetails.videoDemoLabel || 'Aucune vidéo'} />
           <InfoRow
-            label="Portfolio (démo)"
-            value={profile.providerDetails.portfolioLabels.join(' · ')}
+            label="Portfolio"
+            value={
+              profile.providerDetails.portfolioLabels.length > 0
+                ? profile.providerDetails.portfolioLabels.join(' · ')
+                : 'Aucune réalisation'
+            }
             isLast
           />
         </View>

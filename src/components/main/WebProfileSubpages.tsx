@@ -21,6 +21,7 @@ import {
 import { S1Badge } from '../S1Badge';
 import { VerifiedBlueBadge } from '../VerifiedBlueBadge';
 import { WebProviderImage } from '../media/WebProviderMedia';
+import { ProviderPublicProfileView } from '../profile/ProviderPublicProfileView';
 import { S1ScreenId } from './S1CenterComponents';
 
 export type ProfileSubPageId =
@@ -125,49 +126,59 @@ export const ProProfileSubPage: React.FC<{
   onEdit: () => void;
   onOpenVerification: () => void;
   onOpenServices: () => void;
-}> = ({ profile, onBack, onEdit, onOpenVerification, onOpenServices }) => {
+  onOpenRealisations?: () => void;
+  onProfileChanged?: () => void;
+}> = ({
+  profile,
+  onBack,
+  onEdit,
+  onOpenVerification,
+  onOpenServices,
+  onOpenRealisations,
+  onProfileChanged,
+}) => {
   const details = profile.providerDetails;
   const isVerified =
     Boolean(details.isVerifiedDemo) &&
     details.verificationBadgeStatus !== 'unverified';
-  const servicesCount = details.publishedServices?.length ?? 0;
+  const parsedYears = (() => {
+    const match = /\d+/.exec(details.yearsExperience || '');
+    return match ? Number.parseInt(match[0], 10) : null;
+  })();
 
   return (
     <div className="space-y-5">
       <SubPageHeader
         title="Profil professionnel"
         onBack={onBack}
-        actionLabel="Modifier"
-        onAction={onEdit}
       />
 
-      <dl className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
-        <DetailRow
-          label="Métier principal"
-          value={details.mainProfession || 'À compléter'}
-        />
-        <DetailRow label="Compétences" value={details.skills || 'À compléter'} />
-        <DetailRow
-          label="Tarifs indicatifs"
-          value={details.indicativeRates || 'À définir (CDF)'}
-        />
-        <DetailRow
-          label="Zones d’intervention"
-          value={details.interventionZone || 'À compléter'}
-        />
-        <DetailRow
-          label="Disponibilité"
-          value={details.availability || 'À définir'}
-        />
-        <DetailRow
-          label="Présentation"
-          value={details.description || 'Aucune présentation renseignée.'}
-        />
-        <DetailRow
-          label="Expérience"
-          value={details.yearsExperience || 'Non renseignée'}
-        />
-      </dl>
+      <ProviderPublicProfileView
+        mode="owner"
+        providerId={profile.authUserId}
+        viewerUserId={profile.authUserId}
+        seedProfile={{
+          providerId: profile.authUserId || '',
+          displayName:
+            details.displayName ||
+            [profile.firstName, profile.lastName].filter(Boolean).join(' '),
+          commune: profile.commune,
+          neighborhood: profile.quartier,
+          avatarPath: profile.avatarPath,
+          avatarUrl: profile.avatarPublicUrl,
+          bio: details.description,
+          yearsExperience: parsedYears,
+          isVerified,
+          verificationBadgeStatus: details.verificationBadgeStatus,
+          minPrice: details.minPrice ?? null,
+          maxPrice: details.maxPrice ?? null,
+          currency: details.currency === 'USD' ? 'USD' : 'CDF',
+        }}
+        onOpenRealisationsUpload={onOpenRealisations}
+        onOpenServicesManager={onOpenServices}
+        onEditOwnFallback={onEdit}
+        onOwnProfileChanged={onProfileChanged}
+      />
 
       <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E] border-t border-[#E5E5E5] dark:border-[#2E2E2E]">
         <button
@@ -199,12 +210,10 @@ export const ProProfileSubPage: React.FC<{
         >
           <div className="min-w-0">
             <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-              Réalisations & prestations
+              Gérer mes prestations
             </p>
             <p className="mt-0.5 truncate text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-              {details.portfolioLabels.length > 0
-                ? details.portfolioLabels.join(' · ')
-                : `${servicesCount} prestation(s) publiée(s)`}
+              Catalogue, tarifs et zones d’intervention
             </p>
           </div>
           <ChevronRight className="h-4 w-4 shrink-0 text-[#6E6E6E]" aria-hidden="true" />
