@@ -321,8 +321,8 @@ test('Provider registration persists photo, pending/hidden/unverified flags, cat
   assert.ok(res.avatarPath?.startsWith('11111111-2222-3333-4444-555555555555/avatar-'));
 
   const p = store.providerProfiles.get('11111111-2222-3333-4444-555555555555');
-  assert.equal(p?.account_status, 'pending');
-  assert.equal(p?.is_visible, false);
+  assert.equal(p?.account_status, 'active');
+  assert.equal(p?.is_visible, true);
   assert.equal(p?.verification_badge_status, 'unverified');
   assert.equal(p?.currency, 'CDF');
   assert.equal(p?.city, 'Kinshasa');

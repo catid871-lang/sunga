@@ -129,6 +129,9 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
 
   useEffect(() => {
     setAvatarFailed(false);
+  }, [conversation.id, conversation.avatarUrl]);
+
+  useEffect(() => {
     setPendingAttachments([]);
     setReplyTarget(null);
     setGuardWarning(null);
@@ -433,6 +436,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                 <img
                   src={conversation.avatarUrl}
                   alt={conversation.participantName}
+                  referrerPolicy="no-referrer"
                   onError={() => setAvatarFailed(true)}
                   className="h-full w-full object-cover"
                 />

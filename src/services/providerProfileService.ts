@@ -1156,12 +1156,16 @@ export interface UpdateOwnProviderProfileInput {
   minPrice: number | null;
   maxPrice: number | null;
   currency: 'CDF' | 'USD';
+  serviceAreas?: string[];
+  firstName?: string;
+  lastName?: string;
+  phoneE164?: string | null;
 }
 
 export async function updateOwnProviderProfileWithClient(
   client: ProviderProfileQueryClient,
   input: UpdateOwnProviderProfileInput,
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; warning?: string }> {
   const displayName = input.displayName.trim();
   if (displayName.length < 2) {
     return {
@@ -1216,12 +1220,124 @@ export async function updateOwnProviderProfileWithClient(
     };
   }
 
-  return { success: true };
+  const warnings: string[] = [];
+
+  // Synchroniser les informations personnelles (profiles) si fournies
+  if (
+    input.firstName !== undefined ||
+    input.lastName !== undefined ||
+    input.phoneE164 !== undefined
+  ) {
+    try {
+      const profilePayload: Record<string, unknown> = {
+        commune: input.commune.trim(),
+        neighborhood: input.neighborhood.trim() || null,
+      };
+      if (input.firstName !== undefined && input.firstName.trim().length > 0) {
+        profilePayload.first_name = input.firstName.trim();
+      }
+      if (input.lastName !== undefined && input.lastName.trim().length > 0) {
+        profilePayload.last_name = input.lastName.trim();
+      }
+      if (input.phoneE164 !== undefined) {
+        profilePayload.phone_e164 = input.phoneE164?.trim() || null;
+      }
+      const profilesApi = client.from('profiles') as {
+        update?: (payload: Record<string, unknown>) => {
+          eq: (col: string, val: string) => Promise<{
+            error: { message?: string; code?: string } | null;
+          }>;
+        };
+      };
+      if (typeof profilesApi.update === 'function') {
+        const { error: profErr } = await profilesApi
+          .update(profilePayload)
+          .eq('id', input.providerId);
+        if (profErr) {
+          warnings.push('Certaines informations personnelles n’ont pas pu être synchronisées.');
+        }
+      }
+    } catch {
+      warnings.push('Certaines informations personnelles n’ont pas pu être synchronisées.');
+    }
+  }
+
+  // Synchroniser les zones d'intervention (service_areas) si fournies
+  if (Array.isArray(input.serviceAreas)) {
+    const desired = Array.from(
+      new Set(input.serviceAreas.map((c) => c.trim()).filter(Boolean)),
+    );
+    try {
+      const areasApi = client.from('service_areas') as {
+        select?: (cols: string) => {
+          eq: (col: string, val: string) => Promise<{
+            data: unknown;
+            error: { message?: string; code?: string } | null;
+          }>;
+        };
+        insert?: (rows: Record<string, unknown>[]) => Promise<{
+          error: { message?: string; code?: string } | null;
+        }>;
+        delete?: () => {
+          in: (col: string, vals: string[]) => Promise<{
+            error: { message?: string; code?: string } | null;
+          }>;
+        };
+      };
+      if (
+        typeof areasApi.select === 'function' &&
+        typeof areasApi.insert === 'function' &&
+        typeof areasApi.delete === 'function'
+      ) {
+        const existingRes = await areasApi
+          .select('id, commune')
+          .eq('provider_id', input.providerId);
+        if (!existingRes.error && Array.isArray(existingRes.data)) {
+          const existingRows = existingRes.data as Array<{ id?: unknown; commune?: unknown }>;
+          const existingByCommune = new Map<string, string>();
+          for (const row of existingRows) {
+            const c = String(row.commune ?? '').trim();
+            const id = String(row.id ?? '').trim();
+            if (c && id) existingByCommune.set(c, id);
+          }
+
+          const toInsert = desired
+            .filter((c) => !existingByCommune.has(c))
+            .map((commune) => ({ provider_id: input.providerId, commune }));
+          const desiredSet = new Set(desired);
+          const toDeleteIds = existingRows
+            .filter((row) => !desiredSet.has(String(row.commune ?? '').trim()))
+            .map((row) => String(row.id ?? '').trim())
+            .filter(Boolean);
+
+          if (toDeleteIds.length > 0) {
+            const delRes = await areasApi.delete().in('id', toDeleteIds);
+            if (delRes.error) {
+              warnings.push('Impossible de retirer certaines zones d’intervention.');
+            }
+          }
+          if (toInsert.length > 0) {
+            const insRes = await areasApi.insert(toInsert);
+            if (insRes.error) {
+              warnings.push('Impossible d’ajouter certaines zones d’intervention.');
+            }
+          }
+        }
+      }
+    } catch {
+      warnings.push('Les zones d’intervention n’ont pas pu être synchronisées.');
+    }
+  }
+
+  return {
+    success: true,
+    warning: warnings.length > 0 ? warnings.join(' ') : undefined,
+  };
 }
 
 export async function updateOwnProviderProfile(
   input: UpdateOwnProviderProfileInput,
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; warning?: string }> {
   if (!isSupabaseConfigured()) {
     return { success: false, error: 'Supabase non configuré.' };
   }
@@ -1662,3 +1778,22 @@ export async function toggleProviderSubscription(params: {
     },
   );
 }
+
+export async function fetchProviderSubscriptionsBatchWithClient(
+  client: ProviderProfileQueryClient,
+  providerIds: readonly string[],
+  viewerUserId: string | null = null,
+): Promise<Map<string, { isFollowing: boolean; followerCount: number | null }>> {
+  const result = new Map<string, { isFollowing: boolean; followerCount: number | null }>();
+  if (!Array.isArray(providerIds) || providerIds.length === 0) return result;
+
+  for (const id of providerIds) {
+    const summary = await fetchProviderSubscriptionSummaryWithClient(client, id, viewerUserId);
+    result.set(id, {
+      isFollowing: summary.isFollowing,
+      followerCount: summary.followerCount,
+    });
+  }
+  return result;
+}
+

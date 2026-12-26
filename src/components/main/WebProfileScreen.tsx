@@ -1,22 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Activity,
   AlertCircle,
-  Briefcase,
   Check,
   CheckCircle2,
   ChevronRight,
   ClipboardList,
   Clock,
   CreditCard,
-  Film,
   Heart,
-  Layers,
-  LogOut,
   QrCode,
   RefreshCw,
   ScanLine,
-  ShieldCheck,
   Star,
   User,
   X,
@@ -38,8 +32,8 @@ import {
   validateProfileEdit,
 } from '../../utils/sungaLogic';
 import { S1ScreenId, WebS1CenterScreen } from './S1CenterComponents';
-import { SungaOneBrand } from '../SungaOneBrand';
 import { ProviderPublicProfileView } from '../profile/ProviderPublicProfileView';
+import { PublicProfileShareBar } from '../profile/PublicProfileShareBar';
 import { WebProfileHeader } from './WebProfileHeader';
 import {
   ProfileQrCodeSubPage,
@@ -330,15 +324,29 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   const details = profile.providerDetails;
   const isVerified =
     Boolean(details.isVerifiedDemo) &&
-    details.verificationBadgeStatus !== 'unverified';
-  const publishedCount = details.publishedServices?.length ?? 0;
+    (details.verificationBadgeStatus
+      ? details.verificationBadgeStatus.toLowerCase() === 'verified' &&
+        (!details.verificationValidUntil ||
+          Date.parse(details.verificationValidUntil) > Date.now())
+      : false);
+  const isEdgeToEdgeProviderView = isProvider && !activeSubPage;
 
   return (
-    <SungaFadeIn className="mx-auto w-full max-w-4xl space-y-4 pb-8">
+    <SungaFadeIn
+      className={
+        isEdgeToEdgeProviderView
+          ? "w-full bg-[#FFFFFF] dark:bg-[#151515] font-['Manrope',sans-serif] pb-8"
+          : isProvider
+            ? 'mx-auto w-full max-w-4xl space-y-4 px-4 pt-3.5 pb-8 sm:px-6 sm:pt-5'
+            : 'mx-auto w-full max-w-4xl space-y-4 pb-8'
+      }
+    >
       {savedBanner ? (
         <div
           role="status"
-          className="flex items-center justify-between gap-2.5 rounded-xl border border-[#FF7A00]/50 bg-[#FFF4EB] dark:bg-[#241B14] px-3.5 py-2.5 text-[0.8125rem] font-medium text-[#151515] dark:text-[#FFFFFF]"
+          className={`flex items-center justify-between gap-2.5 rounded-xl border border-[#FF7A00]/50 bg-[#FFF4EB] dark:bg-[#241B14] px-3.5 py-2.5 text-[0.8125rem] font-medium text-[#151515] dark:text-[#FFFFFF] ${
+            isEdgeToEdgeProviderView ? 'mx-4 mt-3 sm:mx-6' : ''
+          }`}
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
@@ -470,11 +478,13 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               mode="owner"
               providerId={profile.authUserId}
               viewerUserId={profile.authUserId}
+              userProfile={profile}
               seedProfile={{
                 providerId: profile.authUserId || '',
                 displayName:
                   details.displayName ||
                   [profile.firstName, profile.lastName].filter(Boolean).join(' '),
+                specialty: details.categoryName || details.mainProfession || null,
                 commune: profile.commune,
                 neighborhood: profile.quartier,
                 avatarPath: profile.avatarPath,
@@ -494,60 +504,70 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               onOpenServicesManager={
                 onOpenProviderWorkspace ?? (() => setActiveSubPage('services'))
               }
+              onOpenMyQr={() => setActiveSubPage('qr_code')}
+              onOpenQrScanner={() => setActiveSubPage('qr_scanner')}
               onOwnProfileChanged={onRetryLoad}
+              onUpdateLocalProfile={onUpdateProfile}
               onEditOwnFallback={openEditor}
             />
           ) : (
-            <WebProfileHeader
-              profile={profile}
-              onEditProfile={openEditor}
-              onRequestSignOut={() => setShowSignOutConfirm(true)}
-            />
-          )}
-
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setActiveSubPage('qr_code')}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-4 py-2 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00]"
-            >
-              <QrCode className="h-4 w-4 shrink-0 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
-              <span>Mon QR code</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveSubPage('qr_scanner')}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#FF7A00] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E86E00]"
-            >
-              <ScanLine className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Scanner un QR</span>
-            </button>
-          </div>
-
-          <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
-            {onOpenMissions ? (
-              <ProfileNavRow
-                icon={ClipboardList}
-                iconAccent={true}
-                title="Mes missions"
-                subtitle="Demandes, devis et suivi"
-                badgeText={
-                  pendingMissionsCount > 0 ? String(pendingMissionsCount) : undefined
-                }
-                badgeOrange={true}
-                onClick={() => onOpenMissions(isProvider ? 'provider' : 'client')}
+            <>
+              <WebProfileHeader
+                profile={profile}
+                onEditProfile={openEditor}
+                onRequestSignOut={() => setShowSignOutConfirm(true)}
               />
-            ) : null}
 
-            <ProfileNavRow
-              icon={User}
-              title="Informations personnelles"
-              onClick={() => setActiveSubPage('personal_info')}
-            />
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubPage('qr_code')}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-4 py-2 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00]"
+                >
+                  <QrCode className="h-4 w-4 shrink-0 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
+                  <span>Mon QR code</span>
+                </button>
 
-            {!isProvider ? (
-              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubPage('qr_scanner')}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#FF7A00] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E86E00]"
+                >
+                  <ScanLine className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Scanner un QR</span>
+                </button>
+              </div>
+
+              <PublicProfileShareBar
+                currentUserId={profile.authUserId}
+                isVisitor={profile.isVisitor}
+                displayName={
+                  [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
+                  'Utilisateur SUNGA'
+                }
+              />
+
+              <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
+                {onOpenMissions ? (
+                  <ProfileNavRow
+                    icon={ClipboardList}
+                    iconAccent={true}
+                    title="Mes missions"
+                    subtitle="Demandes, devis et suivi"
+                    badgeText={
+                      pendingMissionsCount > 0 ? String(pendingMissionsCount) : undefined
+                    }
+                    badgeOrange={true}
+                    onClick={() => onOpenMissions('client')}
+                  />
+                ) : null}
+
+                <ProfileNavRow
+                  icon={User}
+                  title="Informations personnelles"
+                  onClick={() => setActiveSubPage('personal_info')}
+                />
+
                 <ProfileNavRow
                   icon={Heart}
                   title="Favoris"
@@ -576,82 +596,9 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                   title="Paiements"
                   onClick={() => setActiveSubPage('payments')}
                 />
-              </>
-            ) : (
-              <ProfileNavRow
-                icon={Briefcase}
-                title="Profil professionnel"
-                subtitle={details.displayName || details.mainProfession || undefined}
-                onClick={() => setActiveSubPage('pro_profile')}
-              />
-            )}
-          </div>
-
-          {isProvider ? (
-            <section className="pt-2">
-              <h2 className="pb-1 text-[0.75rem] font-semibold uppercase tracking-wider text-[#6E6E6E] dark:text-[#A3A3A3]">
-                Espace professionnel
-              </h2>
-              <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
-                <ProfileNavRow
-                  icon={ShieldCheck}
-                  title="Vérification"
-                  badgeText={isVerified ? 'Vérifié' : 'Standard'}
-                  onClick={() => setActiveSubPage('verification')}
-                />
-                <ProfileNavRow
-                  customIcon={<SungaOneBrand size="sm" variant="symbol" />}
-                  title="SUNGA ONE"
-                  subtitle="Visibilité & avantages"
-                  onClick={() => openS1('apercu_home')}
-                />
-                <ProfileNavRow
-                  icon={Activity}
-                  title="Activité professionnelle"
-                  badgeText={
-                    details.promotionStatus === 'active'
-                      ? 'Active'
-                      : details.promotionStatus === 'expired'
-                        ? 'Expirée'
-                        : 'Gratuite'
-                  }
-                  onClick={() => setActiveSubPage('activity')}
-                />
-                <ProfileNavRow
-                  icon={Layers}
-                  title="Mes prestations"
-                  badgeText={publishedCount > 0 ? String(publishedCount) : undefined}
-                  onClick={() => {
-                    if (onOpenProviderWorkspace) {
-                      onOpenProviderWorkspace();
-                    } else {
-                      setActiveSubPage('services');
-                    }
-                  }}
-                />
-                {onOpenRealisations ? (
-                  <ProfileNavRow
-                    icon={Film}
-                    iconAccent={true}
-                    title="Mes réalisations"
-                    subtitle="Vidéos & photos de réalisations"
-                    onClick={onOpenRealisations}
-                  />
-                ) : null}
-                <ProfileNavRow
-                  icon={CreditCard}
-                  title="Abonnement"
-                  onClick={() => openS1('services_list')}
-                />
-                <ProfileNavRow
-                  icon={LogOut}
-                  iconAccent={true}
-                  title="Se déconnecter"
-                  onClick={() => setShowSignOutConfirm(true)}
-                />
               </div>
-            </section>
-          ) : null}
+            </>
+          )}
         </>
       )}
 

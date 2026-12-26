@@ -1471,7 +1471,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
             <ScrollView style={{ maxHeight: 280 }}>
               <Text style={styles.modalBody}>
                 {legalDocVisible === 'terms'
-                  ? "SUNGA met en relation les particuliers et prestataires à Kinshasa. Les profils prestataires sont créés en attente de validation et leur badge de vérification est attribué exclusivement après examen."
+                  ? "SUNGA met en relation les particuliers et prestataires à Kinshasa. Les profils prestataires sont actifs dès l'inscription ; le badge bleu de vérification reste facultatif et attribué uniquement après examen des justificatifs."
                   : 'Votre adresse email et votre mot de passe servent à votre authentification sécurisée par lien de confirmation Supabase Auth. Vos données de profil et photos sont protégées par les règles RLS Supabase.'}
               </Text>
             </ScrollView>

@@ -56,6 +56,10 @@ export const WebConversationItem: React.FC<WebConversationItemProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    setImgFailed(false);
+  }, [conversation.id, conversation.avatarUrl]);
+
   const hasUnread = conversation.unreadCount > 0;
   const isArchived = Boolean(conversation.isArchived);
   const showOnlineDot =
@@ -107,6 +111,7 @@ export const WebConversationItem: React.FC<WebConversationItemProps> = ({
               <img
                 src={conversation.avatarUrl}
                 alt={conversation.participantName}
+                referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
                 className="h-full w-full object-cover"
               />

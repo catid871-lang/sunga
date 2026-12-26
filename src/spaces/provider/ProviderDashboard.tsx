@@ -56,13 +56,12 @@ export function resolveProviderVerificationState(params: {
   verificationBadgeStatus?: string;
   isVisible?: boolean;
 }): ProviderVerificationState {
-  const status = String(params.accountStatus ?? 'pending').trim().toLowerCase();
+  const status = String(params.accountStatus ?? 'active').trim().toLowerCase();
   const badge = String(params.verificationBadgeStatus ?? 'unverified').trim().toLowerCase();
-  // Source stricte : le badge « Vérifié » exige la confirmation backend exacte.
+  // Source stricte : le badge bleu « Vérifié » exige la confirmation backend exacte.
   const isVerified = badge === 'verified';
-  const isAccountActive = status === 'approved' || status === 'active';
   const isSuspended = status === 'suspended' || status === 'disabled';
-  const isPublicVisible = Boolean(params.isVisible) && isAccountActive;
+  const isPublicVisible = !isSuspended && (params.isVisible !== false);
   const visibilityLabel = isPublicVisible
     ? 'Visible dans la recherche'
     : 'Masqué de la recherche';
@@ -93,26 +92,22 @@ export function resolveProviderVerificationState(params: {
     };
   }
 
-  if (isAccountActive) {
-    return {
-      tone: 'active',
-      isVerified: false,
-      isPublicVisible,
-      title: 'Profil actif · Non vérifié',
-      visibilityLabel,
-      description: 'Complétez votre dossier de vérification pour obtenir le badge officiel et renforcer la confiance des clients.',
-      actionLabel: 'Compléter mon dossier',
-    };
-  }
-
   return {
-    tone: 'pending',
+    tone: 'active',
     isVerified: false,
-    isPublicVisible: false,
-    title: 'Validation en attente',
+    isPublicVisible,
+    title: 'Profil actif · Badge optionnel',
     visibilityLabel,
-    description: 'Votre compte est en cours d’examen. Complétez votre dossier pour préparer votre mise en ligne.',
-    actionLabel: 'Compléter mon dossier',
+    description:
+      badge === 'pending' || badge === 'pending_review'
+        ? 'Votre compte est pleinement actif. Votre demande de badge bleu est en cours d’examen.'
+        : badge === 'rejected'
+          ? 'Votre compte reste pleinement actif. Votre dernière demande de badge bleu a été refusée.'
+          : 'Votre compte est prêt à recevoir des demandes. Le badge bleu vérifié est facultatif.',
+    actionLabel:
+      badge === 'pending' || badge === 'pending_review'
+        ? 'Suivre ma demande'
+        : 'Demander le badge vérifié',
   };
 }
 

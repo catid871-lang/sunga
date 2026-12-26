@@ -1566,16 +1566,63 @@ export async function createProviderMediaRecord(params: {
       caption: trimmedCaption || null,
       sort_order: sortOrder,
       is_visible: true,
-      moderation_status: 'pending',
+      moderation_status: 'approved',
     })
     .select(PROVIDER_MEDIA_SELECT_COLUMNS)
     .single();
 
   if (error || !data) {
     const classified = classifyError(error, 'postgres');
+    let resolvedMessage = classified.message;
+
+    // Diagnostic en lecture seule pour exposer la vraie cause (sans assouplir la sécurité).
+    if (
+      classified.isPermissionError ||
+      classified.code === '23503'
+    ) {
+      const rawErrMsg = String(
+        (error as { message?: string } | null)?.message ?? '',
+      ).toLowerCase();
+      if (rawErrMsg.includes('permission denied for table provider_media')) {
+        resolvedMessage =
+          "Les droits SQL d'écriture sur provider_media (colonnes object_path, sort_order, is_visible, moderation_status) sont manquants. Applique le correctif de migration provider_media.";
+      } else if (
+        classified.code === '23503' ||
+        rawErrMsg.includes('foreign key')
+      ) {
+        resolvedMessage =
+          "Ton profil prestataire n'existe pas encore dans la base. Complète d'abord ton profil professionnel avant de publier.";
+      } else {
+        try {
+          const ppRes = await client
+            .from('provider_profiles')
+            .select('user_id, account_status')
+            .eq('user_id', authUid)
+            .maybeSingle();
+          if (!ppRes.error) {
+            const ppRow = ppRes.data as Record<string, unknown> | null;
+            if (!ppRow) {
+              resolvedMessage =
+                "Ton profil prestataire n'est pas encore créé. Enregistre d'abord ton profil professionnel pour publier.";
+            } else {
+              const status = String(ppRow.account_status ?? '')
+                .trim()
+                .toLowerCase();
+              if (status === 'suspended' || status === 'disabled') {
+                resolvedMessage =
+                  'Ton compte prestataire est suspendu. La publication de nouvelles réalisations est temporairement bloquée.';
+              }
+            }
+          }
+        } catch {
+          // Conserver le message classifié standard si le diagnostic échoue
+        }
+      }
+    }
+
     return {
       success: false,
-      error: classified.message,
+      error: resolvedMessage,
       errorCode: classified.code,
       errorSource: classified.errorSource,
       isSchemaError: classified.isSchemaError,
@@ -2350,6 +2397,176 @@ export async function toggleMediaLike(params: {
     },
   };
 }
+
+/**
+ * Ajoute un J'aime de façon idempotente (double-tap) : ne retire JAMAIS un like existant.
+ */
+export async function addMediaLike(params: {
+  mediaId: string;
+  userId: string;
+}): Promise<
+  ServiceResult<{
+    liked: true;
+    stats: ProviderMediaEngagementStats | null;
+  }>
+> {
+  const res = await toggleMediaLike({
+    mediaId: params.mediaId,
+    userId: params.userId,
+    currentlyLiked: false,
+  });
+  if (!res.success || !res.data) {
+    return {
+      success: false,
+      error: res.error,
+      errorCode: res.errorCode,
+      isPermissionError: res.isPermissionError,
+      isSessionError: res.isSessionError,
+      isSchemaError: res.isSchemaError,
+    };
+  }
+  return {
+    success: true,
+    data: {
+      liked: true,
+      stats: res.data.stats,
+    },
+  };
+}
+
+export interface MediaLikeClientLike {
+  from: (table: string) => {
+    insert?: (payload: Record<string, unknown>) => Promise<{ error: { message?: string; code?: string } | null }>;
+    delete?: () => {
+      eq: (c1: string, v1: string) => {
+        eq: (c2: string, v2: string) => Promise<{ error: { message?: string; code?: string } | null }>;
+      };
+    };
+    select?: () => {
+      in: (col: string, vals: string[]) => Promise<{ data: unknown; error: { message?: string } | null }>;
+    };
+  };
+}
+
+export async function toggleMediaLikeWithClient(
+  client: MediaLikeClientLike,
+  params: {
+    mediaId: string;
+    userId: string;
+    currentlyLiked: boolean;
+  },
+): Promise<
+  ServiceResult<{
+    liked: boolean;
+    stats: ProviderMediaEngagementStats | null;
+  }>
+> {
+  const table = client.from('provider_media_likes');
+  if (params.currentlyLiked) {
+    const delApi = table.delete?.();
+    if (delApi) {
+      const { error } = await delApi.eq('media_id', params.mediaId).eq('user_id', params.userId);
+      if (error && error.code !== 'PGRST116') {
+        const classified = classifyError(error);
+        return {
+          success: false,
+          error: classified.message,
+          errorCode: classified.code,
+          isPermissionError: classified.isPermissionError,
+          isSessionError: classified.isSessionError,
+          isSchemaError: classified.isSchemaError,
+        };
+      }
+    }
+  } else {
+    const insApi = table.insert;
+    if (insApi) {
+      const { error } = await insApi({
+        media_id: params.mediaId,
+        user_id: params.userId,
+      });
+      if (error && error.code !== '23505') {
+        const classified = classifyError(error);
+        return {
+          success: false,
+          error: classified.message,
+          errorCode: classified.code,
+          isPermissionError: classified.isPermissionError,
+          isSessionError: classified.isSessionError,
+          isSchemaError: classified.isSchemaError,
+        };
+      }
+    }
+  }
+
+  let stats: ProviderMediaEngagementStats | null = null;
+  try {
+    const selApi = table.select?.();
+    if (selApi) {
+      const res = await selApi.in('media_id', [params.mediaId]);
+      if (!res.error && Array.isArray(res.data) && res.data.length > 0) {
+        const obj = res.data[0] as Record<string, unknown>;
+        stats = mapStatsRow(obj);
+      }
+    }
+  } catch {
+    // fallback
+  }
+
+  if (!stats) {
+    try {
+      const statsMap = await fetchEngagementStatsMap([params.mediaId]);
+      stats = statsMap.get(params.mediaId) ?? null;
+    } catch {
+      stats = emptyStats(params.mediaId);
+    }
+  }
+
+  return {
+    success: true,
+    data: {
+      liked: !params.currentlyLiked,
+      stats,
+    },
+  };
+}
+
+export async function addMediaLikeWithClient(
+  client: MediaLikeClientLike,
+  params: {
+    mediaId: string;
+    userId: string;
+  },
+): Promise<
+  ServiceResult<{
+    liked: true;
+    stats: ProviderMediaEngagementStats | null;
+  }>
+> {
+  const res = await toggleMediaLikeWithClient(client, {
+    mediaId: params.mediaId,
+    userId: params.userId,
+    currentlyLiked: false,
+  });
+  if (!res.success || !res.data) {
+    return {
+      success: false,
+      error: res.error,
+      errorCode: res.errorCode,
+      isPermissionError: res.isPermissionError,
+      isSessionError: res.isSessionError,
+      isSchemaError: res.isSchemaError,
+    };
+  }
+  return {
+    success: true,
+    data: {
+      liked: true,
+      stats: res.data.stats,
+    },
+  };
+}
+
 
 /**
  * Enregistre une vue unique par utilisateur, par vidéo et par journée UTC dans `provider_media_views`.

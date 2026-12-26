@@ -215,6 +215,14 @@ function createMockSupabaseClient(options: {
                       (r) => r.is_visible === v2 && r.moderation_status === v3,
                     ),
                   ),
+                in: (_c3: string, vals: readonly string[]) =>
+                  makeOrdered(
+                    (options.mediaRows ?? []).filter(
+                      (r) =>
+                        r.is_visible === v2 &&
+                        vals.includes(String(r.moderation_status ?? '')),
+                    ),
+                  ),
               }),
             }),
           }),
@@ -651,11 +659,22 @@ test('ProviderPublicProfileView SSR renders exact reference structure with zero 
       providerId: PROVIDER_UUID,
       viewerUserId: PROVIDER_UUID,
       initialLoadedData: emptyOwnerData,
+      onOpenMyQr: () => {},
+      onOpenQrScanner: () => {},
     }),
   );
 
+  assert.match(emptyHtml, /font-\[(?:'|&#x27;)Manrope(?:'|&#x27;),sans-serif\]/);
+  assert.match(emptyHtml, /bg-\[#FFFFFF\]/);
+  assert.match(emptyHtml, /rounded-none/);
+  assert.match(emptyHtml, /h-\[44px\] w-\[44px\]/);
+  assert.match(emptyHtml, /aria-label="Modifier le profil"/);
+  assert.match(emptyHtml, /aria-label="Mon QR code"/);
+  assert.match(emptyHtml, /aria-label="Scanner un QR"/);
+  assert.equal(emptyHtml.includes('>Modifier le profil<'), false);
+  assert.equal(emptyHtml.includes('Modifier la couverture'), false);
+  assert.equal(emptyHtml.includes('Modifier la photo de profil'), false);
   assert.match(emptyHtml, /Grace Mbombo/);
-  assert.match(emptyHtml, /Modifier le profil/);
   assert.match(emptyHtml, /Abonnés/);
   assert.match(emptyHtml, /J’aime/);
   assert.match(emptyHtml, /Note/);
@@ -715,7 +734,10 @@ test('ProviderPublicProfileView SSR renders exact reference structure with zero 
   assert.match(visitorHtml, /Électricité/);
   assert.match(visitorHtml, /4\.9 \(8\)/);
   assert.match(visitorHtml, /310/);
+  assert.match(visitorHtml, /grid-cols-3 gap-\[2px\]/);
   assert.equal(visitorHtml.includes('Modifier le profil'), false);
+  assert.equal(visitorHtml.includes('aria-label="Mon QR code"'), false);
+  assert.equal(visitorHtml.includes('aria-label="Scanner un QR"'), false);
 
   // Vérifier qu'un utilisateur connecté qui consulte son propre profil (même avec mode="visitor") ne voit jamais S'abonner
   const selfVisitorHtml = renderToStaticMarkup(
@@ -851,7 +873,7 @@ test('Cover upload, signed URL loading, subscribe/unsubscribe & get_provider_sub
       }
       if (table === 'provider_media') {
         const makeOrdered = () => ({ order: () => ({ order: async () => ({ data: [], error: null }) }) });
-        return { select: () => ({ eq: () => ({ ...makeOrdered(), eq: () => ({ eq: () => makeOrdered() }) }) }) };
+        return { select: () => ({ eq: () => ({ ...makeOrdered(), eq: () => ({ eq: () => makeOrdered(), in: () => makeOrdered() }) }) }) };
       }
       return { select: () => ({ eq: async () => ({ data: [], error: null }) }) };
     },

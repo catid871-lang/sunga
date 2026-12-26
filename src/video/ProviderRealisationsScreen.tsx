@@ -1304,10 +1304,10 @@ export const ProviderRealisationsScreen: React.FC<
                 </h2>
                 <small className="text-[#77706a]">
                   {lastPublishedSummary.count > 1
-                    ? `Vos ${lastPublishedSummary.count} photos sont en attente de validation.`
+                    ? `Vos ${lastPublishedSummary.count} photos sont publiées sur votre profil.`
                     : lastPublishedSummary.mediaType === 'photo'
-                      ? 'Votre photo est en attente de validation.'
-                      : 'Votre vidéo est en attente de validation.'}
+                      ? 'Votre photo est publiée sur votre profil.'
+                      : 'Votre vidéo est publiée sur votre profil.'}
                 </small>
               </div>
               <button

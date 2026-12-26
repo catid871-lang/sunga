@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -46,7 +46,13 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
   const { missions } = useMissions();
   const [imgFailed, setImgFailed] = useState(false);
 
+  useEffect(() => {
+    setImgFailed(false);
+  }, [conversation.id, conversation.avatarUrl]);
+
   const isRemote = conversation.dataSource === 'supabase_remote';
+  const isClientPeer =
+    conversation.participantRole.trim().toLowerCase() === 'client sunga';
 
   const matchedProvider: DemoProvider | null = useMemo(() => {
     // Séparation stricte : ne jamais mélanger DEMO_PROVIDERS dans une conversation Supabase réelle.
@@ -74,7 +80,7 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
       reviewCount: 0,
       basePriceFc: 0,
       priceLabel: 'Sur devis',
-      isVerified: false,
+      isVerified: conversation.isVerified === true,
       isAvailableNow: Boolean(conversation.isOnline),
       isRecommended: false,
       yearsExperience: 0,
@@ -144,6 +150,7 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
                 <img
                   src={conversation.avatarUrl}
                   alt={conversation.participantName}
+                  referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
                   className="h-full w-full object-cover"
                 />
@@ -186,7 +193,7 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
           </div>
 
           {/* Fiche prestataire */}
-          {onOpenProviderProfile && matchedProvider ? (
+          {!isClientPeer && onOpenProviderProfile && matchedProvider ? (
             <button
               type="button"
               onClick={() => {
@@ -211,7 +218,7 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
                 <span>Missions associées ({linkedMissions.length})</span>
               </h3>
 
-              {onRequestMissionQuote && matchedProvider ? (
+              {!isClientPeer && onRequestMissionQuote && matchedProvider ? (
                 <button
                   type="button"
                   onClick={() => {

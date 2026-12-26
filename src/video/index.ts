@@ -8,4 +8,5 @@ export * from './MissionReviewModal';
 export * from './ProviderReputationSection';
 export * from './ProviderRealisationsScreen';
 export * from './DiscoverVideoFeed';
+export * from './TikTokVideoPlayer';
 export * from './TopRatedProvidersScreen';

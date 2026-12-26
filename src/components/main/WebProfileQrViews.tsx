@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CameraOff,
   Check,
+  Copy,
   Download,
   Maximize2,
   MessageCircle,
@@ -303,8 +304,33 @@ export const ProfileQrCodeSubPage: React.FC<ProfileQrCodeSubPageProps> = ({
           </button>
 
           <p className="max-w-sm text-[0.8125rem] leading-relaxed text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Toute personne connectée sur SUNGA peut scanner ce QR code pour afficher votre nom et démarrer une discussion privée.
+            Ce QR code ouvre exactement votre lien public SUNGA. Toute personne peut le scanner ou ouvrir ce lien.
           </p>
+
+          {identity.payloadUrl ? (
+            <div className="flex w-full max-w-sm items-center gap-2 rounded-xl border border-[#ECECE9] bg-[#FAFAFA] px-3 py-2 text-left dark:border-[#2C2C2A] dark:bg-[#1E1E1D]">
+              <span className="min-w-0 flex-1 truncate font-mono text-[0.75rem] text-[#151515] dark:text-[#E5E5E5]">
+                {identity.payloadUrl}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                    void navigator.clipboard
+                      .writeText(identity.payloadUrl!)
+                      .then(() => setFeedback('Lien copié.'))
+                      .catch(() => setActionError('Copie indisponible sur cet appareil.'));
+                  } else {
+                    setActionError('Copie indisponible sur cet appareil.');
+                  }
+                }}
+                className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#DCDCD8] bg-[#FFFFFF] px-3 py-1 text-[0.75rem] font-bold text-[#151515] hover:border-[#FF7A00] dark:border-[#3A3A36] dark:bg-[#151515] dark:text-[#FFFFFF]"
+              >
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Copier</span>
+              </button>
+            </div>
+          ) : null}
 
           <div className="flex w-full max-w-sm flex-wrap items-center justify-center gap-2.5">
             <button

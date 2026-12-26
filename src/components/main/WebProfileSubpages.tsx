@@ -557,33 +557,53 @@ export const ProviderVerificationSubPage: React.FC<{
   onOpenS1Screen: (screen: S1ScreenId) => void;
 }> = ({ profile, onBack, onOpenS1Screen }) => {
   const details = profile.providerDetails;
-  const isVerified =
-    Boolean(details.isVerifiedDemo) &&
-    details.verificationBadgeStatus !== 'unverified';
+  const badgeStatus = String(details.verificationBadgeStatus ?? 'unverified')
+    .trim()
+    .toLowerCase();
+  const isVerified = badgeStatus === 'verified';
+  const isPending = badgeStatus === 'pending' || badgeStatus === 'pending_review';
+  const isRejected = badgeStatus === 'rejected';
+
+  const statusTitle = isVerified
+    ? 'Badge bleu vérifié actif'
+    : isPending
+      ? 'Demande en attente d’examen'
+      : isRejected
+        ? 'Demande refusée'
+        : 'Non demandée (facultatif)';
 
   return (
-    <div className="space-y-5">
-      <SubPageHeader title="Vérification" onBack={onBack} />
+    <div className="space-y-5 font-['Manrope',sans-serif]">
+      <SubPageHeader title="Badge de vérification" onBack={onBack} />
 
       <div className="space-y-2 border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-[#FF7A00]" aria-hidden="true" />
           <span className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-            {isVerified ? 'Compte vérifié' : 'Vérification requise'}
+            {statusTitle}
           </span>
           {isVerified ? <VerifiedBlueBadge size="sm" /> : null}
         </div>
-        <p className="text-[0.875rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-          La vérification professionnelle repose sur l’examen réel de votre dossier d’identité et de vos justificatifs de métier.
+        <p className="text-[0.875rem] leading-relaxed text-[#6E6E6E] dark:text-[#A3A3A3]">
+          Le badge bleu est une démarche volontaire et facultative. Votre compte prestataire reste actif et utilisable normalement sans ce badge, même en cas de refus.
+        </p>
+        <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+          Pièces acceptées dans votre espace privé : pièce d’identité, justificatifs de compétences, diplômes ou attestations professionnelles.
         </p>
       </div>
 
       <button
         type="button"
         onClick={() => onOpenS1Screen('one_verified_mgr')}
-        className="inline-flex min-h-[42px] cursor-pointer items-center rounded-full bg-[#FF7A00] px-5 py-2 text-[0.875rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-full bg-[#FF7A00] px-5 py-2 text-[0.875rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
       >
-        Ouvrir la vérification SUNGA ONE
+        {isVerified
+          ? 'Consulter mon dossier'
+          : isPending
+            ? 'Suivre ma demande'
+            : isRejected
+              ? 'Déposer un nouveau dossier'
+              : 'Demander le badge bleu'}
       </button>
     </div>
   );

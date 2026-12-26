@@ -189,3 +189,44 @@ export function resolveDisplayedMessageText(params: {
     provider: translation?.provider ?? null,
   };
 }
+
+export interface SungaLinguaCopy {
+  translated: string;
+  original: string;
+  viewOriginal: string;
+  viewTranslation: string;
+}
+
+const SUNGA_LINGUA_LOCALES: Record<string, SungaLinguaCopy> = {
+  fr: { translated: 'Traduit', original: 'Original', viewOriginal: 'Voir l’original', viewTranslation: 'Voir la traduction' },
+  ln: { translated: 'Ebongolami', original: 'Ya liboso', viewOriginal: 'Moná ya liboso', viewTranslation: 'Moná ebongolami' },
+  kg: { translated: 'Bongoludi', original: 'Ya ntete', viewOriginal: 'Monaka ya ntete', viewTranslation: 'Monaka bongoludi' },
+  sw: { translated: 'Imetafsiriwa', original: 'Ya asili', viewOriginal: 'Tazama ya asili', viewTranslation: 'Tazama tafsiri' },
+  lua: { translated: 'Mushintsululu', original: 'Wanyonga', viewOriginal: 'Monai wanyonga', viewTranslation: 'Monai mushintsululu' },
+  en: { translated: 'Translated', original: 'Original', viewOriginal: 'View original', viewTranslation: 'View translation' },
+  es: { translated: 'Traducido', original: 'Original', viewOriginal: 'Ver original', viewTranslation: 'Ver traducción' },
+  de: { translated: 'Übersetzt', original: 'Original', viewOriginal: 'Original anzeigen', viewTranslation: 'Übersetzung anzeigen' },
+  pt: { translated: 'Traduzido', original: 'Original', viewOriginal: 'Ver original', viewTranslation: 'Ver tradução' },
+  it: { translated: 'Tradotto', original: 'Originale', viewOriginal: 'Visualizza originale', viewTranslation: 'Visualizza traduzione' },
+  nl: { translated: 'Vertaald', original: 'Origineel', viewOriginal: 'Origineel bekijken', viewTranslation: 'Vertaling bekijken' },
+  'zh-Hans': { translated: '已翻译', original: '原文', viewOriginal: '查看原文', viewTranslation: '查看翻译' },
+  ja: { translated: '翻訳済み', original: 'オリジナル', viewOriginal: '原文を表示', viewTranslation: '翻訳を表示' },
+  ko: { translated: '번역됨', original: '원문', viewOriginal: '원문 보기', viewTranslation: '번역 보기' },
+  hi: { translated: 'अनुदित', original: 'मूल', viewOriginal: 'मूल देखें', viewTranslation: 'अनुवाद देखें' },
+  bn: { translated: 'অনূদিত', original: 'মূল', viewOriginal: 'মূল দেখুন', viewTranslation: 'অনুবাদ দেখুন' },
+  ur: { translated: 'ترجمہ شدہ', original: 'اصل', viewOriginal: 'اصل دیکھیں', viewTranslation: 'ترجمہ دیکھیں' },
+  ar: { translated: 'مترجم', original: 'الأصلي', viewOriginal: 'عرض الأصلي', viewTranslation: 'عرض الترجمة' },
+  tr: { translated: 'Çevrildi', original: 'Orijinal', viewOriginal: 'Orijinali gör', viewTranslation: 'Çeviriyi gör' },
+  ru: { translated: 'Переведено', original: 'Оригинал', viewOriginal: 'Посмотреть оригинал', viewTranslation: 'Посмотреть перевод' },
+  id: { translated: 'Diterjemahkan', original: 'Asli', viewOriginal: 'Lihat asli', viewTranslation: 'Lihat terjemahan' },
+  fil: { translated: 'Isinalin', original: 'Orihinal', viewOriginal: 'Tingnan ang orihinal', viewTranslation: 'Tingnan ang salin' },
+  ro: { translated: 'Tradus', original: 'Original', viewOriginal: 'Vezi originalul', viewTranslation: 'Vezi traducerea' },
+  pl: { translated: 'Przetłumaczone', original: 'Oryginał', viewOriginal: 'Wyświetl oryginał', viewTranslation: 'Wyświetl tłumaczenie' },
+  el: { translated: 'Μεταφρασμένο', original: 'Πρωτότυπο', viewOriginal: 'Πρωτότυπο', viewTranslation: 'Проβολή μετάφρασης' },
+};
+
+export function getSungaLinguaCopy(language: string | null | undefined): SungaLinguaCopy {
+  const norm = normalizeTargetLanguage(language);
+  return SUNGA_LINGUA_LOCALES[norm] ?? SUNGA_LINGUA_LOCALES.fr;
+}
+

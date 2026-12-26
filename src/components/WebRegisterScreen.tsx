@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -8,10 +8,12 @@ import { SungaLoader } from './SungaLoader';
 import { getRegisterFlowCopy } from '../i18n/registerLocales';
 import { useSungaI18n } from '../i18n';
 import {
+  AdditionalServiceRegistrationInput,
   blobToDataUrl,
   clearPendingRegistrationDraft,
   fetchActiveCategories,
-  finalizeSungaRegistration,
+  finalizeClientRegistration,
+  finalizeProviderRegistration,
   RegistrationFailureStage,
   savePendingRegistrationDraft,
   SupabaseCategoryOption,
@@ -30,10 +32,10 @@ import {
 } from '../utils/authValidation';
 import { SelectedAvatarAsset } from './auth/WebAvatarPickerCropper';
 import {
-  ClientProfileSubStep,
   WebClientRegistrationForm,
 } from './auth/WebClientRegistrationForm';
 import {
+  PROVIDER_STEPS,
   ProviderProfileSubStep,
   WebProviderRegistrationForm,
 } from './auth/WebProviderRegistrationForm';
@@ -77,23 +79,24 @@ type RegisterStep =
   | 'verify_email'
   | 'finalizing';
 
-type ProfileSubStep = ClientProfileSubStep | ProviderProfileSubStep;
+type ProfileSubStep = ProviderProfileSubStep;
 
 export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
   onNavigateToLogin,
   onRegisterSuccess,
 }) => {
   const { language, setLanguage } = useSungaI18n();
+  const submitLockRef = useRef(false);
 
   const [step, setStep] = useState<RegisterStep>('language');
-  const [profileSubStep, setProfileSubStep] = useState<ProfileSubStep>('you');
+  const [profileSubStep, setProfileSubStep] = useState<ProfileSubStep>('personal');
   const [preferredLanguage, setPreferredLanguage] =
     useState<RegistrationLanguageCode>(() =>
       isRegistrationLanguageCode(language) ? language : 'fr',
     );
   const [accountType, setAccountType] = useState<AccountType | null>(null);
 
-  // État conservé entre les étapes pour le formulaire Client
+  // État conservé pour le formulaire Client (rapide, sans champs métier)
   const [clientForm, setClientForm] = useState<ClientRegisterFormInput>({
     firstName: '',
     lastName: '',
@@ -105,30 +108,39 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
     acceptedTerms: false,
   });
 
-  // État conservé entre les étapes pour le formulaire Prestataire
+  // État conservé entre les 5 étapes pour le formulaire Prestataire
   const [providerForm, setProviderForm] = useState<ProviderRegisterFormInput>({
     firstName: '',
     lastName: '',
     displayName: '',
     email: '',
+    phone: '',
     password: '',
     confirmPassword: '',
     categoryId: '',
+    specialties: [],
+    primaryServiceDescription: '',
+    primaryBillingUnit: 'prestation',
+    additionalServices: [],
     bio: '',
     yearsExperience: '',
+    languages: [],
     commune: '',
     quartier: '',
     minPrice: '',
     maxPrice: '',
     serviceAreas: [],
+    portfolioDrafts: [],
     acceptedTerms: false,
   });
 
   const [parsedProviderNumbers, setParsedProviderNumbers] = useState<{
+    phoneE164: string | null;
     yearsExperience: number | null;
     minPrice: number | null;
     maxPrice: number | null;
   }>({
+    phoneE164: null,
     yearsExperience: null,
     minPrice: null,
     maxPrice: null,
@@ -231,44 +243,57 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
         ? categories.find((c) => c.id === providerForm.categoryId) ?? null
         : null;
 
+    const mappedExtraServices: AdditionalServiceRegistrationInput[] =
+      accountType === 'provider'
+        ? (providerForm.additionalServices ?? [])
+            .filter((s) => s.title.trim().length >= 2)
+            .map((s) => ({
+              categoryId: s.categoryId || providerForm.categoryId,
+              title: s.title.trim(),
+              description: s.description.trim() || undefined,
+              priceFrom: s.priceFrom.trim() ? Number(s.priceFrom.trim()) : null,
+              priceTo: s.priceTo.trim() ? Number(s.priceTo.trim()) : null,
+              currency: s.currency,
+              billingUnit: s.billingUnit,
+            }))
+        : [];
+
     try {
-      const result = await finalizeSungaRegistration({
-        preferredLanguage,
-        accountType: accountType ?? 'client',
-        firstName:
-          accountType === 'provider'
-            ? providerForm.firstName
-            : clientForm.firstName,
-        lastName:
-          accountType === 'provider'
-            ? providerForm.lastName
-            : clientForm.lastName,
-        email: emailConfirmed,
-        commune:
-          accountType === 'provider'
-            ? providerForm.commune
-            : clientForm.commune,
-        quartier:
-          accountType === 'provider'
-            ? providerForm.quartier
-            : clientForm.quartier,
-        avatar: skipAvatar ? null : avatar?.upload ?? null,
-        existingAvatarPath: skipAvatar ? null : uploadedAvatarPath,
-        displayName:
-          accountType === 'provider' ? providerForm.displayName : undefined,
-        category: selectedCategory,
-        bio: accountType === 'provider' ? providerForm.bio : undefined,
-        yearsExperience:
-          accountType === 'provider'
-            ? parsedProviderNumbers.yearsExperience
-            : null,
-        minPrice:
-          accountType === 'provider' ? parsedProviderNumbers.minPrice : null,
-        maxPrice:
-          accountType === 'provider' ? parsedProviderNumbers.maxPrice : null,
-        serviceAreas:
-          accountType === 'provider' ? providerForm.serviceAreas : [],
-      });
+      const result =
+        accountType === 'provider'
+          ? await finalizeProviderRegistration({
+              preferredLanguage,
+              firstName: providerForm.firstName,
+              lastName: providerForm.lastName,
+              email: emailConfirmed,
+              phoneE164: parsedProviderNumbers.phoneE164,
+              commune: providerForm.commune,
+              quartier: providerForm.quartier,
+              avatar: skipAvatar ? null : avatar?.upload ?? null,
+              existingAvatarPath: skipAvatar ? null : uploadedAvatarPath,
+              displayName: providerForm.displayName,
+              category: selectedCategory,
+              primaryServiceDescription: providerForm.primaryServiceDescription,
+              primaryBillingUnit: providerForm.primaryBillingUnit,
+              specialties: providerForm.specialties ?? [],
+              languages: providerForm.languages ?? [],
+              additionalServices: mappedExtraServices,
+              bio: providerForm.bio,
+              yearsExperience: parsedProviderNumbers.yearsExperience,
+              minPrice: parsedProviderNumbers.minPrice,
+              maxPrice: parsedProviderNumbers.maxPrice,
+              serviceAreas: providerForm.serviceAreas,
+            })
+          : await finalizeClientRegistration({
+              preferredLanguage,
+              firstName: clientForm.firstName,
+              lastName: clientForm.lastName,
+              email: emailConfirmed,
+              commune: clientForm.commune,
+              quartier: clientForm.quartier,
+              avatar: null,
+              existingAvatarPath: null,
+            });
 
       if (result.avatarPath) {
         setUploadedAvatarPath(result.avatarPath);
@@ -334,11 +359,14 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
     normalizedEmail: string,
     password: string,
     providerNumbers?: {
+      phoneE164: string | null;
       yearsExperience: number | null;
       minPrice: number | null;
       maxPrice: number | null;
     },
   ) => {
+    if (submitLockRef.current || isLoading) return;
+    submitLockRef.current = true;
     setNoticeMessage(null);
     setVerifyStatusMessage(null);
     setVerifyErrorMessage(null);
@@ -350,12 +378,28 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
           ? categories.find((c) => c.id === providerForm.categoryId) ?? null
           : null;
 
+      const avatarDataUrl =
+        accountType === 'provider' && avatar?.upload
+          ? await blobToDataUrl(avatar.upload.blob)
+          : null;
+
+      const mappedExtraServices: AdditionalServiceRegistrationInput[] =
+        accountType === 'provider'
+          ? (providerForm.additionalServices ?? [])
+              .filter((s) => s.title.trim().length >= 2)
+              .map((s) => ({
+                categoryId: s.categoryId || providerForm.categoryId,
+                title: s.title.trim(),
+                description: s.description.trim() || undefined,
+                priceFrom: s.priceFrom.trim() ? Number(s.priceFrom.trim()) : null,
+                priceTo: s.priceTo.trim() ? Number(s.priceTo.trim()) : null,
+                currency: s.currency,
+                billingUnit: s.billingUnit,
+              }))
+          : [];
+
       // Sauvegarder temporairement les infos non sensibles du profil (jamais le mot de passe)
       // pour finaliser automatiquement lors du retour via /auth/callback
-      const avatarDataUrl = avatar?.upload
-        ? await blobToDataUrl(avatar.upload.blob)
-        : null;
-
       savePendingRegistrationDraft({
         email: normalizedEmail,
         preferredLanguage,
@@ -368,6 +412,8 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
           accountType === 'provider'
             ? providerForm.lastName
             : clientForm.lastName,
+        phoneE164:
+          accountType === 'provider' ? (providerNumbers?.phoneE164 ?? null) : null,
         commune:
           accountType === 'provider'
             ? providerForm.commune
@@ -379,6 +425,17 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
         displayName:
           accountType === 'provider' ? providerForm.displayName : undefined,
         category: selectedCategory,
+        primaryServiceDescription:
+          accountType === 'provider'
+            ? providerForm.primaryServiceDescription
+            : undefined,
+        primaryBillingUnit:
+          accountType === 'provider' ? providerForm.primaryBillingUnit : undefined,
+        specialties:
+          accountType === 'provider' ? (providerForm.specialties ?? []) : [],
+        languages:
+          accountType === 'provider' ? (providerForm.languages ?? []) : [],
+        additionalServices: mappedExtraServices,
         bio: accountType === 'provider' ? providerForm.bio : undefined,
         yearsExperience: providerNumbers?.yearsExperience ?? null,
         minPrice: providerNumbers?.minPrice ?? null,
@@ -386,8 +443,10 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
         serviceAreas:
           accountType === 'provider' ? providerForm.serviceAreas : [],
         avatarDataUrl,
-        avatarMimeType: avatar?.upload.mimeType ?? null,
-        avatarSizeBytes: avatar?.upload.sizeBytes ?? null,
+        avatarMimeType:
+          accountType === 'provider' ? (avatar?.upload.mimeType ?? null) : null,
+        avatarSizeBytes:
+          accountType === 'provider' ? (avatar?.upload.sizeBytes ?? null) : null,
         savedAtIso: new Date().toISOString(),
       });
 
@@ -408,7 +467,6 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
 
       setPendingEmail(normalizedEmail);
 
-      // Cas où la confirmation par e-mail est déjà validée et une session existe
       if (!outcome.requiresEmailConfirmation && outcome.session && outcome.user) {
         setVerifiedUserId(outcome.user.id);
         await runFinalization(
@@ -419,11 +477,11 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
         return;
       }
 
-      // Cas nominal : Supabase a envoyé un lien de confirmation par e-mail
       setResendCooldown(60);
       setStep('verify_email');
     } finally {
       setIsLoading(false);
+      submitLockRef.current = false;
     }
   };
 
@@ -470,19 +528,18 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
       return;
     }
     if (step === 'details') {
-      if (profileSubStep === 'zone') {
-        setProfileSubStep(accountType === 'provider' ? 'job' : 'you');
-        return;
-      }
-      if (profileSubStep === 'job') {
-        setProfileSubStep('you');
-        return;
+      if (accountType === 'provider') {
+        const idx = PROVIDER_STEPS.findIndex((s) => s.id === profileSubStep);
+        if (idx > 0) {
+          setProfileSubStep(PROVIDER_STEPS[idx - 1].id);
+          return;
+        }
       }
       setStep('account_type');
       return;
     }
     if (step === 'verify_email') {
-      setProfileSubStep('you');
+      setProfileSubStep(accountType === 'provider' ? 'preview' : 'personal');
       setStep('details');
       return;
     }
@@ -493,15 +550,25 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
 
   const progressSteps =
     accountType === 'provider'
-      ? ['language', 'account_type', 'you', 'job', 'zone', 'verify_email', 'finalizing']
-      : ['language', 'account_type', 'you', 'zone', 'verify_email', 'finalizing'];
+      ? [
+          'language',
+          'account_type',
+          'personal',
+          'identity',
+          'services',
+          'zone',
+          'preview',
+          'verify_email',
+          'finalizing',
+        ]
+      : ['language', 'account_type', 'personal', 'verify_email', 'finalizing'];
 
   const activeProgressKey = step === 'details' ? profileSubStep : step;
   const activeProgressIndex = Math.max(0, progressSteps.indexOf(activeProgressKey));
   const progressPercent = Math.round(((activeProgressIndex + 1) / progressSteps.length) * 100);
 
   return (
-    <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[460px] flex-col bg-[#FFFFFF] dark:bg-[#151515] font-['Manrope',sans-serif]">
+    <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[520px] flex-col bg-[#FFFFFF] dark:bg-[#151515] font-['Manrope',sans-serif]">
       {/* En-tête minimal : flèche retour seule + barre de progression fine */}
       <div className="sticky top-0 z-20 bg-[#FFFFFF] dark:bg-[#151515]">
         <div className="flex min-h-[52px] items-center justify-between px-2">
@@ -560,28 +627,21 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             onSelectRole={(role) => setAccountType(role)}
             onContinue={() => {
               if (accountType) {
-                setProfileSubStep('you');
+                setProfileSubStep('personal');
                 setStep('details');
               }
             }}
           />
         ) : null}
 
-        {/* Étape 3A : Formulaire Client (Vous -> Votre zone) */}
+        {/* Étape 3A : Formulaire Client rapide (1 seul écran) */}
         {step === 'details' && accountType === 'client' ? (
           <WebClientRegistrationForm
-            subStep={profileSubStep === 'zone' ? 'zone' : 'you'}
             copy={copy}
             value={clientForm}
-            avatar={avatar}
             isLoading={isLoading}
             noticeMessage={noticeMessage}
             onChangeValue={setClientForm}
-            onChangeAvatar={setAvatar}
-            onNextSubStep={() => {
-              setProfileSubStep('zone');
-              if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
             onSubmit={(normalizedEmail) => {
               setClientForm((prev) => ({ ...prev, email: normalizedEmail }));
               void handleSignUpAndSendConfirmationLink(
@@ -592,7 +652,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
           />
         ) : null}
 
-        {/* Étape 3B : Formulaire Prestataire (Vous -> Votre métier -> Votre zone) */}
+        {/* Étape 3B : Formulaire Prestataire (5 étapes) */}
         {step === 'details' && accountType === 'provider' ? (
           <WebProviderRegistrationForm
             subStep={profileSubStep}
@@ -607,18 +667,26 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             onRetryCategories={() => void loadCategoriesFromSupabase()}
             onChangeValue={setProviderForm}
             onChangeAvatar={setAvatar}
+            onGoToSubStep={(nextStep) => {
+              setProfileSubStep(nextStep);
+              if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onNextSubStep={() => {
-              setProfileSubStep((curr) => (curr === 'you' ? 'job' : 'zone'));
+              setProfileSubStep((curr) => {
+                const idx = PROVIDER_STEPS.findIndex((s) => s.id === curr);
+                return PROVIDER_STEPS[Math.min(PROVIDER_STEPS.length - 1, idx + 1)].id;
+              });
               if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onSubmit={({
               normalizedEmail,
+              phoneE164,
               yearsExperience,
               minPrice,
               maxPrice,
             }) => {
               setProviderForm((prev) => ({ ...prev, email: normalizedEmail }));
-              const nums = { yearsExperience, minPrice, maxPrice };
+              const nums = { phoneE164, yearsExperience, minPrice, maxPrice };
               setParsedProviderNumbers(nums);
               void handleSignUpAndSendConfirmationLink(
                 normalizedEmail,
@@ -640,7 +708,7 @@ export const WebRegisterScreen: React.FC<WebRegisterScreenProps> = ({
             errorMessage={verifyErrorMessage}
             onResendEmail={() => void handleResendConfirmationLink()}
             onEditEmail={() => {
-              setProfileSubStep('you');
+              setProfileSubStep('personal');
               setStep('details');
               setVerifyStatusMessage(null);
               setVerifyErrorMessage(null);

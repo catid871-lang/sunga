@@ -339,7 +339,7 @@ function createMockSupabaseClient(options: {
                     if (
                       !authUid ||
                       payload.provider_id !== authUid ||
-                      payload.moderation_status !== 'pending' ||
+                      (payload.moderation_status !== 'approved' && payload.moderation_status !== 'pending') ||
                       payload.is_visible !== true ||
                       profile?.account_type !== 'provider' ||
                       folderOwner !== authUid
@@ -362,7 +362,7 @@ function createMockSupabaseClient(options: {
                       caption: payload.caption ?? null,
                       sort_order: payload.sort_order ?? 0,
                       is_visible: true,
-                      moderation_status: 'pending',
+                      moderation_status: payload.moderation_status ?? 'approved',
                       created_at: '2026-12-25T10:00:00Z',
                     };
                     state.providerMediaRows.push(row);
@@ -498,7 +498,7 @@ function createMockSupabaseClient(options: {
   return client as unknown as SupabaseClient;
 }
 
-test('Scenario 1: Photo publication (JPEG/PNG/WebP) stores in {authUid}/photos/ and inserts is_visible=true & moderation_status=pending', async () => {
+test('Scenario 1: Photo publication (JPEG/PNG/WebP) stores in {authUid}/photos/ and inserts is_visible=true & moderation_status=approved', async () => {
   clearVideoSignedUrlCache();
   const dbState: MockDbState = {
     storageObjects: new Set(),
@@ -533,8 +533,8 @@ test('Scenario 1: Photo publication (JPEG/PNG/WebP) stores in {authUid}/photos/ 
   assert.ok(res.data);
   assert.equal(res.data.mediaType, 'photo');
   assert.equal(res.data.providerId, PROVIDER_UUID);
-  assert.equal(res.data.moderationStatus, 'pending');
-  assert.equal(res.data.isApproved, false);
+  assert.equal(res.data.moderationStatus, 'approved');
+  assert.equal(res.data.isApproved, true);
   assert.ok(res.data.mediaPath.startsWith(`${PROVIDER_UUID}/photos/`));
   assert.ok(res.data.signedUrl?.includes('/storage/v1/object/sign/sunga-provider-media/'));
   assert.equal(dbState.storageObjects.has(res.data.mediaPath), true);
@@ -542,11 +542,11 @@ test('Scenario 1: Photo publication (JPEG/PNG/WebP) stores in {authUid}/photos/ 
   assert.equal(dbState.insertedPayloads[0].provider_id, PROVIDER_UUID);
   assert.equal(dbState.insertedPayloads[0].media_type, 'photo');
   assert.equal(dbState.insertedPayloads[0].is_visible, true);
-  assert.equal(dbState.insertedPayloads[0].moderation_status, 'pending');
+  assert.equal(dbState.insertedPayloads[0].moderation_status, 'approved');
   assert.equal('media_url' in dbState.insertedPayloads[0], false);
 });
 
-test('Scenario 2: Video publication (MP4/WebM) stores in {authUid}/videos/, inserts is_visible=true & moderation_status=pending, and uses TUS > 5 MB', async () => {
+test('Scenario 2: Video publication (MP4/WebM) stores in {authUid}/videos/, inserts is_visible=true & moderation_status=approved, and uses TUS > 5 MB', async () => {
   clearVideoSignedUrlCache();
   const dbState: MockDbState = {
     storageObjects: new Set(),
@@ -574,11 +574,11 @@ test('Scenario 2: Video publication (MP4/WebM) stores in {authUid}/videos/, inse
 
   assert.equal(res.success, true);
   assert.equal(res.data?.mediaType, 'video');
-  assert.equal(res.data?.moderationStatus, 'pending');
-  assert.equal(res.data?.isApproved, false);
+  assert.equal(res.data?.moderationStatus, 'approved');
+  assert.equal(res.data?.isApproved, true);
   assert.ok(res.data?.mediaPath.startsWith(`${PROVIDER_UUID}/videos/`));
   assert.equal(dbState.insertedPayloads[0].is_visible, true);
-  assert.equal(dbState.insertedPayloads[0].moderation_status, 'pending');
+  assert.equal(dbState.insertedPayloads[0].moderation_status, 'approved');
 
   // Heavy MP4 (> 5 MB) -> TUS resumable chunks
   const calls: Array<{ method: string; offset?: string }> = [];
@@ -704,7 +704,7 @@ test('Scenario 3: Multiple photos (JPEG + PNG + WebP) publish sequentially with 
     assert.equal(dbState.insertedPayloads[i].provider_id, PROVIDER_UUID);
     assert.equal(dbState.insertedPayloads[i].media_type, 'photo');
     assert.equal(dbState.insertedPayloads[i].is_visible, true);
-    assert.equal(dbState.insertedPayloads[i].moderation_status, 'pending');
+    assert.equal(dbState.insertedPayloads[i].moderation_status, 'approved');
     assert.equal(dbState.insertedPayloads[i].sort_order, 2 + i);
     assert.ok(String(dbState.insertedPayloads[i].object_path).startsWith(`${PROVIDER_UUID}/photos/`));
   }
@@ -880,9 +880,9 @@ test('Scenario 6, 7 & 8: Logged-in provider publishes to own portfolio, verifies
   // 8. Vérification dans provider_media
   assert.equal(dbState.providerMediaRows.length, 2);
   assert.equal(dbState.providerMediaRows[0].is_visible, true);
-  assert.equal(dbState.providerMediaRows[0].moderation_status, 'pending');
+  assert.equal(dbState.providerMediaRows[0].moderation_status, 'approved');
   assert.equal(dbState.providerMediaRows[1].is_visible, true);
-  assert.equal(dbState.providerMediaRows[1].moderation_status, 'pending');
+  assert.equal(dbState.providerMediaRows[1].moderation_status, 'approved');
 
   // Relecture propriétaire (photos + vidéos via fetchProviderOwnMedia)
   const ownAll = await fetchProviderOwnMedia(PROVIDER_UUID, { client });
@@ -972,35 +972,34 @@ test('Scenario 9: Reading from another authorized account reads approved media v
   assert.equal(published.success, true);
   const path = published.data!.mediaPath;
 
-  // Tant que moderation_status === 'pending' (même avec is_visible === true),
-  // le média ne doit JAMAIS fuiter dans le catalogue public ni être signé par un tiers.
-  assert.equal(isPubliclyApprovedProviderMediaRow(dbState.providerMediaRows[0]), false);
+  // Publié immédiatement -> visible par un autre compte autorisé via URL signée privée
+  assert.equal(isPubliclyApprovedProviderMediaRow(dbState.providerMediaRows[0]), true);
 
   const otherClient = createMockSupabaseClient({ userId: OTHER_USER_UUID, dbState });
-  const deniedWhilePending = await getSignedProviderVideoUrl(path, {
+  const viewerSigned = await getSignedProviderVideoUrl(path, {
     forceRefresh: true,
     client: otherClient,
   });
-  assert.equal(deniedWhilePending.signedUrl, null);
+  assert.ok(viewerSigned.signedUrl?.includes('/storage/v1/object/sign/sunga-provider-media/'));
+  assert.ok(!viewerSigned.signedUrl?.includes('/object/public/'));
+  assert.ok(viewerSigned.expiresAt && viewerSigned.expiresAt > Date.now());
 
-  // Le propriétaire peut toujours voir son propre média en attente via URL signée
+  // Si la modération passe le média en 'pending', 'rejected' ou 'hidden', il ne doit JAMAIS fuiter.
+  dbState.providerMediaRows[0].moderation_status = 'rejected';
+  assert.equal(isPubliclyApprovedProviderMediaRow(dbState.providerMediaRows[0]), false);
+  const deniedWhileRejected = await getSignedProviderVideoUrl(path, {
+    forceRefresh: true,
+    client: otherClient,
+  });
+  assert.equal(deniedWhileRejected.signedUrl, null);
+
+  // Le propriétaire peut toujours voir son propre média via URL signée
   const ownerSigned = await getSignedProviderVideoUrl(path, {
     forceRefresh: true,
     client: ownerClient,
   });
   assert.ok(ownerSigned.signedUrl?.includes('/storage/v1/object/sign/sunga-provider-media/'));
   assert.ok(!ownerSigned.signedUrl?.includes('/object/public/'));
-
-  // Une fois approuvé par la modération, un autre compte autorisé peut le lire et l'afficher publiquement
-  dbState.providerMediaRows[0].moderation_status = 'approved';
-  assert.equal(isPubliclyApprovedProviderMediaRow(dbState.providerMediaRows[0]), true);
-
-  const viewerSigned = await getSignedProviderVideoUrl(path, {
-    forceRefresh: true,
-    client: otherClient,
-  });
-  assert.ok(viewerSigned.signedUrl?.includes('/storage/v1/object/sign/sunga-provider-media/'));
-  assert.ok(viewerSigned.expiresAt && viewerSigned.expiresAt > Date.now());
 
   const metaHeader = buildTusUploadMetadataHeader({
     bucketName: PROVIDER_MEDIA_BUCKET,

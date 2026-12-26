@@ -89,28 +89,37 @@ function renderDashboard(
   );
 }
 
-test('resolveProviderVerificationState refuse le badge Vérifié sans confirmation backend exacte', () => {
-  const pending = resolveProviderVerificationState({
-    accountStatus: 'pending',
+test('resolveProviderVerificationState garde le compte actif sans badge Vérifié et bloque strictement un compte suspendu', () => {
+  const unverified = resolveProviderVerificationState({
+    accountStatus: 'active',
     verificationBadgeStatus: 'unverified',
     isVisible: true,
   });
-  assert.equal(pending.tone, 'pending');
-  assert.equal(pending.isVerified, false);
-  assert.equal(pending.isPublicVisible, false);
-  assert.equal(pending.title, 'Validation en attente');
-  assert.equal(pending.actionLabel, 'Compléter mon dossier');
+  assert.equal(unverified.tone, 'active');
+  assert.equal(unverified.isVerified, false);
+  assert.equal(unverified.isPublicVisible, true);
+  assert.equal(unverified.title, 'Profil actif · Badge optionnel');
+  assert.equal(unverified.actionLabel, 'Demander le badge vérifié');
 
-  const activeUnverified = resolveProviderVerificationState({
+  const pendingBadge = resolveProviderVerificationState({
     accountStatus: 'approved',
     verificationBadgeStatus: 'pending',
     isVisible: true,
   });
-  assert.equal(activeUnverified.tone, 'active');
-  assert.equal(activeUnverified.isVerified, false);
-  assert.equal(activeUnverified.isPublicVisible, true);
-  assert.equal(activeUnverified.title, 'Profil actif · Non vérifié');
-  assert.equal(activeUnverified.actionLabel, 'Compléter mon dossier');
+  assert.equal(pendingBadge.tone, 'active');
+  assert.equal(pendingBadge.isVerified, false);
+  assert.equal(pendingBadge.isPublicVisible, true);
+  assert.equal(pendingBadge.title, 'Profil actif · Badge optionnel');
+  assert.equal(pendingBadge.actionLabel, 'Suivre ma demande');
+
+  const rejectedBadge = resolveProviderVerificationState({
+    accountStatus: 'active',
+    verificationBadgeStatus: 'rejected',
+    isVisible: true,
+  });
+  assert.equal(rejectedBadge.tone, 'active');
+  assert.equal(rejectedBadge.isVerified, false);
+  assert.equal(rejectedBadge.isPublicVisible, true);
 
   const verified = resolveProviderVerificationState({
     accountStatus: 'approved',
@@ -135,22 +144,23 @@ test('resolveProviderVerificationState refuse le badge Vérifié sans confirmati
   assert.equal(suspended.title, 'Compte suspendu');
 });
 
-test('État 1 : compte prestataire en attente ne montre jamais Vérifié même si isVerifiedDemo est true', () => {
+test('État 1 : compte prestataire non vérifié reste actif mais ne montre jamais Vérifié même si isVerifiedDemo est true', () => {
   const html = renderDashboard(
     buildProfile({
       providerDetails: {
         ...buildProfile().providerDetails,
-        accountStatus: 'pending',
+        accountStatus: 'active',
         verificationBadgeStatus: 'unverified',
         isVerifiedDemo: true,
-        isVisible: false,
+        isVisible: true,
       },
     }),
   );
 
-  assert.match(html, /Validation en attente/);
-  assert.match(html, /Masqué de la recherche/);
-  assert.match(html, /Compléter mon dossier/);
+  assert.match(html, /Profil actif · Badge optionnel/);
+  assert.match(html, /Visible dans la recherche/);
+  assert.match(html, /Demander le badge vérifié/);
+  assert.equal(html.includes('Validation en attente'), false);
   assert.equal(html.includes('Compte vérifié'), false);
   assert.equal(html.includes('Badge vérifié actif'), false);
   assert.match(html, /Patrick Kabila/);

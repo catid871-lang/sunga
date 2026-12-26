@@ -604,21 +604,67 @@ export function validateClientRegisterFields(input: ClientRegisterFormInput): {
   };
 }
 
+export type ProviderBillingUnit =
+  | 'prestation'
+  | 'heure'
+  | 'jour'
+  | 'forfait'
+  | 'devis';
+
+export const PROVIDER_BILLING_UNITS: readonly {
+  id: ProviderBillingUnit;
+  label: string;
+}[] = [
+  { id: 'prestation', label: 'Par prestation' },
+  { id: 'heure', label: 'Par heure' },
+  { id: 'jour', label: 'Par jour' },
+  { id: 'forfait', label: 'Forfait' },
+  { id: 'devis', label: 'Sur devis' },
+] as const;
+
+export interface ProviderAdditionalServiceDraft {
+  id: string;
+  categoryId: string;
+  title: string;
+  description: string;
+  priceFrom: string;
+  priceTo: string;
+  currency: 'CDF' | 'USD';
+  billingUnit: ProviderBillingUnit;
+}
+
+export interface ProviderPortfolioDraftItem {
+  id: string;
+  mediaType: 'image' | 'video';
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  previewUrl: string;
+  file?: File;
+}
+
 export interface ProviderRegisterFormInput {
   firstName: string;
   lastName: string;
   displayName: string;
   email: string;
+  phone?: string;
   password: string;
   confirmPassword: string;
   categoryId: string;
+  specialties?: readonly string[];
+  primaryServiceDescription?: string;
+  primaryBillingUnit?: ProviderBillingUnit;
+  additionalServices?: readonly ProviderAdditionalServiceDraft[];
   bio: string;
   yearsExperience: string;
+  languages?: readonly string[];
   commune: string;
   quartier: string;
   minPrice: string;
   maxPrice: string;
   serviceAreas: readonly string[];
+  portfolioDrafts?: readonly ProviderPortfolioDraftItem[];
   acceptedTerms: boolean;
 }
 
@@ -627,9 +673,11 @@ export interface ProviderRegisterValidationErrors {
   lastName?: string;
   displayName?: string;
   email?: string;
+  phone?: string;
   password?: string;
   confirmPassword?: string;
   categoryId?: string;
+  additionalServices?: string;
   bio?: string;
   yearsExperience?: string;
   commune?: string;
@@ -637,6 +685,43 @@ export interface ProviderRegisterValidationErrors {
   minPrice?: string;
   maxPrice?: string;
   acceptedTerms?: string;
+}
+
+/**
+ * Normalise un numéro RDC optionnel vers le format E.164 (+243XXXXXXXXX).
+ * Retourne `null` si vide. Retourne `{ valid: false }` si le format est invalide.
+ */
+export function validateOptionalPhoneE164(rawPhone?: string): {
+  isValid: boolean;
+  phoneE164: string | null;
+  error?: string;
+} {
+  const trimmed = (rawPhone ?? '').trim();
+  if (!trimmed) {
+    return { isValid: true, phoneE164: null };
+  }
+  const digits = trimmed.replace(/\D/g, '');
+  let normalizedDigits = digits;
+  if (digits.startsWith('243')) {
+    normalizedDigits = digits;
+  } else if (digits.startsWith('0') && digits.length === 10) {
+    normalizedDigits = `243${digits.slice(1)}`;
+  } else if (digits.length === 9) {
+    normalizedDigits = `243${digits}`;
+  }
+
+  if (normalizedDigits.length < 10 || normalizedDigits.length > 15) {
+    return {
+      isValid: false,
+      phoneE164: null,
+      error: 'Numéro de téléphone invalide (ex. +243 812 345 678 ou 0812345678).',
+    };
+  }
+
+  return {
+    isValid: true,
+    phoneE164: `+${normalizedDigits}`,
+  };
 }
 
 export function isProviderRegisterSubmittable(input: ProviderRegisterFormInput): boolean {
@@ -654,16 +739,21 @@ export function isProviderRegisterSubmittable(input: ProviderRegisterFormInput):
   );
 }
 
-export function validateProviderRegisterFields(input: ProviderRegisterFormInput): {
+export function validateProviderStep1Personal(input: ProviderRegisterFormInput): {
   isValid: boolean;
-  errors: ProviderRegisterValidationErrors;
+  errors: Pick<
+    ProviderRegisterValidationErrors,
+    'firstName' | 'lastName' | 'email' | 'phone' | 'password' | 'confirmPassword'
+  >;
   normalizedEmail: string;
-  parsedYearsExperience: number | null;
-  parsedMinPrice: number | null;
-  parsedMaxPrice: number | null;
+  phoneE164: string | null;
 } {
-  const errors: ProviderRegisterValidationErrors = {};
+  const errors: Pick<
+    ProviderRegisterValidationErrors,
+    'firstName' | 'lastName' | 'email' | 'phone' | 'password' | 'confirmPassword'
+  > = {};
   const emailCheck = validateEmailInput(input.email);
+  const phoneCheck = validateOptionalPhoneE164(input.phone);
   const passwordCheck = validatePasswordInput(input.password);
   const confirmCheck = validatePasswordConfirmation(
     input.password,
@@ -676,12 +766,11 @@ export function validateProviderRegisterFields(input: ProviderRegisterFormInput)
   if (input.lastName.trim().length < 2) {
     errors.lastName = 'Veuillez saisir votre nom (2 caractères minimum).';
   }
-  if (input.displayName.trim().length < 2) {
-    errors.displayName =
-      "Veuillez saisir votre nom professionnel ou d'affichage (2 caractères minimum).";
-  }
   if (!emailCheck.isValid) {
     errors.email = emailCheck.error;
+  }
+  if (!phoneCheck.isValid) {
+    errors.phone = phoneCheck.error;
   }
   if (!passwordCheck.isValid) {
     errors.password = passwordCheck.error;
@@ -689,11 +778,31 @@ export function validateProviderRegisterFields(input: ProviderRegisterFormInput)
   if (!confirmCheck.isValid) {
     errors.confirmPassword = confirmCheck.error;
   }
-  if (!input.categoryId.trim()) {
-    errors.categoryId = 'Veuillez sélectionner votre catégorie professionnelle.';
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+    normalizedEmail: emailCheck.normalizedEmail,
+    phoneE164: phoneCheck.phoneE164,
+  };
+}
+
+export function validateProviderStep2Identity(input: ProviderRegisterFormInput): {
+  isValid: boolean;
+  errors: Pick<ProviderRegisterValidationErrors, 'displayName' | 'bio' | 'yearsExperience'>;
+  parsedYearsExperience: number | null;
+} {
+  const errors: Pick<
+    ProviderRegisterValidationErrors,
+    'displayName' | 'bio' | 'yearsExperience'
+  > = {};
+
+  if (input.displayName.trim().length < 2) {
+    errors.displayName =
+      "Veuillez saisir votre nom professionnel ou commercial (2 caractères minimum).";
   }
   if (input.bio.trim().length > PROVIDER_BIO_MAX_LENGTH) {
-    errors.bio = `La description ne doit pas dépasser ${PROVIDER_BIO_MAX_LENGTH} caractères.`;
+    errors.bio = `La présentation ne doit pas dépasser ${PROVIDER_BIO_MAX_LENGTH} caractères.`;
   }
 
   let parsedYearsExperience: number | null = null;
@@ -712,11 +821,29 @@ export function validateProviderRegisterFields(input: ProviderRegisterFormInput)
     }
   }
 
-  if (!input.commune.trim()) {
-    errors.commune = 'Veuillez sélectionner votre commune à Kinshasa.';
-  }
-  if (input.quartier.trim().length < 2) {
-    errors.quartier = 'Veuillez renseigner votre quartier (2 caractères minimum).';
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+    parsedYearsExperience,
+  };
+}
+
+export function validateProviderStep3Services(input: ProviderRegisterFormInput): {
+  isValid: boolean;
+  errors: Pick<
+    ProviderRegisterValidationErrors,
+    'categoryId' | 'minPrice' | 'maxPrice' | 'additionalServices'
+  >;
+  parsedMinPrice: number | null;
+  parsedMaxPrice: number | null;
+} {
+  const errors: Pick<
+    ProviderRegisterValidationErrors,
+    'categoryId' | 'minPrice' | 'maxPrice' | 'additionalServices'
+  > = {};
+
+  if (!input.categoryId.trim()) {
+    errors.categoryId = 'Veuillez sélectionner votre catégorie principale.';
   }
 
   let parsedMinPrice: number | null = null;
@@ -750,6 +877,76 @@ export function validateProviderRegisterFields(input: ProviderRegisterFormInput)
       'Le prix maximum ne peut pas être inférieur au prix minimum.';
   }
 
+  const extras = input.additionalServices ?? [];
+  for (const svc of extras) {
+    if (!svc.title.trim() || svc.title.trim().length < 2) {
+      errors.additionalServices =
+        'Chaque service supplémentaire doit avoir un titre (2 caractères minimum).';
+      break;
+    }
+    const pFrom = svc.priceFrom.trim() ? Number(svc.priceFrom.trim()) : null;
+    const pTo = svc.priceTo.trim() ? Number(svc.priceTo.trim()) : null;
+    if (
+      (pFrom !== null && (!Number.isFinite(pFrom) || pFrom < 0)) ||
+      (pTo !== null && (!Number.isFinite(pTo) || pTo < 0))
+    ) {
+      errors.additionalServices =
+        'Les tarifs des services supplémentaires doivent être positifs.';
+      break;
+    }
+    if (pFrom !== null && pTo !== null && pTo < pFrom) {
+      errors.additionalServices =
+        'Le tarif maximum d’un service ne peut pas être inférieur au minimum.';
+      break;
+    }
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+    parsedMinPrice,
+    parsedMaxPrice,
+  };
+}
+
+export function validateProviderStep4Zone(input: ProviderRegisterFormInput): {
+  isValid: boolean;
+  errors: Pick<ProviderRegisterValidationErrors, 'commune' | 'quartier'>;
+} {
+  const errors: Pick<ProviderRegisterValidationErrors, 'commune' | 'quartier'> = {};
+  if (!input.commune.trim()) {
+    errors.commune = 'Veuillez sélectionner votre commune à Kinshasa.';
+  }
+  if (input.quartier.trim().length < 2) {
+    errors.quartier = 'Veuillez renseigner votre quartier (2 caractères minimum).';
+  }
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+export function validateProviderRegisterFields(input: ProviderRegisterFormInput): {
+  isValid: boolean;
+  errors: ProviderRegisterValidationErrors;
+  normalizedEmail: string;
+  phoneE164: string | null;
+  parsedYearsExperience: number | null;
+  parsedMinPrice: number | null;
+  parsedMaxPrice: number | null;
+} {
+  const s1 = validateProviderStep1Personal(input);
+  const s2 = validateProviderStep2Identity(input);
+  const s3 = validateProviderStep3Services(input);
+  const s4 = validateProviderStep4Zone(input);
+
+  const errors: ProviderRegisterValidationErrors = {
+    ...s1.errors,
+    ...s2.errors,
+    ...s3.errors,
+    ...s4.errors,
+  };
+
   if (!input.acceptedTerms) {
     errors.acceptedTerms =
       "Veuillez accepter les conditions d'utilisation et la politique de confidentialité.";
@@ -758,10 +955,12 @@ export function validateProviderRegisterFields(input: ProviderRegisterFormInput)
   return {
     isValid: Object.keys(errors).length === 0,
     errors,
-    normalizedEmail: emailCheck.normalizedEmail,
-    parsedYearsExperience,
-    parsedMinPrice,
-    parsedMaxPrice,
+    normalizedEmail: s1.normalizedEmail,
+    phoneE164: s1.phoneE164,
+    parsedYearsExperience: s2.parsedYearsExperience,
+    parsedMinPrice: s3.parsedMinPrice,
+    parsedMaxPrice: s3.parsedMaxPrice,
   };
 }
+
 

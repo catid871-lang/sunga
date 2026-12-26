@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  addMediaLike,
   fetchDiscoverVideoFeed,
   getSignedProviderVideoUrl,
   recordUniqueMediaView,
@@ -259,6 +260,105 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
     [currentUserId],
   );
 
+  const handleAddLike = useCallback(
+    async (mediaId: string) => {
+      if (!currentUserId) {
+        setActionError('Connectez-vous pour aimer cette réalisation.');
+        return { requiresAuth: true };
+      }
+      const target = items.find((i) => i.media.id === mediaId);
+      if (!target) return { notFound: true };
+      // Double-tap : ne retire jamais un like déjà présent
+      if (target.likedByCurrentUser) {
+        return { success: true, alreadyLiked: true };
+      }
+      if (likeInFlightRef.current.has(mediaId)) return { busy: true };
+
+      likeInFlightRef.current.add(mediaId);
+      setLikeInFlightIds(new Set(likeInFlightRef.current));
+      setActionError(null);
+
+      setItems((prev) =>
+        prev.map((item) =>
+          item.media.id === mediaId
+            ? {
+                ...item,
+                likedByCurrentUser: true,
+                media: {
+                  ...item.media,
+                  stats: {
+                    ...item.media.stats,
+                    likesCount: item.media.stats.likesCount + 1,
+                  },
+                },
+              }
+            : item,
+        ),
+      );
+
+      try {
+        const res = await addMediaLike({
+          mediaId,
+          userId: currentUserId,
+        });
+        if (!res.success || !res.data) {
+          setItems((prev) =>
+            prev.map((item) =>
+              item.media.id === mediaId
+                ? {
+                    ...item,
+                    likedByCurrentUser: false,
+                    media: {
+                      ...item.media,
+                      stats: {
+                        ...item.media.stats,
+                        likesCount: Math.max(0, item.media.stats.likesCount - 1),
+                      },
+                    },
+                  }
+                : item,
+            ),
+          );
+          setActionError(res.error || "Impossible d'enregistrer votre J'aime.");
+          return { error: res.error };
+        }
+        setItems((prev) =>
+          prev.map((item) =>
+            item.media.id === mediaId
+              ? {
+                  ...item,
+                  likedByCurrentUser: true,
+                  media: {
+                    ...item.media,
+                    stats: res.data!.stats ?? item.media.stats,
+                  },
+                }
+              : item,
+          ),
+        );
+        return { success: true };
+      } finally {
+        likeInFlightRef.current.delete(mediaId);
+        setLikeInFlightIds(new Set(likeInFlightRef.current));
+      }
+    },
+    [currentUserId, items],
+  );
+
+  const updateItemCaption = useCallback((mediaId: string, caption: string) => {
+    setItems((prev) =>
+      prev.map((item) =>
+        item.media.id === mediaId
+          ? { ...item, media: { ...item.media, title: caption, caption } }
+          : item,
+      ),
+    );
+  }, []);
+
+  const removeItem = useCallback((mediaId: string) => {
+    setItems((prev) => prev.filter((item) => item.media.id !== mediaId));
+  }, []);
+
   return {
     items,
     hasMore,
@@ -277,6 +377,9 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
     loadMore,
     refreshSignedUrl,
     toggleLike: handleToggleLike,
+    addLike: handleAddLike,
+    updateItemCaption,
+    removeItem,
     reportWatchProgress,
   };
 }

@@ -9,6 +9,7 @@ import {
   getSungaAvatarPublicUrl,
   isSupabaseConfigured,
 } from './supabaseClient';
+import { isVerificationBadgeValid } from '../utils/sungaLogic';
 
 export const PRIVATE_PROVIDER_MEDIA_BUCKET = 'sunga-provider-media';
 export const PRIVATE_MEDIA_SIGNED_URL_TTL_SECONDS = 3600;
@@ -165,11 +166,11 @@ export function isEligiblePublicProvider(row: Record<string, unknown>): boolean 
 }
 
 /**
- * Un média du portfolio prestataire ne doit être affiché publiquement que s'il est visible ET approuvé.
- * Comme `provider_media` INSERT exige `is_visible = true` avec `moderation_status = 'pending'`,
- * il faut impérativement exclure tout statut `pending`, `rejected` ou `hidden`.
+ * Un média du portfolio prestataire est visible publiquement dès sa publication (sans badge bleu requis),
+ * tant qu'il est visible et qu'il n'est ni `rejected`, ni `hidden`, ni `pending` côté modération stricte.
  */
 export function isPubliclyApprovedProviderMediaRow(m: Record<string, unknown>): boolean {
+  if (m.is_visible === false) return false;
   const modStatus = String(m.moderation_status ?? '').trim().toLowerCase();
   if (modStatus) {
     return modStatus === 'approved' || modStatus === 'published';
@@ -673,7 +674,12 @@ export async function fetchActiveProvidersWithClient(
         basePriceFc: minPrice ?? 0,
         hasBasePrice: minPrice !== null,
         priceLabel: minPrice !== null ? `${minPrice.toLocaleString('fr-FR')} ${currency}` : 'Sur devis',
-        isVerified: String(row.verification_badge_status ?? '').trim() === 'verified',
+        isVerified: isVerificationBadgeValid(
+          row.verification_badge_status,
+          typeof row.verification_valid_until === 'string'
+            ? row.verification_valid_until
+            : null,
+        ),
         isAvailableNow: availabilityKnown ? Boolean(row.is_available_now) : false,
         availabilityKnown,
         isRecommended: false,
@@ -952,7 +958,12 @@ function buildProviderFromRecords(input: {
     hasBasePrice: minPrice !== null,
     priceLabel:
       minPrice !== null ? `${minPrice.toLocaleString('fr-FR')} ${currency}` : 'Sur devis',
-    isVerified: String(row.verification_badge_status ?? '').trim().toLowerCase() === 'verified',
+    isVerified: isVerificationBadgeValid(
+      row.verification_badge_status,
+      typeof row.verification_valid_until === 'string'
+        ? row.verification_valid_until
+        : null,
+    ),
     isAvailableNow: availabilityKnown ? Boolean(row.is_available_now) : false,
     availabilityKnown,
     isRecommended: false,
@@ -1162,7 +1173,14 @@ export async function searchProvidersWithClient(
       const pub = publicProfileById.get(uid);
       if (!pub || !isEligibleProviderAccountType(pub)) return false;
       if (filters.verifiedOnly) {
-        if (String(row.verification_badge_status ?? '').trim().toLowerCase() !== 'verified') {
+        if (
+          !isVerificationBadgeValid(
+            row.verification_badge_status,
+            typeof row.verification_valid_until === 'string'
+              ? row.verification_valid_until
+              : null,
+          )
+        ) {
           return false;
         }
       }

@@ -169,6 +169,7 @@ export interface ProviderProfileDetails {
   isVisible?: boolean;
   accountStatus?: string;
   verificationBadgeStatus?: string;
+  verificationValidUntil?: string | null;
   promotionStatus?: PromotionStatus;
   promotionStartDate?: string;
   promotionEndDate?: string;

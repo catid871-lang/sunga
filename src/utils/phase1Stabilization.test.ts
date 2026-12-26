@@ -426,8 +426,8 @@ test('finalizeSungaRegistration n envoie pas email sur INSERT profiles et enregi
   assert.equal('main_profession' in insertedProviders[0], false);
   assert.equal(insertedProviders[0].city, 'Kinshasa');
   assert.equal(insertedProviders[0].neighborhood, 'Socimat');
-  assert.equal(insertedProviders[0].account_status, 'pending');
-  assert.equal(insertedProviders[0].is_visible, false);
+  assert.equal(insertedProviders[0].account_status, 'active');
+  assert.equal(insertedProviders[0].is_visible, true);
   assert.equal(insertedServices.length, 1);
   assert.equal(insertedServices[0].title, 'Plomberie');
   assert.equal(insertedServices[0].category_id, 'cat-1');

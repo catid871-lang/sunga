@@ -246,6 +246,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
   const resolved = resolveProviderRoute(activeRoute, role);
   const safeRoute = resolved.route;
   const isInActiveConversation = safeRoute === 'chat' && Boolean(activeConversationId);
+  const isEdgeToEdgeProfile = safeRoute === 'profile';
 
   return (
     <div
@@ -256,13 +257,15 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
     >
       {!isRealisationsOpen ? (
         <>
-      <WebBackgroundEffects />
+      {!isEdgeToEdgeProfile ? <WebBackgroundEffects /> : null}
 
       <main
         className={
           isInActiveConversation
             ? 'relative mx-auto w-full lg:py-4'
-            : 'relative mx-auto w-full max-w-5xl px-4 pt-3.5 sm:px-6 sm:pt-5'
+            : isEdgeToEdgeProfile
+              ? 'relative w-full'
+              : 'relative mx-auto w-full max-w-5xl px-4 pt-3.5 sm:px-6 sm:pt-5'
         }
       >
         <SungaScreenTransition transitionKey={safeRoute}>
@@ -413,6 +416,14 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
             clientParticipant={providerParticipant}
             pendingMissionsCount={pendingMissionsCount}
             lockedRole="provider"
+            profile={profile}
+            onOpenProviderWorkspace={() => {
+              setWorkspaceTab('services');
+              onSelectRoute('services');
+            }}
+            onOpenRealisations={() => setIsRealisationsOpen(true)}
+            onOpenSungaOne={(screen) => setS1ModalScreen(screen ?? 'apercu_home')}
+            onOpenProfile={() => onSelectRoute('profile')}
           />
         ) : null}
         </SungaScreenTransition>

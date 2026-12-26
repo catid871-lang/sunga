@@ -28,9 +28,12 @@ interface WebHomeScreenProps {
   firstName?: string;
   userCommune?: string;
   userQuartier?: string;
+  currentUserId?: string | null;
   onSearchSubmit?: (query: string, categoryId?: ServiceCategoryId) => void;
   onExploreSearch?: () => void;
   onSelectProvider: (provider: DemoProvider) => void;
+  onContactProvider?: (provider: DemoProvider) => void;
+  onRequireLogin?: () => void;
 }
 
 const INITIAL_BATCH_SIZE = 4;
@@ -93,9 +96,12 @@ const ArtisansIllustration: React.FC = () => (
 );
 
 export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
+  currentUserId = null,
   onSearchSubmit,
   onExploreSearch,
   onSelectProvider,
+  onContactProvider,
+  onRequireLogin,
 }) => {
   const { t } = useSungaI18n();
   const [searchQuery, setSearchQuery] = useState('');
@@ -435,8 +441,11 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
 
       <WebFullscreenVideoModal
         target={fullscreenVideo}
+        currentUserId={currentUserId}
         onClose={() => setFullscreenVideo(null)}
         onViewProfile={(prov) => onSelectProvider(prov)}
+        onContactProvider={onContactProvider}
+        onRequireLogin={onRequireLogin}
       />
     </div>
   );

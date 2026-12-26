@@ -557,7 +557,8 @@ test('SSR rendering works for ProviderRealisationsScreen, DiscoverVideoFeed, Top
       onContactProvider: () => {},
     }),
   );
-  assert.ok(discoverHtml.includes('DÉCOUVRIR'));
+  assert.ok(discoverHtml.includes('bg-[#000000]'));
+  assert.match(discoverHtml, /Manrope/);
 
   const leaderboardHtml = renderToStaticMarkup(
     React.createElement(TopRatedProvidersScreen, {

@@ -39,12 +39,23 @@ export interface AvatarUploadInput {
   sizeBytes: number;
 }
 
+export interface AdditionalServiceRegistrationInput {
+  categoryId: string;
+  title: string;
+  description?: string;
+  priceFrom?: number | null;
+  priceTo?: number | null;
+  currency?: 'CDF' | 'USD';
+  billingUnit?: string;
+}
+
 export interface RegistrationPayload {
   preferredLanguage: RegistrationLanguageCode;
   accountType: AccountType;
   firstName: string;
   lastName: string;
   email: string;
+  phoneE164?: string | null;
   commune: string;
   quartier: string;
   avatar?: AvatarUploadInput | null;
@@ -52,6 +63,11 @@ export interface RegistrationPayload {
   // Champs exclusifs Prestataire
   displayName?: string;
   category?: SupabaseCategoryOption | null;
+  primaryServiceDescription?: string;
+  primaryBillingUnit?: string;
+  specialties?: readonly string[];
+  languages?: readonly string[];
+  additionalServices?: readonly AdditionalServiceRegistrationInput[];
   bio?: string;
   yearsExperience?: number | null;
   minPrice?: number | null;
@@ -82,11 +98,13 @@ export interface RegistrationFailureStage {
 export interface FinalizeRegistrationResult {
   success: boolean;
   authUserId?: string;
+  accountType?: AccountType;
   avatarPath?: string | null;
   avatarPublicUrl?: string | null;
   profileCreated?: boolean;
   providerProfileCreated?: boolean;
   providerServiceCreated?: boolean;
+  additionalServicesCreatedCount?: number;
   serviceAreasCount?: number;
   deferredCategory?: SupabaseCategoryOption | null;
   warnings: string[];
@@ -126,6 +144,7 @@ export interface SignedInProfileSnapshot {
     isVisible: boolean;
     accountStatus: string;
     verificationBadgeStatus: string;
+    verificationValidUntil?: string | null;
   } | null;
 }
 
@@ -175,6 +194,9 @@ export interface RegistrationBackendAdapter {
   insertProviderService: (
     payload: Record<string, unknown>,
   ) => Promise<{ error?: string; code?: string }>;
+  listProviderServiceTitles?: (
+    providerId: string,
+  ) => Promise<{ titles: string[]; error?: string; code?: string }>;
   listServiceAreas: (
     providerId: string,
   ) => Promise<{ communes: string[]; error?: string; code?: string }>;
@@ -303,6 +325,21 @@ function createSupabaseAdapter(client: SupabaseClient): RegistrationBackendAdapt
     insertProviderService: async (payload) => {
       const { error } = await client.from('provider_services').insert(payload);
       return error ? { error: error.message, code: error.code } : {};
+    },
+    listProviderServiceTitles: async (providerId) => {
+      const { data, error } = await client
+        .from('provider_services')
+        .select('title')
+        .eq('provider_id', providerId);
+      if (error) {
+        return { titles: [], error: error.message, code: error.code };
+      }
+      const titles = Array.isArray(data)
+        ? data
+            .map((row) => String((row as Record<string, unknown>).title ?? '').trim())
+            .filter(Boolean)
+        : [];
+      return { titles };
     },
     listServiceAreas: async (providerId) => {
       const { data, error } = await client
@@ -607,6 +644,11 @@ function buildSafeProfileUpdatePayload(params: {
   if (incomingLast && (!isFallback || !existingLast)) {
     fields.last_name = incomingLast;
   }
+  const incomingPhone = payload.phoneE164?.trim() ?? '';
+  const existingPhone = nonEmptyString(existingProfileRow?.phone_e164);
+  if (incomingPhone && (!isFallback || !existingPhone)) {
+    fields.phone_e164 = incomingPhone;
+  }
   if (!existingCity) {
     fields.city = 'Kinshasa';
   }
@@ -696,7 +738,7 @@ function buildSafeProviderUpdatePayload(params: {
  * 3. Crée ou met à jour `public.profiles` (sans jamais modifier `account_type`, en tolérant
  *    la pré-création par trigger `auth.users` / conflit `23505`, et sans écraser les données existantes).
  * 4. Si le compte autoritaire est `provider`, crée ou met à jour `public.provider_profiles`
- *    (sans `main_profession`, avec statuts initiaux `pending` / `is_visible = false` / `unverified`).
+ *    (sans `main_profession`, avec compte immédiatement `active` / `is_visible = true` et badge `unverified`).
  * 5. Relie le service initial (`public.provider_services`) et les zones (`public.service_areas`).
  */
 export async function finalizeSungaRegistration(
@@ -843,6 +885,7 @@ export async function finalizeSungaRegistration(
       account_type: payload.accountType,
       first_name: resolvedFirstName,
       last_name: resolvedLastName,
+      ...(payload.phoneE164?.trim() ? { phone_e164: payload.phoneE164.trim() } : {}),
       city: 'Kinshasa',
       commune: resolvedCommune,
       neighborhood: payload.quartier.trim() || null,
@@ -907,9 +950,30 @@ export async function finalizeSungaRegistration(
 
     // Si le compte est client, on s'arrête ici (jamais de provider_profiles pour un client)
     if (effectiveAccountType === 'client') {
+      if (payload.accountType === 'provider' && existingProfile.exists) {
+        return {
+          success: false,
+          authUserId: userId,
+          accountType: 'client',
+          avatarPath,
+          avatarPublicUrl,
+          profileCreated: true,
+          providerProfileCreated: false,
+          providerServiceCreated: false,
+          serviceAreasCount: 0,
+          warnings,
+          failure: {
+            stage: 'provider_profile',
+            category: 'validation',
+            message:
+              'Ce compte est déjà enregistré comme Client. Un compte Client ne peut pas recevoir de profil Prestataire via ce parcours.',
+          },
+        };
+      }
       return {
         success: true,
         authUserId: userId,
+        accountType: 'client',
         avatarPath,
         avatarPublicUrl,
         profileCreated: true,
@@ -980,8 +1044,8 @@ export async function finalizeSungaRegistration(
       city: 'Kinshasa',
       commune: resolvedProviderCommune,
       neighborhood: resolvedProviderNeighborhood || null,
-      is_visible: false,
-      account_status: 'pending',
+      is_visible: true,
+      account_status: 'active',
       verification_badge_status: 'unverified',
     };
 
@@ -1047,7 +1111,26 @@ export async function finalizeSungaRegistration(
 
     // 5. Enregistrement idempotent dans public.provider_services
     let providerServiceCreated = false;
+    let additionalServicesCreatedCount = 0;
     let deferredCategory: SupabaseCategoryOption | null = null;
+    const primaryDescParts: string[] = [];
+    if (payload.primaryServiceDescription?.trim()) {
+      primaryDescParts.push(payload.primaryServiceDescription.trim());
+    } else if (payload.bio?.trim()) {
+      primaryDescParts.push(payload.bio.trim());
+    }
+    if (payload.specialties && payload.specialties.length > 0) {
+      const cleanSpecs = payload.specialties.map((s) => s.trim()).filter(Boolean);
+      if (cleanSpecs.length > 0) {
+        primaryDescParts.push(`Spécialités : ${cleanSpecs.join(', ')}`);
+      }
+    }
+    if (payload.primaryBillingUnit?.trim()) {
+      primaryDescParts.push(`Facturation : ${payload.primaryBillingUnit.trim()}`);
+    }
+    const primaryServiceDesc =
+      primaryDescParts.length > 0 ? primaryDescParts.join(' · ') : null;
+
     if (payload.category?.id) {
       const existingService = await adapter.findProviderService(userId, payload.category.id);
       if (existingService.exists) {
@@ -1057,7 +1140,7 @@ export async function finalizeSungaRegistration(
           provider_id: userId,
           category_id: payload.category.id,
           title: payload.category.name,
-          description: payload.bio?.trim() || null,
+          description: primaryServiceDesc,
           price_from: typeof payload.minPrice === 'number' ? payload.minPrice : null,
           price_to: typeof payload.maxPrice === 'number' ? payload.maxPrice : null,
           currency: 'CDF',
@@ -1077,6 +1160,53 @@ export async function finalizeSungaRegistration(
         }
       } else {
         deferredCategory = payload.category;
+      }
+    }
+
+    // Services supplémentaires idempotents (uniquement si renseignés)
+    const extraServices = (payload.additionalServices ?? []).filter(
+      (svc) => svc.title.trim().length >= 2 && (svc.categoryId.trim() || payload.category?.id),
+    );
+    if (extraServices.length > 0) {
+      const existingTitlesRes = adapter.listProviderServiceTitles
+        ? await adapter.listProviderServiceTitles(userId)
+        : { titles: [] as string[] };
+      const existingTitles = new Set(
+        existingTitlesRes.titles.map((t) => t.trim().toLowerCase()),
+      );
+      if (payload.category?.name) {
+        existingTitles.add(payload.category.name.trim().toLowerCase());
+      }
+      for (const extra of extraServices) {
+        const normalizedTitle = extra.title.trim();
+        if (existingTitles.has(normalizedTitle.toLowerCase())) {
+          additionalServicesCreatedCount += 1;
+          continue;
+        }
+        const descParts: string[] = [];
+        if (extra.description?.trim()) descParts.push(extra.description.trim());
+        if (extra.billingUnit?.trim()) descParts.push(`Facturation : ${extra.billingUnit.trim()}`);
+        const extraRes = await adapter.insertProviderService({
+          provider_id: userId,
+          category_id: extra.categoryId.trim() || payload.category?.id,
+          title: normalizedTitle,
+          description: descParts.length > 0 ? descParts.join(' · ') : null,
+          price_from: typeof extra.priceFrom === 'number' ? extra.priceFrom : null,
+          price_to: typeof extra.priceTo === 'number' ? extra.priceTo : null,
+          currency: extra.currency === 'USD' ? 'USD' : 'CDF',
+          is_active: true,
+        });
+        if (
+          !extraRes.error ||
+          isDuplicateKeyError(extraRes.error, extraRes.code)
+        ) {
+          existingTitles.add(normalizedTitle.toLowerCase());
+          additionalServicesCreatedCount += 1;
+        } else {
+          warnings.push(
+            `Le service « ${normalizedTitle} » pourra être ajouté depuis votre espace prestataire.`,
+          );
+        }
       }
     }
 
@@ -1116,11 +1246,13 @@ export async function finalizeSungaRegistration(
     return {
       success: true,
       authUserId: userId,
+      accountType: 'provider',
       avatarPath,
       avatarPublicUrl,
       profileCreated: true,
       providerProfileCreated: true,
       providerServiceCreated,
+      additionalServicesCreatedCount,
       serviceAreasCount,
       deferredCategory,
       warnings,
@@ -1161,25 +1293,65 @@ export async function fetchSignedInProfileSnapshot(
     if (!client) return null;
     reader = {
       readProfile: async (uid) => {
-        const { data, error } = await client
+        const primary = await client
           .from('profiles')
-          .select(PROFILE_SELF_SELECT_COLUMNS)
+          .select(`${PROFILE_SELF_SELECT_COLUMNS}, avatar_path`)
           .eq('id', uid)
           .maybeSingle();
+        if (
+          primary.error &&
+          (primary.error.code === '42703' ||
+            primary.error.code === 'PGRST204' ||
+            primary.error.message?.toLowerCase().includes('avatar_path'))
+        ) {
+          const fallback = await client
+            .from('profiles')
+            .select(PROFILE_SELF_SELECT_COLUMNS)
+            .eq('id', uid)
+            .maybeSingle();
+          return {
+            data: (fallback.data as Record<string, unknown> | null) ?? null,
+            error: fallback.error
+              ? { message: fallback.error.message, code: fallback.error.code }
+              : null,
+          };
+        }
         return {
-          data: (data as Record<string, unknown> | null) ?? null,
-          error: error ? { message: error.message, code: error.code } : null,
+          data: (primary.data as Record<string, unknown> | null) ?? null,
+          error: primary.error
+            ? { message: primary.error.message, code: primary.error.code }
+            : null,
         };
       },
       readProviderProfile: async (uid) => {
-        const { data, error } = await client
+        const primary = await client
           .from('provider_profiles')
-          .select(PROVIDER_PROFILE_SELF_SELECT_COLUMNS)
+          .select(`${PROVIDER_PROFILE_SELF_SELECT_COLUMNS}, verification_valid_until`)
           .eq('user_id', uid)
           .maybeSingle();
+        if (
+          primary.error &&
+          (primary.error.code === '42703' ||
+            primary.error.code === 'PGRST204' ||
+            primary.error.message?.toLowerCase().includes('verification_valid_until'))
+        ) {
+          const fallback = await client
+            .from('provider_profiles')
+            .select(PROVIDER_PROFILE_SELF_SELECT_COLUMNS)
+            .eq('user_id', uid)
+            .maybeSingle();
+          return {
+            data: (fallback.data as Record<string, unknown> | null) ?? null,
+            error: fallback.error
+              ? { message: fallback.error.message, code: fallback.error.code }
+              : null,
+          };
+        }
         return {
-          data: (data as Record<string, unknown> | null) ?? null,
-          error: error ? { message: error.message, code: error.code } : null,
+          data: (primary.data as Record<string, unknown> | null) ?? null,
+          error: primary.error
+            ? { message: primary.error.message, code: primary.error.code }
+            : null,
         };
       },
     };
@@ -1280,10 +1452,10 @@ export async function fetchSignedInProfileSnapshot(
       }
     }
 
-    // public.profiles n'a pas de colonne avatar_path : l'avatar provient de provider_profiles.avatar_path.
-    const rawAvatarPath = providerRow?.avatar_path
-      ? String(providerRow.avatar_path)
-      : null;
+    const rawAvatarPath =
+      (providerRow?.avatar_path ? String(providerRow.avatar_path).trim() : '') ||
+      (row.avatar_path ? String(row.avatar_path).trim() : '') ||
+      null;
 
     return {
       found: true,
@@ -1314,11 +1486,15 @@ export async function fetchSignedInProfileSnapshot(
             currency: String(providerRow.currency ?? 'CDF'),
             commune: String(providerRow.commune ?? ''),
             quartier: String(providerRow.neighborhood ?? ''),
-            isVisible: Boolean(providerRow.is_visible),
-            accountStatus: String(providerRow.account_status ?? 'pending'),
+            isVisible: providerRow.is_visible !== false,
+            accountStatus: String(providerRow.account_status ?? 'active'),
             verificationBadgeStatus: String(
               providerRow.verification_badge_status ?? 'unverified',
             ),
+            verificationValidUntil:
+              typeof providerRow.verification_valid_until === 'string'
+                ? providerRow.verification_valid_until
+                : null,
           }
         : null,
     };
@@ -1357,8 +1533,14 @@ export interface PendingRegistrationDraft {
   lastName: string;
   commune: string;
   quartier: string;
+  phoneE164?: string | null;
   displayName?: string;
   category?: SupabaseCategoryOption | null;
+  primaryServiceDescription?: string;
+  primaryBillingUnit?: string;
+  specialties?: readonly string[];
+  languages?: readonly string[];
+  additionalServices?: readonly AdditionalServiceRegistrationInput[];
   bio?: string;
   yearsExperience?: number | null;
   minPrice?: number | null;
@@ -1416,8 +1598,14 @@ export function savePendingRegistrationDraft(
     lastName: draft.lastName.trim(),
     commune: draft.commune.trim(),
     quartier: draft.quartier.trim(),
+    phoneE164: draft.phoneE164?.trim() || null,
     displayName: draft.displayName?.trim(),
     category: draft.category ?? null,
+    primaryServiceDescription: draft.primaryServiceDescription?.trim(),
+    primaryBillingUnit: draft.primaryBillingUnit?.trim(),
+    specialties: draft.specialties ?? [],
+    languages: draft.languages ?? [],
+    additionalServices: draft.additionalServices ?? [],
     bio: draft.bio?.trim(),
     yearsExperience: draft.yearsExperience ?? null,
     minPrice: draft.minPrice ?? null,
@@ -1509,11 +1697,17 @@ export function buildRegistrationPayloadFromDraftOrUser(params: {
       firstName: draft.firstName,
       lastName: draft.lastName,
       email: params.email,
+      phoneE164: draft.phoneE164 ?? null,
       commune: draft.commune,
       quartier: draft.quartier,
       avatar,
       displayName: draft.displayName,
       category: draft.category ?? null,
+      primaryServiceDescription: draft.primaryServiceDescription,
+      primaryBillingUnit: draft.primaryBillingUnit,
+      specialties: draft.specialties ?? [],
+      languages: draft.languages ?? [],
+      additionalServices: draft.additionalServices ?? [],
       bio: draft.bio,
       yearsExperience: draft.yearsExperience ?? null,
       minPrice: draft.minPrice ?? null,
@@ -1824,8 +2018,6 @@ export async function updateUserProfileAvatar(params: {
     };
   }
 
-  // `public.profiles` ne possède pas de colonne `avatar_path` sur le schéma distant réel.
-  // Seuls les comptes Prestataire persistant `provider_profiles.avatar_path` écrivent ce chemin en DB.
   if (existingProfile.profile?.account_type === 'provider') {
     const providerUpdate = await adapter.updateProviderProfile(params.userId, {
       avatar_path: avatarPath,
@@ -1837,6 +2029,30 @@ export async function updateUserProfileAvatar(params: {
           'provider_profile',
           providerUpdate.error,
           providerUpdate.code,
+        ),
+      };
+    }
+  }
+
+  // Enregistre également `profiles.avatar_path` lorsque la colonne est présente sur la base
+  // (clients et prestataires) tout en restant tolérant si la migration n'est pas encore exécutée.
+  const profileAvatarUpdate = await adapter.updateProfile(params.userId, {
+    avatar_path: avatarPath,
+  });
+  if (
+    profileAvatarUpdate.error &&
+    profileAvatarUpdate.code !== '42703' &&
+    profileAvatarUpdate.code !== 'PGRST204' &&
+    !profileAvatarUpdate.error.toLowerCase().includes('avatar_path')
+  ) {
+    // Pour un prestataire dont `provider_profiles.avatar_path` a déjà réussi, on n'échoue pas.
+    if (existingProfile.profile?.account_type !== 'provider') {
+      return {
+        success: false,
+        errorMessage: mapRegistrationError(
+          'profile',
+          profileAvatarUpdate.error,
+          profileAvatarUpdate.code,
         ),
       };
     }
@@ -1893,5 +2109,191 @@ export async function persistPreferredLanguageToSupabase(
     };
   }
 }
+
+/**
+ * Finalisation strictement dédiée aux comptes CLIENT :
+ * - Force `accountType = 'client'`.
+ * - Ne crée jamais de ligne `public.provider_profiles`.
+ * - Refuse de convertir silencieusement un compte Prestataire existant en Client.
+ */
+export async function finalizeClientRegistration(
+  payload: Omit<
+    RegistrationPayload,
+    | 'accountType'
+    | 'displayName'
+    | 'category'
+    | 'primaryServiceDescription'
+    | 'primaryBillingUnit'
+    | 'specialties'
+    | 'languages'
+    | 'additionalServices'
+    | 'bio'
+    | 'yearsExperience'
+    | 'minPrice'
+    | 'maxPrice'
+    | 'serviceAreas'
+  >,
+  adapterOverride?: RegistrationBackendAdapter,
+): Promise<FinalizeRegistrationResult> {
+  if (adapterOverride) {
+    const { userId } = await adapterOverride.getSessionUserId();
+    if (userId) {
+      const existing = await adapterOverride.findProfileById(userId);
+      if (existing.exists && existing.profile?.account_type === 'provider') {
+        return {
+          success: false,
+          authUserId: userId,
+          accountType: 'provider',
+          warnings: [],
+          failure: {
+            stage: 'profile',
+            category: 'validation',
+            message:
+              'Ce compte est déjà enregistré comme Prestataire. Utilisez la connexion avec votre profil Prestataire.',
+          },
+        };
+      }
+    }
+  } else if (isSupabaseConfigured()) {
+    const client = getSupabaseClient();
+    const session = await getActiveSupabaseSession();
+    if (client && session?.user?.id) {
+      const { data } = await client
+        .from('profiles')
+        .select(PROFILE_SELF_SELECT_COLUMNS)
+        .eq('id', session.user.id)
+        .maybeSingle();
+      if ((data as { account_type?: string } | null)?.account_type === 'provider') {
+        return {
+          success: false,
+          authUserId: session.user.id,
+          accountType: 'provider',
+          warnings: [],
+          failure: {
+            stage: 'profile',
+            category: 'validation',
+            message:
+              'Ce compte est déjà enregistré comme Prestataire. Utilisez la connexion avec votre profil Prestataire.',
+          },
+        };
+      }
+    }
+  }
+
+  return finalizeSungaRegistration(
+    {
+      ...payload,
+      accountType: 'client',
+      displayName: undefined,
+      category: null,
+      additionalServices: [],
+      serviceAreas: [],
+    },
+    adapterOverride,
+  );
+}
+
+/**
+ * Finalisation strictement dédiée aux comptes PRESTATAIRE :
+ * - Force `accountType = 'provider'`.
+ * - Refuse de créer un `provider_profiles` pour un compte déjà enregistré en `client`.
+ * - Le compte est immédiatement `active`, `is_visible = true`, badge `unverified`.
+ */
+export async function finalizeProviderRegistration(
+  payload: Omit<RegistrationPayload, 'accountType'>,
+  adapterOverride?: RegistrationBackendAdapter,
+): Promise<FinalizeRegistrationResult> {
+  return finalizeSungaRegistration(
+    {
+      ...payload,
+      accountType: 'provider',
+    },
+    adapterOverride,
+  );
+}
+
+/**
+ * Vérifie si un compte Prestataire existant n'a pas encore de ligne `public.provider_profiles`
+ * et la crée de façon idempotente sans modifier les comptes existants ni exiger de badge bleu.
+ */
+export async function ensureMissingProviderProfile(params: {
+  userId: string;
+  email: string;
+  fallbackFirstName?: string;
+  fallbackLastName?: string;
+  fallbackDisplayName?: string;
+  fallbackCommune?: string;
+  fallbackNeighborhood?: string;
+  preferredLanguage?: RegistrationLanguageCode;
+  adapterOverride?: RegistrationBackendAdapter;
+}): Promise<{
+  status: 'already_present' | 'created' | 'not_provider' | 'error';
+  message?: string;
+}> {
+  const snapshot = await fetchSignedInProfileSnapshot(
+    params.userId,
+    params.email,
+    params.adapterOverride
+      ? {
+          readProfile: async (uid) => {
+            const res = await params.adapterOverride!.findProfileById(uid);
+            return {
+              data: res.exists ? (res.profile ?? null) : null,
+              error: res.error ? { message: res.error, code: res.code } : null,
+            };
+          },
+          readProviderProfile: async (uid) => {
+            const res = await params.adapterOverride!.findProviderProfileByUserId(uid);
+            return {
+              data: res.exists ? (res.providerProfile ?? null) : null,
+              error: res.error ? { message: res.error, code: res.code } : null,
+            };
+          },
+        }
+      : undefined,
+  );
+
+  if (!snapshot || !snapshot.found) {
+    return {
+      status: 'error',
+      message: snapshot?.errorMessage || 'Profil principal introuvable.',
+    };
+  }
+  if (snapshot.accountType !== 'provider') {
+    return { status: 'not_provider' };
+  }
+  if (!snapshot.providerProfileMissing && snapshot.providerProfile) {
+    return { status: 'already_present' };
+  }
+
+  const res = await finalizeProviderRegistration(
+    {
+      preferredLanguage: isRegistrationLanguageCode(snapshot.preferredLanguage)
+        ? snapshot.preferredLanguage
+        : (params.preferredLanguage ?? 'fr'),
+      firstName: snapshot.firstName || params.fallbackFirstName || '',
+      lastName: snapshot.lastName || params.fallbackLastName || '',
+      email: params.email,
+      commune: snapshot.commune || params.fallbackCommune || '',
+      quartier: snapshot.quartier || params.fallbackNeighborhood || '',
+      displayName:
+        params.fallbackDisplayName ||
+        [snapshot.firstName, snapshot.lastName].filter(Boolean).join(' ') ||
+        undefined,
+      isFallbackIdentity: true,
+    },
+    params.adapterOverride,
+  );
+
+  if (!res.success) {
+    return {
+      status: 'error',
+      message: res.failure?.message || 'Impossible de créer le profil prestataire manquant.',
+    };
+  }
+
+  return { status: 'created' };
+}
+
 
 

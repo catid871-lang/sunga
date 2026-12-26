@@ -22,8 +22,10 @@ import { formatDeliveryStatusLabel } from '../../chat/chatRules';
 import { ChatAttachment } from '../../chat/chatTypes';
 import {
   MessageTranslation,
+  getSungaLinguaCopy,
   resolveDisplayedMessageText,
 } from '../../chat/sungaLingua';
+import { useSungaI18n } from '../../i18n';
 import { ChatMessage } from '../../data/sungaMockData';
 
 interface WebMessageBubbleProps {
@@ -44,6 +46,8 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
   const isMe = message.sender === 'me';
   const attachments = message.attachments ?? [];
   const [showOriginal, setShowOriginal] = useState(false);
+  const { language } = useSungaI18n();
+  const linguaCopy = getSungaLinguaCopy(language);
 
   const displayedContent = resolveDisplayedMessageText({
     originalText: message.text,
@@ -158,7 +162,7 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
           >
             <Languages className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>
-              {displayedContent.isTranslated ? 'Traduit' : 'Original'}
+              {displayedContent.isTranslated ? linguaCopy.translated : linguaCopy.original}
             </span>
             <span aria-hidden="true">·</span>
             <button
@@ -171,8 +175,8 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
               }`}
             >
               {displayedContent.isTranslated
-                ? 'Voir l’original'
-                : 'Voir la traduction'}
+                ? linguaCopy.viewOriginal
+                : linguaCopy.viewTranslation}
             </button>
           </div>
         ) : null}

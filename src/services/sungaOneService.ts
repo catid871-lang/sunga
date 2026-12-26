@@ -641,6 +641,14 @@ export async function saveAbsenceSettings(
 }
 
 /**
+ * Bucket privé actuellement configuré dans le dépôt & les migrations Supabase
+ * pour les pièces justificatives du badge bleu (jamais exposé publiquement).
+ * Note : si le backend distant renomme ce bucket en `sunga-verification-private`,
+ * mettre à jour cette constante uniquement après migration SQL validée.
+ */
+export const VERIFICATION_DOCS_BUCKET_NAME = 's1-verification-docs';
+
+/**
  * Soumet une demande de vérification ONE VERIFIED avec upload sécurisé des pièces
  * dans le bucket privé prévu à cet effet (jamais rendu public).
  */
@@ -673,7 +681,7 @@ export async function submitVerificationDossier(
       const safeName = input.identityFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
       const path = `${uid}/identity_${Date.now()}_${safeName}`;
       const uploadRes = await client.storage
-        .from('s1-verification-docs')
+        .from(VERIFICATION_DOCS_BUCKET_NAME)
         .upload(path, input.identityFile, { upsert: true });
       if (uploadRes.error) {
         return {
@@ -688,7 +696,7 @@ export async function submitVerificationDossier(
       const safeName = input.tradeProofFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
       const path = `${uid}/trade_${Date.now()}_${safeName}`;
       const uploadRes = await client.storage
-        .from('s1-verification-docs')
+        .from(VERIFICATION_DOCS_BUCKET_NAME)
         .upload(path, input.tradeProofFile, { upsert: true });
       if (uploadRes.error) {
         return {

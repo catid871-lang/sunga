@@ -112,21 +112,49 @@ export const ProviderPublicationDetailModal: React.FC<
     if (isTogglingLike) return;
     setIsTogglingLike(true);
     setActionError(null);
-    const res = await toggleMediaLike({
-      mediaId: publication.id,
-      userId: viewerUserId,
-      currentlyLiked: publication.likedByViewer,
-    });
-    setIsTogglingLike(false);
-    if (!res.success || !res.data) {
-      setActionError(res.error || 'Impossible de mettre à jour votre mention J’aime.');
-      return;
-    }
+
+    const prevLiked = publication.likedByViewer;
+    const prevCount = publication.likesCount;
+    const optimisticCount = prevLiked
+      ? Math.max(0, prevCount - 1)
+      : prevCount + 1;
+
     onPublicationUpdated?.({
       ...publication,
-      likedByViewer: res.data.liked,
-      likesCount: res.data.stats?.likesCount ?? publication.likesCount,
+      likedByViewer: !prevLiked,
+      likesCount: optimisticCount,
     });
+
+    try {
+      const res = await toggleMediaLike({
+        mediaId: publication.id,
+        userId: viewerUserId,
+        currentlyLiked: prevLiked,
+      });
+      if (!res.success || !res.data) {
+        onPublicationUpdated?.({
+          ...publication,
+          likedByViewer: prevLiked,
+          likesCount: prevCount,
+        });
+        setActionError(res.error || 'Impossible de mettre à jour votre mention J’aime.');
+        return;
+      }
+      onPublicationUpdated?.({
+        ...publication,
+        likedByViewer: res.data.liked,
+        likesCount: res.data.stats?.likesCount ?? optimisticCount,
+      });
+    } catch {
+      onPublicationUpdated?.({
+        ...publication,
+        likedByViewer: prevLiked,
+        likesCount: prevCount,
+      });
+      setActionError('Connexion interrompue. Impossible d’enregistrer votre J’aime.');
+    } finally {
+      setIsTogglingLike(false);
+    }
   };
 
   const handleSaveCaption = async () => {

@@ -9,10 +9,13 @@ interface ClientDashboardProps {
   firstName?: string;
   userCommune?: string;
   userQuartier?: string;
+  currentUserId?: string | null;
   isVisitor?: boolean;
   pendingRequestsCount?: number;
   onSearchSubmit: (query: string, categoryId?: ServiceCategoryId) => void;
   onSelectProvider: (provider: DemoProvider) => void;
+  onContactProvider?: (provider: DemoProvider) => void;
+  onRequireLogin?: () => void;
   onOpenSearch: () => void;
   onOpenMissions: () => void;
   onOpenDiscover?: () => void;
@@ -23,10 +26,13 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   firstName,
   userCommune,
   userQuartier,
+  currentUserId = null,
   isVisitor = false,
   pendingRequestsCount = 0,
   onSearchSubmit,
   onSelectProvider,
+  onContactProvider,
+  onRequireLogin,
   onOpenSearch,
   onOpenMissions,
   onOpenDiscover,
@@ -110,9 +116,12 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         firstName={firstName}
         userCommune={userCommune}
         userQuartier={userQuartier}
+        currentUserId={currentUserId}
         onSearchSubmit={onSearchSubmit}
         onExploreSearch={onOpenSearch}
         onSelectProvider={onSelectProvider}
+        onContactProvider={onContactProvider}
+        onRequireLogin={onRequireLogin}
       />
     </div>
   );

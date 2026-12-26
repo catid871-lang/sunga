@@ -819,6 +819,23 @@ export interface ProfileHeaderSummary {
   showVerifiedBadge: boolean;
 }
 
+export function isVerificationBadgeValid(
+  verificationBadgeStatus: unknown,
+  verificationValidUntil?: string | null,
+  nowMs: number = Date.now(),
+): boolean {
+  const status = String(verificationBadgeStatus ?? '').trim().toLowerCase();
+  if (status !== 'verified') return false;
+  if (verificationValidUntil === undefined || verificationValidUntil === null) {
+    return true;
+  }
+  const trimmed = String(verificationValidUntil).trim();
+  if (!trimmed) return true;
+  const expiresMs = Date.parse(trimmed);
+  if (Number.isNaN(expiresMs)) return false;
+  return expiresMs > nowMs;
+}
+
 export function getProfileHeaderSummary(profile: UserProfileState): ProfileHeaderSummary {
   const roleView = resolveProfileRoleView(profile);
   if (roleView === 'visitor') {
@@ -844,7 +861,10 @@ export function getProfileHeaderSummary(profile: UserProfileState): ProfileHeade
   const showVerifiedBadge =
     isProvider &&
     Boolean(profile.providerDetails.isVerifiedDemo) &&
-    profile.providerDetails.verificationBadgeStatus !== 'unverified';
+    isVerificationBadgeValid(
+      profile.providerDetails.verificationBadgeStatus,
+      profile.providerDetails.verificationValidUntil,
+    );
 
   return {
     fullName,

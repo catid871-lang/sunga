@@ -1,6 +1,7 @@
 import { ChatMessage, DemoConversation } from '../data/sungaMockData';
 import { getSungaAvatarPublicUrl } from '../services/supabaseClient';
 import { PUBLIC_PROFILE_SELECT_COLUMNS } from '../services/providerService';
+import { isVerificationBadgeValid } from '../utils/sungaLogic';
 import {
   CHAT_SIGNED_URL_TTL_SECONDS,
   CHAT_STORAGE_BUCKET,
@@ -78,6 +79,7 @@ export const CHAT_SCHEMA_CONTRACT = {
     createDirectConversation: 'create_direct_conversation',
     isConversationMember: 'is_conversation_member',
     submitGuardedMessage: 'submit_guarded_message',
+    getConversationParticipants: 'get_conversation_participants',
   },
   storageBucket: CHAT_STORAGE_BUCKET,
   maxFileSizeBytes: 50 * 1024 * 1024,
@@ -418,6 +420,121 @@ export interface SupabaseChatAdapterOptions {
   pageSize?: number;
 }
 
+function isMissingColumnErrorForChat(err: SupabaseQueryError | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code ?? '').trim().toUpperCase();
+  const msg = String(err.message ?? '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (msg.includes('column') && msg.includes('does not exist')) ||
+    msg.includes('schema cache')
+  );
+}
+
+interface ParticipantIdentityRow {
+  user_id?: string | null;
+  account_type?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  display_name?: string | null;
+  avatar_path?: string | null;
+  commune?: string | null;
+  neighborhood?: string | null;
+  is_verified?: boolean | null;
+}
+
+function buildSummaryFromIdentityFields(input: {
+  userId: string;
+  accountType?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  displayName?: string | null;
+  avatarPath?: string | null;
+  commune?: string | null;
+  neighborhood?: string | null;
+  isVerified: boolean;
+}): SupabaseChatUserSummary {
+  const personName = [input.firstName, input.lastName]
+    .filter((p): p is string => Boolean(p && p.trim()))
+    .map((p) => p.trim())
+    .join(' ');
+  const publicDisplay = input.displayName?.trim() || '';
+  const acct = (input.accountType ?? '').trim().toLowerCase();
+  const isProvider = acct === 'provider' || Boolean(publicDisplay);
+
+  const fullName = isProvider
+    ? publicDisplay || personName || 'Prestataire SUNGA'
+    : personName || publicDisplay || 'Utilisateur SUNGA';
+
+  const locationLabel = [input.commune, input.neighborhood]
+    .filter((p): p is string => Boolean(p && p.trim()))
+    .map((p) => p.trim())
+    .join(', ');
+
+  const roleLabel = isProvider ? 'Prestataire SUNGA' : 'Client SUNGA';
+
+  return {
+    id: input.userId,
+    fullName,
+    initials: buildInitialsFromName(fullName || 'US'),
+    roleLabel,
+    avatarUrl: getSungaAvatarPublicUrl(input.avatarPath ?? null) ?? undefined,
+    locationLabel: locationLabel || undefined,
+    isVerified: isProvider ? input.isVerified : false,
+  };
+}
+
+async function resolveParticipantsViaRpc(
+  client: SupabaseChatClientLike,
+  conversationIds: readonly string[],
+  currentUserId: string,
+): Promise<Map<string, SupabaseChatUserSummary>> {
+  const result = new Map<string, SupabaseChatUserSummary>();
+  if (conversationIds.length === 0 || typeof client.rpc !== 'function') {
+    return result;
+  }
+
+  const allowedConvSet = new Set(conversationIds);
+  try {
+    const rpcRes = await client.rpc(
+      CHAT_SCHEMA_CONTRACT.rpcs.getConversationParticipants,
+      { p_conversation_ids: conversationIds },
+    );
+    if (rpcRes.error || !Array.isArray(rpcRes.data)) {
+      return result;
+    }
+
+    for (const rawRow of rpcRes.data) {
+      if (!rawRow || typeof rawRow !== 'object') continue;
+      const row = rawRow as ParticipantIdentityRow & { conversation_id?: string | null };
+      const uid = typeof row.user_id === 'string' ? row.user_id.trim() : '';
+      const cid = typeof row.conversation_id === 'string' ? row.conversation_id.trim() : '';
+      if (!uid || uid === currentUserId) continue;
+      if (cid && !allowedConvSet.has(cid)) continue;
+
+      result.set(
+        uid,
+        buildSummaryFromIdentityFields({
+          userId: uid,
+          accountType: row.account_type,
+          firstName: row.first_name,
+          lastName: row.last_name,
+          displayName: row.display_name,
+          avatarPath: row.avatar_path,
+          commune: row.commune,
+          neighborhood: row.neighborhood,
+          isVerified: row.is_verified === true,
+        }),
+      );
+    }
+  } catch {
+    // Repli automatique vers public_profiles + provider_profiles si la RPC n'est pas encore déployée.
+  }
+
+  return result;
+}
+
 async function defaultResolveUserSummaries(
   client: SupabaseChatClientLike,
   userIds: readonly string[],
@@ -425,70 +542,103 @@ async function defaultResolveUserSummaries(
   const result = new Map<string, SupabaseChatUserSummary>();
   if (userIds.length === 0) return result;
 
+  type PublicProfileRow = {
+    id: string;
+    first_name: string | null;
+    last_name: string | null;
+    commune: string | null;
+    neighborhood: string | null;
+    avatar_path: string | null;
+    account_type: string | null;
+  };
+  type ProviderProfileRow = {
+    user_id: string;
+    display_name?: string | null;
+    commune?: string | null;
+    neighborhood?: string | null;
+    avatar_path?: string | null;
+    verification_badge_status?: string | null;
+    verification_valid_until?: string | null;
+  };
+
   try {
-    const query = client.from('public_profiles') as SelectChain<{
-      id: string;
-      first_name: string | null;
-      last_name: string | null;
-      commune: string | null;
-      neighborhood: string | null;
-      avatar_path: string | null;
-      account_type: string | null;
-    }>;
-    const { data, error } = await query
+    const pubQuery = client.from('public_profiles') as SelectChain<PublicProfileRow>;
+    const pubPromise = pubQuery
       .select(PUBLIC_PROFILE_SELECT_COLUMNS)
       .in('id', userIds)
-      .limit(userIds.length);
+      .limit(userIds.length)
+      .catch(() => ({ data: null, error: null }));
 
-    if (error || !Array.isArray(data)) {
-      return result;
+    const queryProviderProfiles = async (): Promise<{
+      data: ProviderProfileRow[] | null;
+      error: SupabaseQueryError | null;
+    }> => {
+      try {
+        const ppQuery = client.from('provider_profiles') as SelectChain<ProviderProfileRow>;
+        const primary = await ppQuery
+          .select(
+            'user_id, display_name, commune, neighborhood, avatar_path, verification_badge_status, verification_valid_until',
+          )
+          .in('user_id', userIds)
+          .limit(userIds.length);
+
+        if (primary.error && isMissingColumnErrorForChat(primary.error)) {
+          const ppRetry = client.from('provider_profiles') as SelectChain<ProviderProfileRow>;
+          return await ppRetry
+            .select(
+              'user_id, display_name, commune, neighborhood, avatar_path, verification_badge_status',
+            )
+            .in('user_id', userIds)
+            .limit(userIds.length);
+        }
+        return primary;
+      } catch {
+        return { data: null, error: null };
+      }
+    };
+
+    const [pubRes, ppRes] = await Promise.all([pubPromise, queryProviderProfiles()]);
+
+    const pubByUser = new Map<string, PublicProfileRow>();
+    if (!pubRes.error && Array.isArray(pubRes.data)) {
+      for (const row of pubRes.data) {
+        if (row?.id) pubByUser.set(row.id, row);
+      }
     }
 
-    const verifiedSet = new Set<string>();
-    try {
-      const ppQuery = client.from('provider_profiles') as SelectChain<{
-        user_id: string;
-        display_name?: string | null;
-        verification_badge_status?: string | null;
-      }>;
-      const ppRes = await ppQuery
-        .select('user_id, display_name, verification_badge_status')
-        .in('user_id', userIds)
-        .limit(userIds.length);
-
-      const professionByUser = new Map<string, string>();
-      if (!ppRes.error && Array.isArray(ppRes.data)) {
-        for (const pp of ppRes.data) {
-          if (pp.verification_badge_status === 'verified') {
-            verifiedSet.add(pp.user_id);
-          }
-          if (pp.display_name) {
-            professionByUser.set(pp.user_id, pp.display_name);
-          }
-        }
+    const ppByUser = new Map<string, ProviderProfileRow>();
+    if (!ppRes.error && Array.isArray(ppRes.data)) {
+      for (const pp of ppRes.data) {
+        if (pp?.user_id) ppByUser.set(pp.user_id, pp);
       }
+    }
 
-      for (const row of data) {
-        const fullName = [row.first_name, row.last_name]
-          .filter((p): p is string => Boolean(p && p.trim()))
-          .join(' ');
-        const locationLabel = [row.commune, row.neighborhood]
-          .filter((p): p is string => Boolean(p && p.trim()))
-          .join(', ');
-        result.set(row.id, {
-          id: row.id,
-          fullName: fullName || 'Utilisateur SUNGA',
-          initials: buildInitialsFromName(fullName || 'US'),
-          roleLabel:
-            professionByUser.get(row.id) ??
-            (row.account_type === 'provider' ? 'Prestataire SUNGA' : 'Client SUNGA'),
-          avatarUrl: getSungaAvatarPublicUrl(row.avatar_path) ?? undefined,
-          locationLabel: locationLabel || undefined,
-          isVerified: verifiedSet.has(row.id),
-        });
-      }
-    } catch {
-      // Ne jamais faire échouer le chargement des conversations si l'enrichissement profil échoue.
+    for (const uid of userIds) {
+      const pub = pubByUser.get(uid);
+      const pp = ppByUser.get(uid);
+      if (!pub && !pp) continue;
+
+      const isVerified = pp
+        ? isVerificationBadgeValid(
+            pp.verification_badge_status,
+            pp.verification_valid_until ?? null,
+          )
+        : false;
+
+      result.set(
+        uid,
+        buildSummaryFromIdentityFields({
+          userId: uid,
+          accountType: pp ? 'provider' : pub?.account_type,
+          firstName: pub?.first_name,
+          lastName: pub?.last_name,
+          displayName: pp?.display_name,
+          avatarPath: pp?.avatar_path || pub?.avatar_path || null,
+          commune: pp?.commune || pub?.commune || null,
+          neighborhood: pp?.neighborhood || pub?.neighborhood || null,
+          isVerified,
+        }),
+      );
     }
   } catch {
     return result;
@@ -677,7 +827,19 @@ export function createSupabaseChatAdapter(
         const otherUserIds = Array.from(
           new Set(allMembers.filter((m) => m.user_id !== userId).map((m) => m.user_id)),
         );
-        const userSummaries = await resolveSummaries(client, otherUserIds);
+        let userSummaries: Map<string, SupabaseChatUserSummary>;
+        if (options.resolveUserSummaries) {
+          userSummaries = await resolveSummaries(client, otherUserIds);
+        } else {
+          userSummaries = await resolveParticipantsViaRpc(client, convIds, userId);
+          const missingIds = otherUserIds.filter((uid) => !userSummaries.has(uid));
+          if (missingIds.length > 0) {
+            const fallbackSummaries = await defaultResolveUserSummaries(client, missingIds);
+            for (const [uid, summary] of fallbackSummaries.entries()) {
+              userSummaries.set(uid, summary);
+            }
+          }
+        }
 
         // 4. Charger les derniers messages pour l'aperçu et le compteur de non-lus basé sur last_read_at
         const recentMsgsQuery = client.from(

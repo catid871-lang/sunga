@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   DemoConversation,
   DemoProvider,
@@ -19,7 +19,11 @@ import {
   ProviderSearchFilters,
 } from '../../utils/sungaLogic';
 import { fetchPublicProviderById } from '../../services/providerService';
-import { DiscoverVideoFeed, TopRatedProvidersScreen } from '../../video';
+import {
+  consumePendingVideoReturn,
+  DiscoverVideoFeed,
+  TopRatedProvidersScreen,
+} from '../../video';
 import { WebChatScreen } from '../../components/main/WebChatScreen';
 import { WebProfileScreen } from '../../components/main/WebProfileScreen';
 import { WebProviderDetailModal } from '../../components/main/WebProviderDetailModal';
@@ -175,7 +179,18 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
   onClearToast,
 }) => {
   const [clientSubView, setClientSubView] = useState<'none' | 'discover' | 'top_rated'>('none');
+  const [discoverInitialMediaId, setDiscoverInitialMediaId] = useState<string | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
+
+  // Après connexion d'un visiteur depuis une vidéo, rouvrir automatiquement la même vidéo
+  useEffect(() => {
+    if (role === 'visitor' || !profile.authUserId) return;
+    const pending = consumePendingVideoReturn();
+    if (pending && pending.source === 'discover') {
+      setDiscoverInitialMediaId(pending.mediaId);
+      setClientSubView('discover');
+    }
+  }, [role, profile.authUserId]);
 
   const resolveAndRunProviderAction = useCallback(
     async (providerId: string, action: (provider: DemoProvider) => void) => {
@@ -249,7 +264,11 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             currentUserId={role === 'visitor' ? null : (profile.authUserId ?? null)}
             currentUserName={currentUserDisplayName}
             currentUserAvatarUrl={profile.avatarPublicUrl ?? null}
-            onBack={() => setClientSubView('none')}
+            initialMediaId={discoverInitialMediaId}
+            onBack={() => {
+              setDiscoverInitialMediaId(null);
+              setClientSubView('none');
+            }}
             onOpenTopRated={() => setClientSubView('top_rated')}
             onOpenProviderProfile={(providerId) =>
               void resolveAndRunProviderAction(providerId, (prov) => onSelectProvider(prov))
@@ -283,10 +302,13 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             firstName={profile.firstName}
             userCommune={profile.commune}
             userQuartier={profile.quartier}
+            currentUserId={role === 'visitor' ? null : (profile.authUserId ?? null)}
             isVisitor={role === 'visitor'}
             pendingRequestsCount={pendingMissionsCount}
             onSearchSubmit={onHomeSearch}
             onSelectProvider={(prov) => onSelectProvider(prov)}
+            onContactProvider={(prov) => onStartChatWithProvider(prov)}
+            onRequireLogin={onNavigateToLogin}
             onOpenSearch={() => onSelectRoute('search')}
             onOpenMissions={() => onOpenMissions()}
             onOpenDiscover={() => setClientSubView('discover')}

@@ -70,6 +70,8 @@ import {
   SungaGuardSuspensionInfo,
 } from './chat';
 import { QrResolvedProfile } from './qr';
+import { PublicProfileRouteView } from './components/profile/PublicProfileRouteView';
+import { parsePublicProfilePath } from './services/publicProfileShareService';
 import { WebAuthCallbackScreen } from './components/auth/WebAuthCallbackScreen';
 import { WebAuthInput } from './components/WebAuthInput';
 import { WebBrandHeader } from './components/WebBrandHeader';
@@ -107,7 +109,13 @@ import {
   useSystemState,
 } from './systemStates';
 
-type AppRoute = 'login' | 'register' | 'auth_callback' | 'main' | 'not_found';
+type AppRoute =
+  | 'login'
+  | 'register'
+  | 'auth_callback'
+  | 'public_profile'
+  | 'main'
+  | 'not_found';
 
 function getInitialRoute(): AppRoute {
   if (typeof window !== 'undefined') {
@@ -123,11 +131,13 @@ function getInitialRoute(): AppRoute {
     if (cleanPath === AUTH_CALLBACK_PATH || callbackParams.hasAnyAuthParams) {
       return 'auth_callback';
     }
+    if (parsePublicProfilePath(cleanPath)) {
+      return 'public_profile';
+    }
     if (
       cleanPath !== '' &&
       cleanPath !== '/' &&
-      cleanPath !== '/index.html' &&
-      !cleanPath.startsWith('/q/')
+      cleanPath !== '/index.html'
     ) {
       return 'not_found';
     }
@@ -200,8 +210,8 @@ function hydrateProfileFromDbSnapshot(
           portfolioLabels: [],
           publishedServices: [],
           isVerifiedDemo: false,
-          isVisible: false,
-          accountStatus: 'pending',
+          isVisible: true,
+          accountStatus: 'active',
           verificationBadgeStatus: 'unverified',
           promotionStatus: 'none',
           promotionStartDate: '',
@@ -1481,7 +1491,9 @@ function AppContent() {
       });
   };
 
-  const handleStartChatWithProvider = (provider: DemoProvider) => {
+  const directChatInFlightRef = useRef<Set<string>>(new Set());
+
+  const handleStartChatWithProvider = async (provider: DemoProvider): Promise<void> => {
     const goToSpaceChat = () => {
       if (effectiveRole === 'provider') {
         setProviderRoute('chat');
@@ -1491,26 +1503,36 @@ function AppContent() {
     };
 
     if (isRemoteChatMode && profile.authUserId) {
+      const targetId = provider.id.trim().toLowerCase();
+      if (targetId === profile.authUserId.trim().toLowerCase()) {
+        setChatActionError('Impossible de créer une conversation avec vous-même.');
+        return;
+      }
+      if (directChatInFlightRef.current.has(targetId)) {
+        return;
+      }
+      directChatInFlightRef.current.add(targetId);
       setChatActionError(null);
-      void remoteChatService
-        .openOrCreateDirectConversation({
+      try {
+        const res = await remoteChatService.openOrCreateDirectConversation({
           currentUserId: profile.authUserId,
           otherUserId: provider.id,
-        })
-        .then(async (res) => {
-          if (!res.success || !res.data) {
-            setChatActionError(
-              res.error || 'Impossible d’ouvrir cette conversation sur Supabase.',
-            );
-            setSelectedProvider(null);
-            goToSpaceChat();
-            return;
-          }
-          await reloadConversations();
+        });
+        if (!res.success || !res.data) {
+          setChatActionError(
+            res.error || 'Impossible d’ouvrir cette conversation sur Supabase.',
+          );
           setSelectedProvider(null);
           goToSpaceChat();
-          handleOpenConversation(res.data.conversationId);
-        });
+          return;
+        }
+        await reloadConversations();
+        setSelectedProvider(null);
+        goToSpaceChat();
+        handleOpenConversation(res.data.conversationId);
+      } finally {
+        directChatInFlightRef.current.delete(targetId);
+      }
       return;
     }
 
@@ -1665,6 +1687,81 @@ function AppContent() {
       isVisitor: false,
     });
   };
+
+  if (activeRoute === 'public_profile') {
+    const match =
+      typeof window !== 'undefined'
+        ? parsePublicProfilePath(window.location.pathname)
+        : null;
+    const isAuthed = Boolean(profile.authUserId && !profile.isVisitor && authoritativeDbRole);
+    return (
+      <PublicProfileRouteView
+        code={match?.code ?? ''}
+        viewerUserId={profile.authUserId ?? null}
+        isAuthenticated={isAuthed}
+        onBackHome={() => {
+          if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+            window.history.replaceState({}, '', '/');
+          }
+          if (authoritativeDbRole === 'provider') {
+            setProviderRoute('dashboard');
+            navigateTo('main');
+          } else if (authoritativeDbRole === 'client' || profile.isVisitor) {
+            setClientRoute('home');
+            navigateTo('main');
+          } else {
+            navigateTo('login');
+          }
+        }}
+        onRequireLogin={() => {
+          navigateTo('login');
+        }}
+        onStartChatWithProvider={({ providerId, displayName }) => {
+          if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+            window.history.replaceState({}, '', '/');
+          }
+          const parts = displayName.trim().split(/\s+/).filter(Boolean);
+          const initials =
+            `${parts[0]?.charAt(0) ?? ''}${parts[1]?.charAt(0) ?? ''}`.toUpperCase() || 'PR';
+          navigateTo('main');
+          void handleStartChatWithProvider({
+            id: providerId,
+            fullName: displayName || 'Prestataire SUNGA',
+            initials,
+            accentShade: '#FF7A00',
+            profession: 'Prestataire SUNGA',
+            categoryId: 'plomberie',
+            commune: '',
+            quartier: '',
+            rating: 0,
+            reviewCount: 0,
+            basePriceFc: 0,
+            priceLabel: '',
+            isVerified: false,
+            isAvailableNow: true,
+            isRecommended: false,
+            yearsExperience: 0,
+            skills: [],
+            bio: '',
+            shortDescription: '',
+            portfolioPlaceholders: [],
+            videoDemoTitle: '',
+            avatarMediaUrl: '',
+            realisationGallery: [],
+            interventionZone: '',
+            availabilitySchedule: '',
+            demoReviews: [],
+            isDemo: false,
+            hasRating: false,
+            hasBasePrice: false,
+            availabilityKnown: false,
+            yearsExperienceKnown: false,
+            categoryKnown: false,
+          });
+        }}
+      />
+    );
+  }
 
   if (activeRoute === 'not_found') {
     return (
@@ -2265,8 +2362,8 @@ function AppContent() {
                         portfolioLabels: [],
                         publishedServices: [],
                         isVerifiedDemo: false,
-                        isVisible: false,
-                        accountStatus: 'pending',
+                        isVisible: true,
+                        accountStatus: 'active',
                         verificationBadgeStatus: 'unverified',
                         promotionStatus: 'none',
                         promotionStartDate: '',
@@ -2298,7 +2395,8 @@ let hasPlayedSungaSplash = false;
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     if (hasPlayedSungaSplash) return false;
-    if (getInitialRoute() === 'auth_callback') {
+    const init = getInitialRoute();
+    if (init === 'auth_callback' || init === 'public_profile') {
       hasPlayedSungaSplash = true;
       return false;
     }
