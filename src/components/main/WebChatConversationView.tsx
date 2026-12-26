@@ -496,7 +496,13 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
       {/* Zone de discussion fluide */}
       <div
         ref={messagesScrollRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#FFFFFF] dark:bg-[#151515] px-3 py-3 sm:px-5"
+        style={{
+          backgroundImage: `url('/assets/aistudio/fond-okapi-sunga-clair.png')`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'bottom right',
+          backgroundRepeat: 'no-repeat',
+        }}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 sm:px-5 dark:[background-image:url('/assets/aistudio/fond-okapi-sunga-sombre.png')]"
       >
         {hasMoreMessages && onLoadOlderMessages ? (
           <div className="mb-3 flex justify-center">
