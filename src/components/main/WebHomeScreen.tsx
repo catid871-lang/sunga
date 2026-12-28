@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SungaBrandMark } from '../SungaBrandMark';
-import { AlertCircle, RefreshCw, Search, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ImageOff, Play, RefreshCw, Search } from 'lucide-react';
 import { useSungaI18n } from '../../i18n';
 import {
   DemoProvider,
@@ -9,13 +9,15 @@ import {
 } from '../../data/sungaMockData';
 import { fetchActiveProvidersResult } from '../../services/providerService';
 import { fetchActivePromotionsResult } from '../../services/promotionService';
+import { getActivePromotedShowcase } from '../../utils/sungaLogic';
 import {
-  filterPromotedShowcase,
-  getActivePromotedShowcase,
-  paginateShowcaseItems,
-  resolveHomeFeedState,
-  ShowcaseMediaFilter,
-} from '../../utils/sungaLogic';
+  getDiscoveryTileAspectClass,
+  splitIntoDiscoveryColumns,
+} from '../../utils/discoverySearchUtils';
+import {
+  DiscoverFeedItem,
+  fetchDiscoverVideoFeed,
+} from '../../video';
 import {
   FullscreenVideoTarget,
   WebFullscreenVideoModal,
@@ -23,6 +25,7 @@ import {
 import { WebShowcaseCard } from './WebShowcaseCard';
 import { SungaLoadBoundary } from '../SungaLoader';
 import { EditorialHomeZone } from '../editorial/EditorialHomeZone';
+import { EditorialItem } from '../../services/editorialService';
 
 interface WebHomeScreenProps {
   firstName?: string;
@@ -31,412 +34,432 @@ interface WebHomeScreenProps {
   currentUserId?: string | null;
   onSearchSubmit?: (query: string, categoryId?: ServiceCategoryId) => void;
   onExploreSearch?: () => void;
+  onOpenDiscoveryMedia?: (mediaId: string) => void;
   onSelectProvider: (provider: DemoProvider) => void;
   onContactProvider?: (provider: DemoProvider) => void;
   onRequireLogin?: () => void;
 }
 
-const INITIAL_BATCH_SIZE = 4;
-const BATCH_INCREMENT = 2;
+const DISCOVERY_PAGE_SIZE = 10;
 
-const ArtisansIllustration: React.FC = () => (
-  <svg
-    viewBox="0 0 160 112"
-    fill="none"
-    aria-hidden="true"
-    className="h-28 w-40"
-  >
-    <ellipse cx="80" cy="98" rx="58" ry="8" className="fill-[#FFF0E0] dark:fill-[#261D15]" />
-    {/* Artisan gauche (casque + outil) */}
-    <path
-      d="M42 40C42 32.268 48.268 26 56 26C63.732 26 70 32.268 70 40H42Z"
-      fill="#FF7A00"
-    />
-    <rect x="39" y="38" width="34" height="4.5" rx="2.25" fill="#E56D00" />
-    <circle cx="56" cy="50" r="10.5" className="fill-[#F3C9A8] stroke-[#151515] dark:stroke-[#FFFFFF]" strokeWidth="2.2" />
-    <path
-      d="M36 92C36 77.641 44.954 67 56 67C67.046 67 76 77.641 76 92"
-      className="fill-[#FFFFFF] dark:fill-[#242424] stroke-[#151515] dark:stroke-[#FFFFFF]"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-    />
-    <path d="M47 68V92M65 68V92" stroke="#FF7A00" strokeWidth="3" strokeLinecap="round" />
-    {/* Clé mécanique */}
-    <path
-      d="M27 64L39 76M24 61C22.5 59.5 22.5 57 24.5 55.5C26 54.5 28 54.8 29.5 56L27 58.5L29 60.5L31.5 58C32.7 59.5 33 61.5 32 63C30.5 65 28 65 27 64Z"
-      className="stroke-[#FF7A00]"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
+interface DiscoveryTileProps {
+  item: DiscoverFeedItem;
+  aspectClass: string;
+  onOpen: (mediaId: string) => void;
+}
 
-    {/* Artisan droite (bâtiment / finition) */}
-    <circle cx="104" cy="48" r="11" className="fill-[#D79E78] stroke-[#151515] dark:stroke-[#FFFFFF]" strokeWidth="2.2" />
-    <path
-      d="M94 44C95.5 37 100 34 105 34C110 34 114.5 37.5 115 44"
-      className="stroke-[#151515] dark:stroke-[#FFFFFF]"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-    />
-    <path
-      d="M84 92C84 76.536 92.954 66 104 66C115.046 66 124 76.536 124 92"
-      className="fill-[#FF7A00]/16 stroke-[#151515] dark:stroke-[#FFFFFF]"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-    />
-    {/* Pinceau / outil droite */}
-    <rect x="125" y="54" width="6" height="15" rx="1.5" fill="#FF7A00" />
-    <path
-      d="M128 69V81"
-      className="stroke-[#151515] dark:stroke-[#FFFFFF]"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-    />
-  </svg>
-);
+const DiscoveryTile: React.FC<DiscoveryTileProps> = ({ item, aspectClass, onOpen }) => {
+  const isVideo = item.media.mediaType === 'video';
+  const [mediaFailed, setMediaFailed] = useState(false);
+
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(item.media.id)}
+      data-testid="discovery-tile"
+      data-media-type={item.media.mediaType}
+      aria-label={`${isVideo ? 'Vidéo' : 'Photo'} de ${item.provider.displayName}${
+        item.media.caption ? ` : ${item.media.caption}` : ''
+      }`}
+      className={`group relative w-full cursor-pointer overflow-hidden rounded-2xl bg-[#151515] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] ${aspectClass}`}
+    >
+      {!item.media.signedUrl || mediaFailed ? (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[#1E1E1E] px-3 text-center text-[#FFFFFF]/70">
+          <ImageOff className="h-5 w-5 text-[#FF7A00]" aria-hidden="true" />
+          <span className="line-clamp-1 text-[0.6875rem] font-semibold">
+            {item.provider.displayName}
+          </span>
+        </div>
+      ) : isVideo ? (
+        <video
+          src={item.media.signedUrl}
+          preload="metadata"
+          muted
+          playsInline
+          onError={() => setMediaFailed(true)}
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
+        />
+      ) : (
+        <img
+          src={item.media.signedUrl}
+          alt={item.media.caption || `Réalisation de ${item.provider.displayName}`}
+          loading="lazy"
+          decoding="async"
+          onError={() => setMediaFailed(true)}
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
+        />
+      )}
+
+      {/* Indicateur discret de lecture pour les vidéos uniquement */}
+      {isVideo ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-2.5 right-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-[#151515]/65 text-[#FFFFFF]"
+        >
+          <Play className="ml-0.5 h-3.5 w-3.5 fill-[#FFFFFF]" />
+        </span>
+      ) : null}
+
+      {/* Voile léger en bas pour nom du prestataire et badge vérifié */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#151515]/85 via-[#151515]/35 to-transparent"
+      />
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1.5 p-2.5">
+        {item.provider.avatarUrl ? (
+          <img
+            src={item.provider.avatarUrl}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="h-5 w-5 shrink-0 rounded-full border border-[#FFFFFF]/80 object-cover"
+          />
+        ) : (
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#FFFFFF]/70 bg-[#FF7A00] text-[0.5625rem] font-extrabold text-[#FFFFFF]">
+            {(item.provider.displayName || 'S').slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <span className="min-w-0 truncate text-[0.75rem] font-bold text-[#FFFFFF]">
+          {item.provider.displayName}
+        </span>
+        {item.provider.isVerified ? (
+          <CheckCircle2
+            className="h-3.5 w-3.5 shrink-0 text-[#FF7A00]"
+            aria-label="Vérifié"
+          />
+        ) : null}
+      </div>
+    </button>
+  );
+};
 
 export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
   currentUserId = null,
   onSearchSubmit,
   onExploreSearch,
+  onOpenDiscoveryMedia,
   onSelectProvider,
   onContactProvider,
   onRequireLogin,
 }) => {
   const { t } = useSungaI18n();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [mediaFilter, setMediaFilter] = useState<ShowcaseMediaFilter>('all');
-  const [visibleCount, setVisibleCount] = useState(INITIAL_BATCH_SIZE);
   const [fullscreenVideo, setFullscreenVideo] = useState<FullscreenVideoTarget | null>(
     null,
   );
 
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  // Publications réelles Discovery (vidéos + photos approuvées)
+  const [discoveryItems, setDiscoveryItems] = useState<DiscoverFeedItem[]>([]);
+  const [hasMoreDiscovery, setHasMoreDiscovery] = useState(false);
+  const [isLoadingDiscovery, setIsLoadingDiscovery] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [discoveryError, setDiscoveryError] = useState<string | null>(null);
 
+  // Mises en avant payées actives (affichées uniquement lorsqu'elles existent)
   const [providers, setProviders] = useState<DemoProvider[]>([]);
   const [promotions, setPromotions] = useState<ProviderPromotion[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadHomeData = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError(null);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  const loadInitialHomeData = useCallback(async () => {
+    setIsLoadingDiscovery(true);
+    setDiscoveryError(null);
     try {
-      const [provRes, promoRes] = await Promise.all([
-        fetchActiveProvidersResult(),
-        fetchActivePromotionsResult(),
+      const [feedRes, provRes, promoRes] = await Promise.all([
+        fetchDiscoverVideoFeed({
+          offset: 0,
+          limit: DISCOVERY_PAGE_SIZE,
+          currentUserId,
+          mediaTypes: ['video', 'photo'],
+        }),
+        fetchActiveProvidersResult().catch(() => ({ providers: [] as DemoProvider[], error: null })),
+        fetchActivePromotionsResult().catch(() => ({ promotions: [] as ProviderPromotion[], error: null })),
       ]);
+
       setProviders(provRes.providers);
       setPromotions(promoRes.promotions);
-      const errMsg = provRes.error ?? promoRes.error ?? null;
-      setLoadError(errMsg);
+
+      if (!feedRes.success || !feedRes.data) {
+        setDiscoveryItems([]);
+        setHasMoreDiscovery(false);
+        setDiscoveryError(feedRes.error || t.ui.homeLoadError);
+      } else {
+        setDiscoveryItems(feedRes.data.items);
+        setHasMoreDiscovery(feedRes.data.hasMore);
+      }
     } catch {
-      setLoadError(t.ui.homeLoadError);
+      setDiscoveryItems([]);
+      setHasMoreDiscovery(false);
+      setDiscoveryError(t.ui.homeLoadError);
     } finally {
-      setIsLoading(false);
+      setIsLoadingDiscovery(false);
     }
-  }, [t.ui.homeLoadError]);
+  }, [currentUserId, t.ui.homeLoadError]);
 
   useEffect(() => {
     let active = true;
     const run = async () => {
-      setIsLoading(true);
-      setLoadError(null);
+      setIsLoadingDiscovery(true);
+      setDiscoveryError(null);
       try {
-        const [provRes, promoRes] = await Promise.all([
-          fetchActiveProvidersResult(),
-          fetchActivePromotionsResult(),
+        const [feedRes, provRes, promoRes] = await Promise.all([
+          fetchDiscoverVideoFeed({
+            offset: 0,
+            limit: DISCOVERY_PAGE_SIZE,
+            currentUserId,
+            mediaTypes: ['video', 'photo'],
+          }),
+          fetchActiveProvidersResult().catch(() => ({ providers: [] as DemoProvider[], error: null })),
+          fetchActivePromotionsResult().catch(() => ({ promotions: [] as ProviderPromotion[], error: null })),
         ]);
         if (!active) return;
         setProviders(provRes.providers);
         setPromotions(promoRes.promotions);
-        setLoadError(provRes.error ?? promoRes.error ?? null);
+        if (!feedRes.success || !feedRes.data) {
+          setDiscoveryItems([]);
+          setHasMoreDiscovery(false);
+          setDiscoveryError(feedRes.error || t.ui.homeLoadError);
+        } else {
+          setDiscoveryItems(feedRes.data.items);
+          setHasMoreDiscovery(feedRes.data.hasMore);
+        }
       } catch {
         if (!active) return;
-        setLoadError(t.ui.homeLoadError);
+        setDiscoveryItems([]);
+        setHasMoreDiscovery(false);
+        setDiscoveryError(t.ui.homeLoadError);
       } finally {
-        if (active) setIsLoading(false);
+        if (active) setIsLoadingDiscovery(false);
       }
     };
     void run();
     return () => {
       active = false;
     };
-  }, [t.ui.homeLoadError]);
+  }, [currentUserId, t.ui.homeLoadError]);
 
-  // Règle commerciale absolue : uniquement les prestataires avec mise en avant payée, active et dans la période valide
-  const activePromotedItems = useMemo(
-    () => getActivePromotedShowcase(providers, promotions, new Date()),
-    [providers, promotions],
-  );
-
-  const filteredItems = useMemo(
-    () => filterPromotedShowcase(activePromotedItems, mediaFilter, searchQuery),
-    [activePromotedItems, mediaFilter, searchQuery],
-  );
-
-  const homeState = useMemo(
-    () =>
-      resolveHomeFeedState({
-        isLoading,
-        loadError,
-        searchQuery,
-        mediaFilter,
-        filteredItemsCount: filteredItems.length,
-      }),
-    [isLoading, loadError, searchQuery, mediaFilter, filteredItems.length],
-  );
-
-  // Réinitialise la pagination progressive lors d'un changement de filtre ou de recherche
-  useEffect(() => {
-    setVisibleCount(INITIAL_BATCH_SIZE);
-  }, [mediaFilter, searchQuery]);
-
-  const { visibleItems, hasMore, remainingCount } = useMemo(
-    () => paginateShowcaseItems(filteredItems, visibleCount),
-    [filteredItems, visibleCount],
-  );
+  const loadMoreDiscovery = useCallback(async () => {
+    if (isLoadingMore || !hasMoreDiscovery) return;
+    setIsLoadingMore(true);
+    try {
+      const feedRes = await fetchDiscoverVideoFeed({
+        offset: discoveryItems.length,
+        limit: DISCOVERY_PAGE_SIZE,
+        currentUserId,
+        mediaTypes: ['video', 'photo'],
+      });
+      if (feedRes.success && feedRes.data) {
+        setDiscoveryItems((prev) => {
+          const seen = new Set(prev.map((i) => i.media.id));
+          const appended = feedRes.data!.items.filter((i) => !seen.has(i.media.id));
+          return [...prev, ...appended];
+        });
+        setHasMoreDiscovery(feedRes.data.hasMore);
+      }
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [currentUserId, discoveryItems.length, hasMoreDiscovery, isLoadingMore]);
 
   // Chargement progressif automatique au défilement continu
   useEffect(() => {
-    if (!hasMore) return;
+    if (!hasMoreDiscovery) return;
     const node = loadMoreRef.current;
     if (!node || typeof IntersectionObserver === 'undefined') return;
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleCount((prev) => prev + BATCH_INCREMENT);
+          void loadMoreDiscovery();
         }
       },
-      { rootMargin: '80px 0px' },
+      { rootMargin: '160px 0px' },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasMore, visibleItems.length]);
+  }, [hasMoreDiscovery, loadMoreDiscovery]);
 
-  // Répartition en 2 colonnes verticales sans saut de cartes lors du chargement progressif
-  const { leftColumnItems, rightColumnItems } = useMemo(() => {
-    const left: typeof visibleItems = [];
-    const right: typeof visibleItems = [];
-    visibleItems.forEach((item, index) => {
-      if (index % 2 === 0) {
-        left.push(item);
-      } else {
-        right.push(item);
-      }
-    });
-    return { leftColumnItems: left, rightColumnItems: right };
-  }, [visibleItems]);
-
-  const renderCard = (item: (typeof visibleItems)[number]) => (
-    <WebShowcaseCard
-      key={item.provider.id}
-      provider={item.provider}
-      promotion={item.promotion}
-      onOpenVideoFullscreen={() =>
-        setFullscreenVideo({
-          provider: item.provider,
-          videoUrl: item.promotion.mediaUrl,
-          posterUrl: item.promotion.posterUrl ?? item.provider.avatarMediaUrl,
-          title: item.promotion.mediaTitle,
-          isPromoted: true,
-        })
-      }
-      onViewProfile={onSelectProvider}
-    />
+  const activePromotedItems = useMemo(
+    () => getActivePromotedShowcase(providers, promotions, new Date()),
+    [providers, promotions],
   );
 
-  const mediaFilterTabs: readonly { id: ShowcaseMediaFilter; label: string }[] = [
-    { id: 'all', label: t.home.filterAll },
-    { id: 'photos', label: t.home.filterPhotos },
-    { id: 'videos', label: t.home.filterVideos },
-  ];
+  const { left: leftDiscovery, right: rightDiscovery } = useMemo(
+    () => splitIntoDiscoveryColumns(discoveryItems),
+    [discoveryItems],
+  );
 
-  const handleClearSearch = () => {
-    setSearchQuery('');
-    setMediaFilter('all');
+  const handleOpenSearch = () => {
+    if (onExploreSearch) {
+      onExploreSearch();
+    } else {
+      onSearchSubmit?.('');
+    }
   };
 
+  const handleEditorialCta = (url: string, item: EditorialItem) => {
+    if (url === '/recherche' || url.startsWith('/recherche?')) {
+      const q = item.isBanner ? '' : item.title;
+      if (onSearchSubmit) {
+        onSearchSubmit(q);
+      } else {
+        onExploreSearch?.();
+      }
+      return;
+    }
+    onExploreSearch?.();
+  };
+
+  const handleOpenDiscoveryTile = (mediaId: string) => {
+    onOpenDiscoveryMedia?.(mediaId);
+  };
+
+  const hasAnyContent = discoveryItems.length > 0 || activePromotedItems.length > 0;
+
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-3 pb-4">
-      <EditorialHomeZone audience="client" />
-      <header className="bg-[#FFFFFF] dark:bg-[#151515] transition-colors">
-        {/* Identité SUNGA unique : logo officiel dans un carré aux coins arrondis de 32 px à côté du nom */}
-        <div className="flex items-center justify-between pb-2">
-          <div className="flex items-center gap-2.5" aria-label="SUNGA">
-            <SungaBrandMark sizePx={32} roundedClass="rounded-lg" />
-            <span className="text-[1.0625rem] font-bold tracking-[0.14em] text-[#151515] dark:text-[#FFFFFF]">
-              SUNGA
-            </span>
-          </div>
+    <div className="mx-auto w-full max-w-2xl space-y-3 pb-6">
+      {/* En-tête minimal : identité SUNGA + icône Recherche dédiée */}
+      <header className="flex items-center justify-between pt-0.5">
+        <div className="flex items-center gap-2.5" aria-label="SUNGA">
+          <SungaBrandMark sizePx={32} roundedClass="rounded-lg" />
+          <span className="text-[1.0625rem] font-extrabold tracking-[0.14em] text-[#151515] dark:text-[#FFFFFF]">
+            SUNGA
+          </span>
         </div>
 
-        {/* Barre de recherche pleine largeur sans troncature */}
-        <div className="flex min-h-[44px] w-full min-w-0 items-center gap-2.5 rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F6F6F6] dark:bg-[#1E1E1E] pl-3.5 pr-1.5 transition-colors focus-within:border-[#FF7A00] focus-within:bg-[#FFFFFF] dark:focus-within:bg-[#242424]">
-          <Search
-            className="h-4 w-4 shrink-0 text-[#6E6E6E] dark:text-[#A3A3A3]"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t.home.searchPlaceholder}
-            aria-label={t.home.searchPlaceholder}
-            className="min-h-[40px] min-w-0 flex-1 bg-transparent text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF] placeholder:text-[#6E6E6E] dark:placeholder:text-[#A3A3A3] focus:outline-none"
-          />
-          {searchQuery.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label={t.home.clearSearch}
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] dark:text-[#FFFFFF] transition-colors hover:bg-[#E5E5E5] dark:hover:bg-[#2E2E2E] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF7A00]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : null}
-        </div>
-
-        {/* Onglets Tous / Photos / Vidéos masqués tant qu'il n'y a aucune publication */}
-        {activePromotedItems.length > 0 ? (
-          <nav
-            aria-label="Filtrer la galerie par format"
-            className="mt-1.5 grid grid-cols-3 items-center border-b border-[#E5E5E5]/70 dark:border-[#2E2E2E]"
-          >
-            {mediaFilterTabs.map((tab) => {
-              const isActive = mediaFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setMediaFilter(tab.id)}
-                  aria-pressed={isActive}
-                  className={`relative flex min-h-[38px] cursor-pointer items-center justify-center text-[0.875rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00] ${
-                    isActive
-                      ? 'font-bold text-[#FF7A00]'
-                      : 'font-medium text-[#151515] dark:text-[#FFFFFF] hover:text-[#FF7A00]'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {isActive ? (
-                    <span
-                      aria-hidden="true"
-                      className="absolute bottom-0 h-[2px] w-10 rounded-full bg-[#FF7A00]"
-                    />
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
-        ) : null}
+        <button
+          type="button"
+          onClick={handleOpenSearch}
+          aria-label="Rechercher"
+          data-testid="home-search-icon-btn"
+          className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00] hover:text-[#FF7A00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+        >
+          <Search className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden="true" />
+        </button>
       </header>
 
+      {/* Carte éditoriale rectangulaire prioritaire + rangée des cercles juste en dessous */}
+      <EditorialHomeZone
+        audience="client"
+        variant="client"
+        onNavigateCta={handleEditorialCta}
+      />
+
+      {/* Grille visuelle SUNGA Discovery (vidéos & photos réelles approuvées) */}
       <SungaLoadBoundary
-        loading={homeState === 'loading'}
+        loading={isLoadingDiscovery}
         mode="screen"
         dataTestId="home-state-loading"
       >
-        {homeState === 'error' ? (
-        <div
-          role="alert"
-          data-testid="home-state-error"
-          className="flex flex-col items-center justify-center px-4 py-16 text-center"
-        >
-          <AlertCircle className="h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
-          <p className="mt-2.5 text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-            {loadError}
-          </p>
-          <button
-            type="button"
-            onClick={() => void loadHomeData()}
-            className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00]"
+        {discoveryError && !hasAnyContent ? (
+          <div
+            role="alert"
+            data-testid="home-state-error"
+            className="flex flex-col items-center justify-center px-4 py-12 text-center"
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{t.ui.retry}</span>
-          </button>
-        </div>
-      ) : null}
-
-      {homeState === 'initial_empty' ? (
-        <div
-          data-testid="home-state-initial"
-          className="flex flex-col items-center justify-center px-4 py-14 text-center"
-        >
-          <ArtisansIllustration />
-          <h2 className="mt-4 text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-            {t.home.title}
-          </h2>
-          <p className="mt-1.5 max-w-xs text-[0.875rem] leading-5 text-[#6E6E6E] dark:text-[#A3A3A3]">
-            {t.home.noResults}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              if (onExploreSearch) {
-                onExploreSearch();
-              } else {
-                onSearchSubmit?.('');
-              }
-            }}
-            className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] px-6 py-2.5 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
-          >
-            {t.nav.search}
-          </button>
-        </div>
-      ) : null}
-
-      {homeState === 'empty_search' ? (
-        <div
-          data-testid="home-state-empty-search"
-          className="flex flex-col items-center justify-center px-4 py-14 text-center"
-        >
-          <Search
-            className="h-6 w-6 text-[#6E6E6E] dark:text-[#A3A3A3]"
-            aria-hidden="true"
-          />
-          <p className="mt-2.5 text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-            {t.home.noResults}
-          </p>
-          <p className="mt-1 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Essayez une autre recherche.
-          </p>
-          <button
-            type="button"
-            onClick={handleClearSearch}
-            className="mt-3.5 inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] px-4 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00]"
-          >
-            {t.home.clearSearch}
-          </button>
-        </div>
-      ) : null}
-
-      {homeState === 'results' ? (
-        <section
-          aria-label="Galerie des prestataires mis en avant"
-          data-testid="discovery-grid"
-        >
-          <div className="grid grid-cols-2 items-start gap-2.5 sm:gap-3">
-            <div className="flex flex-col">{leftColumnItems.map(renderCard)}</div>
-            <div className="flex flex-col">{rightColumnItems.map(renderCard)}</div>
-          </div>
-
-          {hasMore ? (
-            <div
-              ref={loadMoreRef}
-              className="flex flex-col items-center justify-center pt-3"
+            <AlertCircle className="h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
+            <p className="mt-2.5 text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+              {discoveryError}
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadInitialHomeData()}
+              className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00]"
             >
-              <button
-                type="button"
-                onClick={() => setVisibleCount((prev) => prev + BATCH_INCREMENT)}
-                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-5 text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00] hover:text-[#FF7A00]"
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.ui.retry}</span>
+            </button>
+          </div>
+        ) : !hasAnyContent ? (
+          <div
+            data-testid="home-state-initial"
+            className="flex flex-col items-center justify-center px-4 py-12 text-center"
+          >
+            <p className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+              Aucune publication disponible pour le moment
+            </p>
+            <p className="mt-1 max-w-xs text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+              Les photos et vidéos approuvées des prestataires apparaîtront ici.
+            </p>
+            <button
+              type="button"
+              onClick={handleOpenSearch}
+              className="mt-4 inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] px-5 text-[0.875rem] font-bold text-[#FFFFFF] transition-opacity hover:opacity-90"
+            >
+              {t.nav.search}
+            </button>
+          </div>
+        ) : (
+          <section
+            aria-label="SUNGA Discovery"
+            data-testid="discovery-grid"
+            className="space-y-3"
+          >
+            {discoveryItems.length > 0 ? (
+              <div className="grid grid-cols-2 items-start gap-2.5 sm:gap-3">
+                <div className="flex flex-col gap-2.5 sm:gap-3">
+                  {leftDiscovery.map((item, idx) => (
+                    <DiscoveryTile
+                      key={item.media.id}
+                      item={item}
+                      aspectClass={getDiscoveryTileAspectClass('left', idx)}
+                      onOpen={handleOpenDiscoveryTile}
+                    />
+                  ))}
+                </div>
+                <div className="flex flex-col gap-2.5 sm:gap-3">
+                  {rightDiscovery.map((item, idx) => (
+                    <DiscoveryTile
+                      key={item.media.id}
+                      item={item}
+                      aspectClass={getDiscoveryTileAspectClass('right', idx)}
+                      onOpen={handleOpenDiscoveryTile}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {activePromotedItems.length > 0 ? (
+              <div className="grid grid-cols-2 items-start gap-2.5 sm:gap-3">
+                {activePromotedItems.map((item) => (
+                  <WebShowcaseCard
+                    key={item.provider.id}
+                    provider={item.provider}
+                    promotion={item.promotion}
+                    onOpenVideoFullscreen={() =>
+                      setFullscreenVideo({
+                        provider: item.provider,
+                        videoUrl: item.promotion.mediaUrl,
+                        posterUrl:
+                          item.promotion.posterUrl ?? item.provider.avatarMediaUrl,
+                        title: item.promotion.mediaTitle,
+                        isPromoted: true,
+                      })
+                    }
+                    onViewProfile={onSelectProvider}
+                  />
+                ))}
+              </div>
+            ) : null}
+
+            {hasMoreDiscovery ? (
+              <div
+                ref={loadMoreRef}
+                className="flex flex-col items-center justify-center pt-2"
               >
-                {t.home.loadMore} ({remainingCount})
-              </button>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
+                <button
+                  type="button"
+                  disabled={isLoadingMore}
+                  onClick={() => void loadMoreDiscovery()}
+                  className="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-5 text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00] hover:text-[#FF7A00] disabled:opacity-60"
+                >
+                  {isLoadingMore ? 'Chargement…' : t.home.loadMore}
+                </button>
+              </div>
+            ) : null}
+          </section>
+        )}
       </SungaLoadBoundary>
 
       <WebFullscreenVideoModal

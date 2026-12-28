@@ -1,0 +1,25 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Profil SUNGA</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet"><style>
+body{margin:0 auto;max-width:430px;font:500 14px/1.45 Manrope,system-ui,sans-serif;color:#141414;background:#fff}
+button,label{font:700 14px Manrope,sans-serif;color:inherit;border:0;background:#efedeb;border-radius:10px;padding:10px;cursor:pointer;transition:scale .15s}button:active,label:active{scale:.96}[hidden]{display:none!important}
+.cv{height:180px;background:linear-gradient(135deg,#3a332f,#171514);position:relative;background-size:cover;background-position:center}
+.ic{position:absolute;width:36px;height:36px;border-radius:50%;background:#0008;color:#fff;display:grid;place-items:center;padding:0;font-size:17px}
+.av{position:relative;width:118px;height:118px;margin:-59px 0 0 16px}.av div{width:100%;height:100%;border-radius:50%;border:4px solid #fff;box-sizing:border-box;background:#f5780a center/cover;display:grid;place-items:center;font-size:34px;font-weight:800}.av .ic{right:2px;bottom:2px;width:32px;height:32px;border:2px solid #fff;font-size:14px}
+.p{padding:0 16px}h1{font-size:24px;margin:10px 0 0;letter-spacing:-.4px}.g{color:#706a66}.st{display:flex;gap:18px;margin:10px 0 14px}.st b{font-size:16px;margin-right:4px}
+.act{display:flex;gap:8px}.act button{flex:1}.act .o{background:#f5780a}
+.tabs{display:flex;border-bottom:1px solid #e8e5e2;margin-top:16px;position:sticky;top:0;background:#fff}.tabs button{flex:1;background:none;border-radius:0;color:#8a847f;border-bottom:3px solid transparent;padding:14px}.tabs .on{color:#141414;border-color:#f5780a}
+.pane{min-height:420px;animation:in .3s}@keyframes in{from{opacity:0;translate:16px 0}}
+.it{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:8px solid #f3f1ef}.it i{width:48px;height:48px;border-radius:50%;background:#171514;color:#fff;display:grid;place-items:center;font-style:normal;font-weight:800}.it span{flex:1}.it small{display:block;color:#706a66}
+.empty{text-align:center;padding:60px 30px;color:#706a66}
+.sh{position:fixed;left:0;right:0;bottom:0;max-width:430px;margin:auto;background:#fff;border-radius:18px 18px 0 0;padding:16px;box-shadow:0 0 0 100vmax #0007;animation:s .35s;z-index:5}@keyframes s{from{translate:0 100%}}.sh button{display:block;width:100%;margin-top:8px;padding:14px}
+</style>
+<div class="cv" id="cv"><button class="ic" style="left:12px;top:12px" aria-label="Retour">‹</button><button class="ic" style="right:12px;top:12px" aria-label="Paramètres">⚙</button><label class="ic" style="right:12px;bottom:12px" aria-label="Changer la couverture">📷<input type="file" accept="image/*" hidden data-t="cv"></label></div>
+<div class="av"><div id="ph">CC</div><label class="ic" aria-label="Changer la photo">📷<input type="file" accept="image/*" hidden data-t="ph"></label></div>
+<div class="p"><h1>Cayo Katanga Cayo</h1><div class="g">Client · SUNGA</div><div class="st"><span><b>1</b>favori</span><span><b>0</b>avis</span></div>
+<div class="act"><button class="o">✎ Modifier le profil</button><button id="sh">Partager</button></div></div>
+<div class="tabs"><button class="on" data-v="f">Favoris</button><button data-v="a">Avis</button></div>
+<div class="pane" id="f"><div class="it"><i>♥</i><span><b>1 prestataire favori</b><small>Retrouvez-le rapidement</small></span><button>Voir</button></div></div>
+<div class="pane empty" id="a" hidden><b style="color:#141414;font-size:17px">Aucun avis pour le moment</b><br>Vos appréciations apparaîtront ici.</div>
+<div class="sh" id="s" hidden><button>Mon QR code</button><button>Scanner un QR</button><button>Copier le lien</button><button id="x" style="background:none">Fermer</button></div>
+<script>const $=i=>document.getElementById(i),tabs=document.querySelectorAll('.tabs button');tabs.forEach(b=>b.onclick=()=>tabs.forEach(t=>{t.classList.toggle('on',t==b);$(t.dataset.v).hidden=t!=b}));
+document.querySelectorAll('input').forEach(i=>i.onchange=()=>{const f=i.files[0];if(!f)return;const e=$(i.dataset.t);e.style.backgroundImage=`url(${URL.createObjectURL(f)})`;if(i.dataset.t=='ph')e.textContent=''});$('sh').onclick=()=>$('s').hidden=false;$('x').onclick=()=>$('s').hidden=true</script></html>

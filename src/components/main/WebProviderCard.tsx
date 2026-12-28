@@ -32,12 +32,12 @@ export const WebProviderCard: React.FC<WebProviderCardProps> = ({
     !avatarLoadError && isSafeAvatarSrc(provider.avatarMediaUrl);
 
   return (
-    <article className="flex flex-col justify-between rounded-[20px] border-[1.5px] border-[#E5E5E5] bg-[#FFFFFF] p-4 shadow-[0_6px_18px_rgba(0,0,0,0.06)] transition-colors hover:border-[#FF7A00]">
+    <article className="flex flex-col justify-between rounded-[20px] border-[1.5px] border-[#E5E5E5] bg-[#FFFFFF] p-4 shadow-[0_6px_18px_rgba(0,0,0,0.06)] transition-colors hover:border-[#FF7A00] dark:border-[#2E2E2E] dark:bg-[#1E1E1E]">
       <div>
         <div className="flex items-start gap-3.5">
           {/* Avatar réel ou initiales */}
           <div
-            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-2xl border-[1.5px] border-[#E5E5E5] text-[1.125rem] font-bold text-[#FFFFFF]"
+            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-2xl border-[1.5px] border-[#E5E5E5] text-[1.125rem] font-bold text-[#FFFFFF] dark:border-[#2E2E2E]"
             style={{ backgroundColor: showAvatarImage ? '#F6F6F6' : provider.accentShade }}
           >
             {showAvatarImage ? (
@@ -63,8 +63,8 @@ export const WebProviderCard: React.FC<WebProviderCardProps> = ({
             <p className="mt-0.5 text-[0.9375rem] font-bold text-[#FF7A00]">
               {provider.profession}
             </p>
-            <p className="mt-1 flex items-center gap-1.5 text-[0.9375rem] text-[#4A4A4A]">
-              <MapPin className="h-4 w-4 shrink-0 text-[#6E6E6E]" aria-hidden="true" />
+            <p className="mt-1 flex items-center gap-1.5 text-[0.9375rem] text-[#4A4A4A] dark:text-[#BDBDBD]">
+              <MapPin className="h-4 w-4 shrink-0 text-[#6E6E6E] dark:text-[#9E9E9E]" aria-hidden="true" />
               <span>
                 {[provider.commune, provider.quartier].filter(Boolean).join(' · ') || 'Localisation non précisée'}
               </span>
@@ -73,11 +73,11 @@ export const WebProviderCard: React.FC<WebProviderCardProps> = ({
         </div>
 
         {/* Note & disponibilité */}
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-y border-[#E5E5E5] py-3 text-[0.9375rem]">
-          <div className="flex items-center gap-1.5 font-medium text-[#151515]">
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-y border-[#E5E5E5] py-3 text-[0.9375rem] dark:border-[#2E2E2E]">
+          <div className="flex items-center gap-1.5 font-medium text-[#151515] dark:text-[#FFFFFF]">
             <Star className="h-4 w-4 fill-[#FF7A00] text-[#FF7A00]" aria-hidden="true" />
             {provider.hasRating === false || provider.reviewCount === 0 ? (
-              <span className="font-normal text-[#4A4A4A]">Aucun avis</span>
+              <span className="font-normal text-[#4A4A4A] dark:text-[#BDBDBD]">Aucun avis</span>
             ) : (
               <>
                 <span>{provider.rating.toFixed(1)}</span>

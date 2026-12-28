@@ -32,16 +32,16 @@ const CardMetadataFooter: React.FC<{
     type="button"
     onClick={() => onViewProfile(provider)}
     aria-label={`Ouvrir le profil de ${provider.fullName}`}
-    className="w-full cursor-pointer px-2.5 pb-2.5 pt-2 text-left transition-colors hover:bg-[#F6F6F6]/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00]"
+    className="w-full cursor-pointer px-2.5 pb-2.5 pt-2 text-left transition-colors hover:bg-[#F6F6F6]/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00] dark:hover:bg-[#262626]/70"
   >
-    <h3 className="truncate text-[0.9375rem] font-bold leading-snug text-[#151515]">
+    <h3 className="truncate text-[0.9375rem] font-bold leading-snug text-[#151515] dark:text-[#FFFFFF]">
       {provider.fullName}
     </h3>
     <p className="mt-0.5 truncate text-[0.8125rem] font-bold leading-tight text-[#FF7A00]">
       {provider.profession}
     </p>
-    <p className="mt-1 flex items-center gap-1 text-[0.75rem] font-medium text-[#6E6E6E]">
-      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#6E6E6E]" aria-hidden="true" />
+    <p className="mt-1 flex items-center gap-1 text-[0.75rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
+      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#6E6E6E] dark:text-[#A3A3A3]" aria-hidden="true" />
       <span className="truncate">
         {provider.commune} · {provider.quartier}
       </span>
@@ -63,7 +63,7 @@ export const WebShowcasePhotoCard: React.FC<VerticalCardBaseProps> = ({
     <article
       data-testid={`showcase-card-${provider.id}`}
       data-media-kind="photo"
-      className="mb-2.5 break-inside-avoid overflow-hidden rounded-xl border border-[#E5E5E5] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-colors hover:border-[#FF7A00]"
+      className="mb-2.5 break-inside-avoid overflow-hidden rounded-xl border border-[#E5E5E5] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-colors hover:border-[#FF7A00] dark:border-[#2E2E2E] dark:bg-[#1E1E1E]"
     >
       <button
         type="button"
@@ -107,7 +107,7 @@ export const WebShowcaseVideoCard: React.FC<WebShowcaseVideoCardProps> = ({
     <article
       data-testid={`showcase-card-${provider.id}`}
       data-media-kind="video"
-      className="mb-2.5 break-inside-avoid overflow-hidden rounded-xl border border-[#E5E5E5] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-colors hover:border-[#FF7A00]"
+      className="mb-2.5 break-inside-avoid overflow-hidden rounded-xl border border-[#E5E5E5] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-colors hover:border-[#FF7A00] dark:border-[#2E2E2E] dark:bg-[#1E1E1E]"
     >
       <div className="relative w-full">
         <button

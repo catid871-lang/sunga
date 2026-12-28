@@ -86,11 +86,16 @@ export async function updateClientPersonalProfile(params: {
     return { success: false, error: 'Client Supabase indisponible.' };
   }
 
+  const phoneDigits = params.profile.phoneDigits.replace(/\D/g, '');
+  const dialClean = params.profile.dialCode.trim().replace(/[^\d+]/g, '') || '+243';
+  const phoneE164 = phoneDigits ? `${dialClean.startsWith('+') ? dialClean : `+${dialClean}`}${phoneDigits}` : null;
+
   const { error } = await client
     .from('profiles')
     .update({
       first_name: params.profile.firstName.trim(),
       last_name: params.profile.lastName.trim(),
+      phone_e164: phoneE164,
       commune: params.profile.commune.trim(),
       neighborhood: params.profile.quartier.trim() || null,
       preferred_language: params.profile.preferredLanguage ?? 'fr',

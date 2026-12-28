@@ -4,8 +4,10 @@ import {
   buildChatAttachmentObjectPath,
   CHAT_STORAGE_BUCKET,
   isForbiddenChatPublicUrl,
+  isSafePreviewableImageAttachment,
   isValidChatAttachmentObjectPath,
   MAX_REMOTE_CHAT_FILE_SIZE_BYTES,
+  resolveStorageUploadContentType,
   validateRemoteChatFile,
 } from '../chat/chatAttachmentUtils';
 import {
@@ -577,12 +579,18 @@ test('Phase 2.3 (local unit): paginates messages cleanly, deduplicates, and reso
   assert.equal(applyRealtimeMessageInsert(merged, merged[1]).length, 3);
 });
 
-test('Phase 2.3 (local unit): validates private sunga-chat-files attachments, cleans orphan files on DB failure, and forbids public URLs', async () => {
-  assert.equal(MAX_REMOTE_CHAT_FILE_SIZE_BYTES, 50 * 1024 * 1024);
-  assert.equal(validateRemoteChatFile({ name: 'xss.html', size: 100, type: 'text/html' }).valid, false);
-  assert.equal(validateRemoteChatFile({ name: 'vec.svg', size: 100, type: 'image/svg+xml' }).valid, false);
-  assert.equal(validateRemoteChatFile({ name: 'big.mp4', size: 51 * 1024 * 1024, type: 'video/mp4' }).valid, false);
+test('Phase 2.3 (local unit): validates private sunga-chat-files attachments (250 Mo, allowed_mime_types: null), cleans orphan files on DB failure, and forbids public URLs', async () => {
+  assert.equal(MAX_REMOTE_CHAT_FILE_SIZE_BYTES, 250 * 1024 * 1024);
+  const htmlCheck = validateRemoteChatFile({ name: 'xss.html', size: 100, type: 'text/html' });
+  assert.equal(htmlCheck.valid, true);
+  assert.equal(htmlCheck.uploadContentType, 'application/octet-stream');
+  assert.equal(resolveStorageUploadContentType('image/svg+xml', 'vec.svg'), 'application/octet-stream');
+  assert.equal(isSafePreviewableImageAttachment({ kind: 'code', mimeType: 'image/svg+xml', name: 'vec.svg' }), false);
+  assert.equal(validateRemoteChatFile({ name: 'big.mp4', size: 251 * 1024 * 1024, type: 'video/mp4' }).valid, false);
   assert.equal(validateRemoteChatFile({ name: 'devis.pdf', size: 12000, type: 'application/pdf' }).valid, true);
+  assert.equal(validateRemoteChatFile({ name: 'backup.zip', size: 12000, type: 'application/zip' }).valid, true);
+  assert.equal(validateRemoteChatFile({ name: 'schema.sql', size: 4200, type: 'application/sql' }).valid, true);
+  assert.equal(validateRemoteChatFile({ name: 'unknown.xbin', size: 512, type: '' }).valid, true);
 
   const pathRes = buildChatAttachmentObjectPath(CONV_1, USER_A, 'Devis Plomberie?.pdf', 'sfx1');
   assert.equal(pathRes.objectPath, `${CONV_1}/${USER_A}/sfx1_Devis_Plomberie.pdf`);
@@ -595,22 +603,26 @@ test('Phase 2.3 (local unit): validates private sunga-chat-files attachments, cl
     true,
   );
 
-  // Direct attachment upload is strictly disabled pending secure OCR pipeline
-  const mockBlocked = createInMemorySupabaseClient();
-  const adapterBlocked = createSupabaseChatAdapter(() => mockBlocked.client);
+  // Secure attachment upload is re-enabled via private sunga-chat-files + message_attachments
+  assert.equal(SUPABASE_CHAT_ADAPTER_CAPABILITIES.supportsAttachments, true);
+  assert.equal(SUPABASE_CHAT_ADAPTER_CAPABILITIES.supportsSignedUrls, true);
+
+  // Orphan Storage file must be cleaned up if message_attachments INSERT fails
+  const mockMetaFail = createInMemorySupabaseClient({
+    insertAttachmentError: { message: 'metadata insert failed', code: '42501' },
+  });
+  const adapterMetaFail = createSupabaseChatAdapter(() => mockMetaFail.client);
   const file = new File(['hello'], 'devis.pdf', { type: 'application/pdf' });
-  const blockedRes = await adapterBlocked.sendMessage({
+  const metaFailRes = await adapterMetaFail.sendMessage({
     conversationId: CONV_1,
     senderId: USER_A,
     body: 'Avec devis',
     files: [file],
   });
-  assert.equal(blockedRes.success, false);
-  assert.equal(blockedRes.errorCode, 'ATTACHMENTS_TEMPORARILY_DISABLED');
-  assert.equal(mockBlocked.uploadedFiles.size, 0);
-  assert.equal(mockBlocked.rpcCalls.length, 0);
-  assert.equal(SUPABASE_CHAT_ADAPTER_CAPABILITIES.supportsAttachments, false);
-  assert.equal(SUPABASE_CHAT_ADAPTER_CAPABILITIES.supportsSignedUrls, true);
+  assert.equal(metaFailRes.success, false);
+  assert.equal(metaFailRes.errorCode, 'PERMISSION_DENIED');
+  assert.equal(mockMetaFail.removedPaths.length, 1);
+  assert.equal(mockMetaFail.uploadedFiles.size, 0);
 
   // Reject public URL returned from signing
   const mockPublic = createInMemorySupabaseClient({
@@ -1178,7 +1190,8 @@ test('Pre-test verification (local unit): resolves provider avatarUrl from publi
   const providerAdapter = createSupabaseChatAdapter(() => providerSeeingClient);
   const asProviderRes = await providerAdapter.loadConversations({ currentUserId: USER_B });
   assert.equal(asProviderRes.success, true);
-  assert.equal(asProviderRes.data?.[0].participantName, 'Utilisateur SUNGA');
+  assert.equal(asProviderRes.data?.[0].participantName, 'Contact');
+  assert.notEqual(asProviderRes.data?.[0].participantName, 'Utilisateur SUNGA');
   assert.equal(asProviderRes.data?.[0].participantRole, '');
 
   // 2. Actionable error classification for RPC, JWT PGRST301, and mobile Safari network failures

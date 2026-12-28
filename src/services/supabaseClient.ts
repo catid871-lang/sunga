@@ -872,7 +872,10 @@ export async function confirmEmailFromCallback(
 export async function signOutSupabase(): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;
-  await client.auth.signOut();
+  const { error } = await client.auth.signOut();
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 export function mapSupabaseAuthError(rawMessage: string): string {

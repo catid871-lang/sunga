@@ -336,7 +336,7 @@ export const SYSTEM_STATE_CATALOG: Readonly<
     isBlocking: true,
     integrationLevel: 'functional',
     triggerDescription:
-      'Taille du fichier supérieure à la limite autorisée (25 Mo local / 50 Mo distant chat).',
+      'Taille du fichier supérieure à la limite autorisée (250 Mo max dans le chat).',
     dataSource: 'chatAttachmentUtils.ts (MAX_CHAT_FILE_SIZE_BYTES / MAX_REMOTE_CHAT_FILE_SIZE_BYTES)',
     locationHint: 'Chat (validation de pièce jointe) + classificateur global',
   },
@@ -353,9 +353,9 @@ export const SYSTEM_STATE_CATALOG: Readonly<
     isBlocking: true,
     integrationLevel: 'functional',
     triggerDescription:
-      'Extension interdite ou type MIME absent de la liste blanche autorisée.',
-    dataSource: 'chatAttachmentUtils.ts (FORBIDDEN_EXTENSIONS / ALLOWED_REMOTE_CHAT_MIME_TYPES)',
-    locationHint: 'Chat (validation de pièce jointe) + classificateur global',
+      'Format non pris en charge pour le téléversement média strict (ex. catalogue/vidéo).',
+    dataSource: 'videoValidation.ts / médias prestataire',
+    locationHint: 'Validation média + classificateur global',
   },
   invalid_credentials: {
     id: 'invalid_credentials',

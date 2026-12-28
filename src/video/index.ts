@@ -10,3 +10,5 @@ export * from './ProviderRealisationsScreen';
 export * from './DiscoverVideoFeed';
 export * from './TikTokVideoPlayer';
 export * from './TopRatedProvidersScreen';
+export * from './hashtagUtils';
+export * from './hashtagService';

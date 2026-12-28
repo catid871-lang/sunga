@@ -83,13 +83,24 @@ export interface SetLanguageOptions {
   skipRemoteSync?: boolean;
 }
 
-export type RemoteLanguageSyncHandler = (code: string) => void | Promise<void>;
+export interface LanguageSyncOutcome {
+  savedLocally: boolean;
+  syncedToServer: boolean;
+  error?: string;
+}
+
+export type RemoteLanguageSyncHandler = (
+  code: string,
+) => void | LanguageSyncOutcome | Promise<void | LanguageSyncOutcome>;
 
 interface I18nContextValue {
   language: string;
   meta: LanguageMeta;
   t: SungaTranslations;
-  setLanguage: (code: string, options?: SetLanguageOptions) => Promise<void>;
+  setLanguage: (
+    code: string,
+    options?: SetLanguageOptions,
+  ) => Promise<LanguageSyncOutcome>;
   registerRemoteSyncHandler: (handler: RemoteLanguageSyncHandler | null) => void;
   languages: readonly LanguageMeta[];
   isRTL: boolean;
@@ -106,7 +117,7 @@ const I18nContext = createContext<I18nContextValue>({
   language: 'fr',
   meta: getLanguageMeta('fr'),
   t: DEFAULT_FR,
-  setLanguage: async () => {},
+  setLanguage: async () => ({ savedLocally: false, syncedToServer: false }),
   registerRemoteSyncHandler: () => {},
   languages: SUNGA_LANGUAGES,
   isRTL: false,
@@ -163,23 +174,42 @@ export const SungaI18nProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const changeLanguage = useCallback(
-    async (nextCode: string, options?: SetLanguageOptions) => {
+    async (
+      nextCode: string,
+      options?: SetLanguageOptions,
+    ): Promise<LanguageSyncOutcome> => {
       const normalized = SUNGA_TRANSLATION_RESOURCES[nextCode]
         ? nextCode
         : normalizeLanguageCode(nextCode);
       if (!SUNGA_TRANSLATION_RESOURCES[normalized]) {
         console.warn(`[i18n] Langue non supportée: ${nextCode}`);
-        return;
+        return {
+          savedLocally: false,
+          syncedToServer: false,
+          error: 'unsupported_language',
+        };
       }
       setLanguageState(normalized);
       await saveLanguage(normalized);
       if (!options?.skipRemoteSync && remoteSyncRef.current) {
         try {
-          await remoteSyncRef.current(normalized);
-        } catch {
-          // La préférence reste enregistrée localement même si la synchro réseau échoue.
+          const remoteResult = await remoteSyncRef.current(normalized);
+          if (remoteResult && typeof remoteResult === 'object') {
+            return {
+              savedLocally: true,
+              syncedToServer: Boolean(remoteResult.syncedToServer),
+              error: remoteResult.error,
+            };
+          }
+        } catch (err) {
+          return {
+            savedLocally: true,
+            syncedToServer: false,
+            error: err instanceof Error ? err.message : String(err),
+          };
         }
       }
+      return { savedLocally: true, syncedToServer: false };
     },
     [],
   );

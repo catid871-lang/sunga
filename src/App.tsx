@@ -39,12 +39,14 @@ import {
 import {
   addLocalClientReview,
   appendDemoMessage,
+  applyLocalArchivedPreferences,
   archiveConversation,
   deleteConversation,
   INITIAL_SEARCH_FILTERS,
   LocalClientReview,
   markConversationAsRead,
   openOrCreateProviderConversation,
+  persistLocalArchivedConversationPreference,
   ProviderSearchFilters,
   toggleConversationMute,
   toggleFavoriteProviderId,
@@ -59,12 +61,15 @@ import {
   createChatApplicationService,
   createSupabaseChatAdapter,
   createSupabaseChatRealtimeAdapter,
+  isSafePreviewableImageAttachment,
+  isSafePreviewableVideoAttachment,
   isValidChatAttachmentObjectPath,
   localDemoChatAdapter,
   mergeMessageTranslations,
   mergePaginatedMessages,
   MessageTranslationMap,
   normalizeTargetLanguage,
+  SendMessageInput,
   SupabaseChatClientLike,
   SungaGuardSendOutcome,
   SungaGuardSuspensionInfo,
@@ -369,8 +374,18 @@ function AppContent() {
       );
       const { authUserId, isVisitor } = profileSyncRef.current;
       if (authUserId && !isVisitor) {
-        await persistPreferredLanguageToSupabase(authUserId, code);
+        const res = await persistPreferredLanguageToSupabase(authUserId, code);
+        return {
+          savedLocally: true,
+          syncedToServer: res.success,
+          error: res.error,
+        };
       }
+      return {
+        savedLocally: true,
+        syncedToServer: false,
+        error: 'non_authenticated',
+      };
     });
     return () => registerRemoteSyncHandler(null);
   }, [registerRemoteSyncHandler]);
@@ -438,8 +453,6 @@ function AppContent() {
         settings: t.nav.settings,
       };
       document.title = `SUNGA Prestataire — ${providerTitles[providerRoute]}`;
-    } else if (clientRoute === 'settings' && isMissionsOpen) {
-      document.title = 'SUNGA — Mes missions';
     } else {
       const navLabel = (t.nav as Record<string, string>)[clientRoute] ?? 'SUNGA';
       document.title = `SUNGA — ${navLabel}`;
@@ -526,7 +539,7 @@ function AppContent() {
       });
       if (res.success && res.data) {
         lastRemoteSyncRef.current = Date.now();
-        setConversations(res.data);
+        setConversations(applyLocalArchivedPreferences(res.data, profile.authUserId));
       } else {
         setConversations([]);
         setChatLoadError(res.error || 'Impossible de charger vos conversations.');
@@ -552,7 +565,7 @@ function AppContent() {
           if (!active) return;
           if (res.success && res.data) {
             lastRemoteSyncRef.current = Date.now();
-            setConversations(res.data);
+            setConversations(applyLocalArchivedPreferences(res.data, profile.authUserId));
           } else {
             // Aucun fallback silencieux vers DEMO_CONVERSATIONS en mode Supabase.
             setConversations([]);
@@ -598,7 +611,7 @@ function AppContent() {
         if (!active) return;
         if (res.success && res.data) {
           lastRemoteSyncRef.current = Date.now();
-          setConversations(res.data);
+          setConversations(applyLocalArchivedPreferences(res.data, profile.authUserId));
           setChatLoadError(null);
         } else if (res.error) {
           setChatActionError(res.error);
@@ -700,7 +713,12 @@ function AppContent() {
                                   ...att,
                                   signedUrl,
                                   signedUrlExpiresAt: expiresAt,
-                                  previewUrl: signedUrl,
+                                  previewUrl:
+                                    isSafePreviewableImageAttachment(att) ||
+                                    isSafePreviewableVideoAttachment(att) ||
+                                    att.kind === 'audio'
+                                      ? signedUrl
+                                      : undefined,
                                 }
                               : att,
                           ),
@@ -1364,6 +1382,10 @@ function AppContent() {
     replyTo?: ChatReplyPreview | null,
     rawFiles?: readonly File[],
     clientRequestId?: string,
+    sendOptions?: Pick<
+      SendMessageInput,
+      'signal' | 'onUploadProgress' | 'resumeUploads' | 'onUploadCheckpoint'
+    >,
   ): Promise<SungaGuardSendOutcome | void> => {
     if (isRemoteChatMode && profile.authUserId) {
       setChatActionError(null);
@@ -1375,6 +1397,10 @@ function AppContent() {
         replyTo: replyTo?.id ?? null,
         replyPreview: replyTo ?? null,
         files: rawFiles,
+        signal: sendOptions?.signal,
+        onUploadProgress: sendOptions?.onUploadProgress,
+        resumeUploads: sendOptions?.resumeUploads,
+        onUploadCheckpoint: sendOptions?.onUploadCheckpoint,
       });
 
       const resolvedRequestId = res.clientRequestId ?? clientRequestId ?? '';
@@ -1431,6 +1457,15 @@ function AppContent() {
         };
       }
 
+      if (res.errorCode === 'CANCELLED') {
+        return {
+          status: 'technical_error',
+          error: res.error || 'Envoi annulé.',
+          errorCode: 'CANCELLED',
+          clientRequestId: resolvedRequestId,
+        };
+      }
+
       // Erreur technique ou fonctionnalité temporairement désactivée :
       // ne jamais compter comme une infraction SUNGA GUARD.
       const errMsg = res.error || 'Erreur technique lors de l’envoi du message.';
@@ -1482,7 +1517,17 @@ function AppContent() {
               ...msg,
               attachments: msg.attachments?.map((att) =>
                 att.id === attachment.id
-                  ? { ...att, signedUrl, signedUrlExpiresAt: expiresAt, previewUrl: signedUrl }
+                  ? {
+                      ...att,
+                      signedUrl,
+                      signedUrlExpiresAt: expiresAt,
+                      previewUrl:
+                        isSafePreviewableImageAttachment(att) ||
+                        isSafePreviewableVideoAttachment(att) ||
+                        att.kind === 'audio'
+                          ? signedUrl
+                          : undefined,
+                    }
                   : att,
               ),
             })),
@@ -1596,15 +1641,22 @@ function AppContent() {
 
       const enriched = loadedRes.data.map((conv) => {
         if (conv.id !== conversationId) return conv;
+        const lowerName = conv.participantName.trim().toLowerCase();
+        const isPlaceholder =
+          !lowerName ||
+          lowerName === 'utilisateur sunga' ||
+          lowerName === 'contact' ||
+          lowerName === 'client' ||
+          lowerName === 'prestataire';
         return {
           ...conv,
           participantUserId: resolved.userId,
-          participantName:
-            conv.participantName === 'Utilisateur SUNGA'
-              ? resolved.fullName
-              : conv.participantName,
+          participantName: isPlaceholder ? resolved.fullName : conv.participantName,
           participantRole: conv.participantRole || roleLabel,
-          initials: conv.initials === 'US' ? resolved.initials : conv.initials,
+          initials:
+            conv.initials === 'US' || conv.initials === 'CT' || isPlaceholder
+              ? resolved.initials
+              : conv.initials,
         };
       });
 
@@ -1647,18 +1699,8 @@ function AppContent() {
     return { success: true };
   };
 
-  const openClientMissions = (missionId?: string) => {
-    if (effectiveRole === 'provider') return;
-    setActiveConversationId(null);
-    setActiveRole('client');
-    if (missionId) {
-      setPendingOpenMissionId(missionId);
-    }
-    setIsMissionsOpen(true);
-    setClientRoute('settings');
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+  const openClientMissions = (_missionId?: string) => {
+    // Missions côté client supprimées de l'interface (données et espace prestataire conservés).
   };
 
   const handleClientUpdateProfile = (next: UserProfileState) => {
@@ -1881,7 +1923,9 @@ function AppContent() {
             setConversations((prev) => markConversationAsRead(prev, id));
           }}
           onToggleArchive={(id, archived) => {
-            if (isRemoteChatMode) return;
+            if (isRemoteChatMode && profile.authUserId) {
+              persistLocalArchivedConversationPreference(profile.authUserId, id, archived);
+            }
             setConversations((prev) => archiveConversation(prev, id, archived));
             if (archived && activeConversationId === id) {
               setActiveConversationId(null);
@@ -1934,7 +1978,7 @@ function AppContent() {
           onClearInitialMission={() => setPendingOpenMissionId(null)}
           providerParticipant={activeParticipant}
           onUpdateProfile={handleProviderUpdateProfile}
-          onSignOut={() => void handleSignOut()}
+          onSignOut={handleSignOut}
           onStartDirectChatFromQr={handleStartDirectChatFromQr}
             toastMessage={toastMessage}
             onClearToast={clearToast}
@@ -2006,7 +2050,9 @@ function AppContent() {
           setConversations((prev) => markConversationAsRead(prev, id));
         }}
         onToggleArchive={(id, archived) => {
-          if (isRemoteChatMode) return;
+          if (isRemoteChatMode && profile.authUserId) {
+            persistLocalArchivedConversationPreference(profile.authUserId, id, archived);
+          }
           setConversations((prev) => archiveConversation(prev, id, archived));
           if (archived && activeConversationId === id) {
             setActiveConversationId(null);
@@ -2053,7 +2099,7 @@ function AppContent() {
         }
         unreadChatCount={unreadChatCount}
         onUpdateProfile={handleClientUpdateProfile}
-        onSignOut={() => void handleSignOut()}
+        onSignOut={handleSignOut}
         onNavigateToLogin={() => {
           setProfile((prev) => ({ ...prev, isVisitor: false }));
           setRoleResolutionPhase('unauthenticated');

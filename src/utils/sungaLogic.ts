@@ -332,6 +332,62 @@ export function archiveConversation(
   );
 }
 
+const ARCHIVED_CONVERSATIONS_STORAGE_PREFIX = '@sunga_archived_convs_v1:';
+
+export function loadLocalArchivedConversationIds(userId: string): Set<string> {
+  if (!userId || typeof window === 'undefined' || !window.localStorage) {
+    return new Set();
+  }
+  try {
+    const raw = window.localStorage.getItem(`${ARCHIVED_CONVERSATIONS_STORAGE_PREFIX}${userId}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((id): id is string => typeof id === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function persistLocalArchivedConversationPreference(
+  userId: string,
+  conversationId: string,
+  archived: boolean,
+): void {
+  if (!userId || !conversationId || typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
+  const current = loadLocalArchivedConversationIds(userId);
+  if (archived) {
+    current.add(conversationId);
+  } else {
+    current.delete(conversationId);
+  }
+  try {
+    window.localStorage.setItem(
+      `${ARCHIVED_CONVERSATIONS_STORAGE_PREFIX}${userId}`,
+      JSON.stringify(Array.from(current)),
+    );
+  } catch {
+    // Stockage local indisponible
+  }
+}
+
+export function applyLocalArchivedPreferences(
+  conversations: readonly DemoConversation[],
+  userId?: string | null,
+): DemoConversation[] {
+  if (!userId) return [...conversations];
+  const archivedIds = loadLocalArchivedConversationIds(userId);
+  if (archivedIds.size === 0) return [...conversations];
+  return conversations.map((conv) =>
+    archivedIds.has(conv.id)
+      ? { ...conv, isArchived: true, unreadCount: 0 }
+      : conv,
+  );
+}
+
 export type MessagesScreenState =
   | 'loading'
   | 'error'
@@ -390,6 +446,8 @@ const ATTACHMENT_KIND_PREVIEW_LABELS: Record<
   pdf: 'Document PDF',
   audio: 'Fichier audio',
   word: 'Document',
+  archive: 'Archive',
+  code: 'Fichier code',
   file: 'Pièce jointe',
 };
 
@@ -400,6 +458,8 @@ function inferAttachmentLabelFromLegacySummary(rawSummary: string): string {
   if (/\.pdf\b/.test(lower)) return 'Document PDF';
   if (/\.(mp3|wav|m4a|ogg|aac)\b/.test(lower)) return 'Fichier audio';
   if (/\.(docx?|odt)\b/.test(lower)) return 'Document';
+  if (/\.(zip|rar|7z|tar|gz)\b/.test(lower)) return 'Archive';
+  if (/\.(html?|svg|css|jsx?|tsx?|sql|json)\b/.test(lower)) return 'Fichier code';
   return 'Pièce jointe';
 }
 

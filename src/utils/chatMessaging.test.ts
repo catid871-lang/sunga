@@ -5,6 +5,7 @@ import {
   formatFileSize,
   validateChatFileSelection,
 } from '../chat/chatAttachmentUtils';
+import { getConversationListOutboundStatus } from '../chat/chatRules';
 import { ChatAttachment } from '../chat/chatTypes';
 import {
   extractPersistedChatState,
@@ -428,3 +429,46 @@ test('Conversation refinement: availability, draft validation, and composer auto
   assert.equal(computeComposerTextareaHeight(68.4), 69);
   assert.equal(computeComposerTextareaHeight(180), 112);
 });
+
+test('Messages refinement: getConversationListOutboundStatus returns send status only when last message is from me', () => {
+  assert.equal(
+    getConversationListOutboundStatus({
+      messages: [
+        { id: '1', sender: 'me', text: 'Bonjour', timestamp: '10:00', deliveryStatus: 'read_by_peer' },
+        { id: '2', sender: 'them', text: 'Oui bonjour !', timestamp: '10:01' },
+      ],
+    }),
+    null,
+  );
+
+  assert.equal(getConversationListOutboundStatus({ messages: [] }), null);
+
+  assert.deepEqual(
+    getConversationListOutboundStatus({
+      messages: [{ id: '1', sender: 'me', text: 'Envoi', timestamp: '10:00', deliveryStatus: 'sending' }],
+    }),
+    { label: 'Envoi…', tone: 'muted' },
+  );
+
+  assert.deepEqual(
+    getConversationListOutboundStatus({
+      messages: [{ id: '1', sender: 'me', text: 'Envoyé', timestamp: '10:00', deliveryStatus: 'sent_server' }],
+    }),
+    { label: 'Envoyé', tone: 'muted' },
+  );
+
+  assert.deepEqual(
+    getConversationListOutboundStatus({
+      messages: [{ id: '1', sender: 'me', text: 'Lu', timestamp: '10:00', deliveryStatus: 'read_by_peer' }],
+    }),
+    { label: 'Lu', tone: 'read' },
+  );
+
+  assert.deepEqual(
+    getConversationListOutboundStatus({
+      messages: [{ id: '1', sender: 'me', text: 'Échec', timestamp: '10:00', deliveryStatus: 'failed' }],
+    }),
+    { label: 'Échec', tone: 'failed' },
+  );
+});
+

@@ -1,13 +1,24 @@
 import { ChatMessage, DemoConversation } from '../data/sungaMockData';
-import { getSungaAvatarPublicUrl } from '../services/supabaseClient';
+import {
+  getSungaAvatarPublicUrl,
+  getSupabaseAnonKey,
+  getSupabaseUrl,
+} from '../services/supabaseClient';
 import { PUBLIC_PROFILE_SELECT_COLUMNS } from '../services/providerService';
 import { isVerificationBadgeValid } from '../utils/sungaLogic';
 import {
+  buildChatAttachmentObjectPath,
   CHAT_SIGNED_URL_TTL_SECONDS,
   CHAT_STORAGE_BUCKET,
+  CHAT_TUS_CHUNK_SIZE_BYTES,
+  CHAT_TUS_UPLOAD_THRESHOLD_BYTES,
   classifyAttachmentKind,
   isForbiddenChatPublicUrl,
+  isSafePreviewableImageAttachment,
+  isSafePreviewableVideoAttachment,
   isValidChatAttachmentObjectPath,
+  MAX_REMOTE_CHAT_FILE_SIZE_BYTES,
+  validateRemoteChatFile,
 } from './chatAttachmentUtils';
 import {
   CHAT_REALTIME_PUBLICATION,
@@ -18,6 +29,7 @@ import {
   computeUnreadCountFromLastRead,
   DEFAULT_CHAT_PAGE_SIZE,
   formatIsoToShortTime,
+  isUnresolvedParticipantPlaceholder,
   isValidUuid,
   mergePaginatedMessages,
   normalizeChatPageLimit,
@@ -32,6 +44,7 @@ import {
   ChatOperationResult,
   ChatPaginatedMessagesResult,
   ChatServiceAdapter,
+  ChatStagedUploadResumeEntry,
   CreateDirectConversationInput,
   LoadMessagesInput,
   LoadMessageTranslationsInput,
@@ -44,7 +57,6 @@ import {
   SupabaseMessageTranslationRow,
 } from './chatTypes';
 import {
-  CHAT_DIRECT_UPLOAD_DISABLED_MESSAGE,
   createClientRequestId,
   parseSubmitGuardedMessageResponse,
 } from './sungaGuard';
@@ -58,12 +70,6 @@ import { mergeMessageTranslations, normalizeTargetLanguage } from './sungaLingua
 /**
  * Contrat d'intégration strictement aligné sur le schéma Supabase distant confirmé
  * (projet esmgbldyqkyqusyvdpdt — eu-west-1 — PostgreSQL 17.12).
- *
- * État distant vérifié (Phase 2.3.3) :
- * - Les 4 tables messagerie sont dans `supabase_realtime` avec `REPLICA IDENTITY FULL`.
- * - Privilèges `anon` et `TRUNCATE` pour `authenticated` révoqués.
- * - `public.create_direct_conversation(uuid)` appelle `app_private.create_direct_conversation(uuid)` (EXECUTE `authenticated`).
- * - Politique de mise à jour personnelle sur `conversation_members` active.
  */
 export const CHAT_SCHEMA_CONTRACT = {
   rpcSchema: 'public',
@@ -79,10 +85,11 @@ export const CHAT_SCHEMA_CONTRACT = {
     createDirectConversation: 'create_direct_conversation',
     isConversationMember: 'is_conversation_member',
     submitGuardedMessage: 'submit_guarded_message',
+    getChatContactProfiles: 'get_chat_contact_profiles',
     getConversationParticipants: 'get_conversation_participants',
   },
   storageBucket: CHAT_STORAGE_BUCKET,
-  maxFileSizeBytes: 50 * 1024 * 1024,
+  maxFileSizeBytes: MAX_REMOTE_CHAT_FILE_SIZE_BYTES,
   objectPathPattern: '{conversation_id}/{user_id}/{filename}',
 } as const;
 
@@ -95,14 +102,10 @@ export const SUPABASE_CHAT_ADAPTER_CAPABILITIES: ChatAdapterCapabilities = {
   supportsPagination: true,
   supportsReplies: true,
   supportsReadReceipts: true,
-  // Colonne delivered_at absente du schéma distant confirmé.
   supportsDeliveryReceipts: false,
-  // Envoi direct de fichiers désactivé côté frontend en attente du pipeline OCR/sécurité backend.
-  supportsAttachments: false,
-  // Lecture des pièces jointes autorisées existantes via URL signées conservée.
+  supportsAttachments: true,
   supportsSignedUrls: true,
   supportsMutePersistence: true,
-  // Colonnes is_archived / deleted_at par membre absentes du schéma distant confirmé.
   supportsArchivePersistence: false,
   supportsDeletePersistence: false,
   supportsRealtime: CHAT_REALTIME_PUBLICATION_CONFIRMED,
@@ -113,14 +116,33 @@ export interface SupabaseQueryError {
   code?: string;
 }
 
+export interface ChatHttpRequest {
+  method: 'POST' | 'PATCH' | 'HEAD' | 'GET';
+  url: string;
+  headers: Record<string, string>;
+  body?: Blob | File | ArrayBuffer | Uint8Array;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  onUploadProgress?: (loadedBytes: number, totalBytes: number) => void;
+}
+
+export interface ChatHttpResponse {
+  status: number;
+  headers: Record<string, string>;
+  bodyText: string;
+}
+
+export interface ChatHttpTransport {
+  request: (req: ChatHttpRequest) => Promise<ChatHttpResponse>;
+}
+
 /**
  * Interface minimale et injectable compatible avec @supabase/supabase-js.
- * Permet d'exécuter de vrais tests unitaires sans prétendre interroger la base distante.
  */
 export interface SupabaseChatClientLike {
   auth: {
     getSession: () => Promise<{
-      data: { session: { user: { id: string } } | null };
+      data: { session: { user: { id: string }; access_token?: string } | null };
       error: SupabaseQueryError | null;
     }>;
   };
@@ -255,6 +277,19 @@ export function mapSupabaseAttachmentToUi(
   const kind = classifyAttachmentKind(row.mime_type, row.file_name);
   const safeSignedUrl =
     signedUrl && !isForbiddenChatPublicUrl(signedUrl) ? signedUrl : undefined;
+  const allowInlinePreview =
+    Boolean(safeSignedUrl) &&
+    (isSafePreviewableImageAttachment({
+      kind,
+      mimeType: row.mime_type || 'application/octet-stream',
+      name: row.file_name,
+    }) ||
+      isSafePreviewableVideoAttachment({
+        kind,
+        mimeType: row.mime_type || 'application/octet-stream',
+        name: row.file_name,
+      }) ||
+      kind === 'audio');
 
   return {
     id: row.id,
@@ -262,7 +297,7 @@ export function mapSupabaseAttachmentToUi(
     size: Number(row.size_bytes) || 0,
     mimeType: row.mime_type || 'application/octet-stream',
     kind,
-    previewUrl: safeSignedUrl,
+    previewUrl: allowInlinePreview ? safeSignedUrl : undefined,
     signedUrl: safeSignedUrl,
     signedUrlExpiresAt: safeSignedUrl ? expiresAt : undefined,
     persistedLocally: false,
@@ -335,6 +370,7 @@ export function mapSupabaseConversationToUi(params: {
   lastMessage?: ChatMessage | null;
   unreadMessages?: readonly Pick<ChatMessage, 'sender' | 'createdAt'>[];
   userSummaries?: ReadonlyMap<string, SupabaseChatUserSummary>;
+  conversationSummary?: SupabaseChatUserSummary;
 }): DemoConversation {
   const {
     conversation,
@@ -343,18 +379,23 @@ export function mapSupabaseConversationToUi(params: {
     lastMessage = null,
     unreadMessages = [],
     userSummaries,
+    conversationSummary,
   } = params;
 
   const myMember = members.find((m) => m.user_id === currentUserId);
   const otherMember = members.find((m) => m.user_id !== currentUserId);
   const otherUserId = otherMember?.user_id;
-  const summary = otherUserId ? userSummaries?.get(otherUserId) : undefined;
+  const summary =
+    conversationSummary ?? (otherUserId ? userSummaries?.get(otherUserId) : undefined);
+  const resolvedPeerId = otherUserId ?? summary?.id;
 
-  // Aucun nom fictif ni badge bleu inventé si la fiche utilisateur n'est pas résolue.
-  const participantName =
-    summary?.fullName?.trim() ||
-    conversation.title?.trim() ||
-    'Utilisateur SUNGA';
+  const summaryName = summary?.fullName?.trim();
+  const realSummaryName =
+    summaryName && !isUnresolvedParticipantPlaceholder(summaryName)
+      ? summaryName
+      : undefined;
+  const titleName = conversation.title?.trim();
+  const participantName = realSummaryName || titleName || 'Contact';
 
   const lastActivityIso = lastMessage?.createdAt ?? conversation.last_message_at ?? conversation.created_at;
   const unreadCount = computeUnreadCountFromLastRead(
@@ -385,8 +426,9 @@ export function mapSupabaseConversationToUi(params: {
 
   return {
     id: conversation.id,
-    providerId: otherUserId,
-    participantUserId: otherUserId,
+    providerId: resolvedPeerId,
+    participantUserId: resolvedPeerId,
+    participantAccountType: summary?.accountType ?? null,
     participantName,
     participantRole: summary?.roleLabel ?? '',
     initials: summary?.initials ?? buildInitialsFromName(participantName),
@@ -418,6 +460,11 @@ export interface SupabaseChatAdapterOptions {
   ) => Promise<Map<string, SupabaseChatUserSummary>>;
   signedUrlTtlSeconds?: number;
   pageSize?: number;
+  httpTransport?: ChatHttpTransport;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+  tusThresholdBytes?: number;
+  tusChunkSizeBytes?: number;
 }
 
 function isMissingColumnErrorForChat(err: SupabaseQueryError | null | undefined): boolean {
@@ -433,15 +480,38 @@ function isMissingColumnErrorForChat(err: SupabaseQueryError | null | undefined)
 }
 
 interface ParticipantIdentityRow {
+  conversation_id?: string | null;
   user_id?: string | null;
+  id?: string | null;
+  participant_id?: string | null;
+  contact_user_id?: string | null;
   account_type?: string | null;
+  role?: string | null;
+  full_name?: string | null;
+  name?: string | null;
   first_name?: string | null;
   last_name?: string | null;
   display_name?: string | null;
   avatar_path?: string | null;
+  avatar_url?: string | null;
   commune?: string | null;
   neighborhood?: string | null;
+  quartier?: string | null;
+  location_label?: string | null;
   is_verified?: boolean | null;
+  verification_badge_status?: string | null;
+  verification_valid_until?: string | null;
+}
+
+function resolveAvatarFromRpcFields(
+  avatarUrl?: string | null,
+  avatarPath?: string | null,
+): string | undefined {
+  const cleanUrl = (avatarUrl ?? '').trim();
+  if (cleanUrl && /^https?:\/\//i.test(cleanUrl)) {
+    return cleanUrl;
+  }
+  return getSungaAvatarPublicUrl(avatarPath ?? (cleanUrl || null)) ?? undefined;
 }
 
 function buildSummaryFromIdentityFields(input: {
@@ -450,9 +520,12 @@ function buildSummaryFromIdentityFields(input: {
   firstName?: string | null;
   lastName?: string | null;
   displayName?: string | null;
+  fullName?: string | null;
   avatarPath?: string | null;
+  avatarUrl?: string | null;
   commune?: string | null;
   neighborhood?: string | null;
+  locationLabel?: string | null;
   isVerified: boolean;
 }): SupabaseChatUserSummary {
   const personName = [input.firstName, input.lastName]
@@ -460,79 +533,169 @@ function buildSummaryFromIdentityFields(input: {
     .map((p) => p.trim())
     .join(' ');
   const publicDisplay = input.displayName?.trim() || '';
+  const rawFull = input.fullName?.trim() || '';
+  const validFull =
+    rawFull && !isUnresolvedParticipantPlaceholder(rawFull) ? rawFull : '';
+  const validPerson =
+    personName && !isUnresolvedParticipantPlaceholder(personName) ? personName : '';
+  const validDisplay =
+    publicDisplay && !isUnresolvedParticipantPlaceholder(publicDisplay) ? publicDisplay : '';
+
   const acct = (input.accountType ?? '').trim().toLowerCase();
-  const isProvider = acct === 'provider' || Boolean(publicDisplay);
+  const isProvider =
+    acct === 'provider' ||
+    acct === 'prestataire' ||
+    (acct !== 'client' && Boolean(validDisplay));
+  const resolvedAccountType: 'client' | 'provider' = isProvider ? 'provider' : 'client';
 
   const fullName = isProvider
-    ? publicDisplay || personName || 'Prestataire SUNGA'
-    : personName || publicDisplay || 'Utilisateur SUNGA';
+    ? validDisplay || validFull || validPerson || 'Prestataire'
+    : validFull || validPerson || validDisplay || 'Client';
 
-  const locationLabel = [input.commune, input.neighborhood]
-    .filter((p): p is string => Boolean(p && p.trim()))
-    .map((p) => p.trim())
-    .join(', ');
+  const locationLabel =
+    input.locationLabel?.trim() ||
+    [input.commune, input.neighborhood]
+      .filter((p): p is string => Boolean(p && p.trim()))
+      .map((p) => p.trim())
+      .join(', ');
 
   const roleLabel = isProvider ? 'Prestataire SUNGA' : 'Client SUNGA';
 
   return {
     id: input.userId,
     fullName,
-    initials: buildInitialsFromName(fullName || 'US'),
+    initials: buildInitialsFromName(fullName || 'CT'),
     roleLabel,
-    avatarUrl: getSungaAvatarPublicUrl(input.avatarPath ?? null) ?? undefined,
+    accountType: resolvedAccountType,
+    avatarUrl: resolveAvatarFromRpcFields(input.avatarUrl, input.avatarPath),
     locationLabel: locationLabel || undefined,
     isVerified: isProvider ? input.isVerified : false,
   };
 }
 
+function mapParticipantRpcRowToSummary(
+  rawRow: unknown,
+  currentUserId: string,
+  allowedConvSet: ReadonlySet<string>,
+): { userId: string; conversationId: string; summary: SupabaseChatUserSummary } | null {
+  if (!rawRow || typeof rawRow !== 'object') return null;
+  const row = rawRow as ParticipantIdentityRow;
+  const uid = String(
+    row.user_id ?? row.contact_user_id ?? row.participant_id ?? row.id ?? '',
+  ).trim();
+  const cid = typeof row.conversation_id === 'string' ? row.conversation_id.trim() : '';
+  if (!uid || uid === currentUserId) return null;
+  if (cid && !allowedConvSet.has(cid)) return null;
+
+  const isVerified =
+    row.verification_badge_status !== undefined || row.verification_valid_until !== undefined
+      ? isVerificationBadgeValid(
+          row.verification_badge_status ?? (row.is_verified ? 'verified' : null),
+          row.verification_valid_until ?? null,
+        )
+      : row.is_verified === true;
+
+  return {
+    userId: uid,
+    conversationId: cid,
+    summary: buildSummaryFromIdentityFields({
+      userId: uid,
+      accountType: row.account_type ?? row.role,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      displayName: row.display_name,
+      fullName: row.full_name ?? row.name,
+      avatarPath: row.avatar_path,
+      avatarUrl: row.avatar_url,
+      commune: row.commune,
+      neighborhood: row.neighborhood ?? row.quartier,
+      locationLabel: row.location_label,
+      isVerified,
+    }),
+  };
+}
+
+/**
+ * Résout le profil non sensible de l'interlocuteur via la nouvelle RPC Supabase
+ * `get_chat_contact_profiles(p_conversation_id)` (excluant toujours `currentUserId`).
+ * Garde une compatibilité de repli avec `get_conversation_participants`.
+ */
 async function resolveParticipantsViaRpc(
   client: SupabaseChatClientLike,
   conversationIds: readonly string[],
   currentUserId: string,
-): Promise<Map<string, SupabaseChatUserSummary>> {
-  const result = new Map<string, SupabaseChatUserSummary>();
+): Promise<{
+  byUserId: Map<string, SupabaseChatUserSummary>;
+  byConversationId: Map<string, SupabaseChatUserSummary>;
+}> {
+  const byUserId = new Map<string, SupabaseChatUserSummary>();
+  const byConversationId = new Map<string, SupabaseChatUserSummary>();
   if (conversationIds.length === 0 || typeof client.rpc !== 'function') {
-    return result;
+    return { byUserId, byConversationId };
   }
 
   const allowedConvSet = new Set(conversationIds);
+  const resolvedConvIds = new Set<string>();
+
   try {
-    const rpcRes = await client.rpc(
-      CHAT_SCHEMA_CONTRACT.rpcs.getConversationParticipants,
-      { p_conversation_ids: conversationIds },
+    const contactResponses = await Promise.all(
+      conversationIds.map(async (convId) => {
+        try {
+          const res = await client.rpc(CHAT_SCHEMA_CONTRACT.rpcs.getChatContactProfiles, {
+            p_conversation_id: convId,
+          });
+          return { convId, res };
+        } catch {
+          return { convId, res: { data: null, error: null } };
+        }
+      }),
     );
-    if (rpcRes.error || !Array.isArray(rpcRes.data)) {
-      return result;
-    }
 
-    for (const rawRow of rpcRes.data) {
-      if (!rawRow || typeof rawRow !== 'object') continue;
-      const row = rawRow as ParticipantIdentityRow & { conversation_id?: string | null };
-      const uid = typeof row.user_id === 'string' ? row.user_id.trim() : '';
-      const cid = typeof row.conversation_id === 'string' ? row.conversation_id.trim() : '';
-      if (!uid || uid === currentUserId) continue;
-      if (cid && !allowedConvSet.has(cid)) continue;
-
-      result.set(
-        uid,
-        buildSummaryFromIdentityFields({
-          userId: uid,
-          accountType: row.account_type,
-          firstName: row.first_name,
-          lastName: row.last_name,
-          displayName: row.display_name,
-          avatarPath: row.avatar_path,
-          commune: row.commune,
-          neighborhood: row.neighborhood,
-          isVerified: row.is_verified === true,
-        }),
-      );
+    for (const { convId, res } of contactResponses) {
+      if (res.error) continue;
+      const rows = Array.isArray(res.data)
+        ? res.data
+        : res.data && typeof res.data === 'object'
+          ? [res.data]
+          : [];
+      for (const rawRow of rows) {
+        const mapped = mapParticipantRpcRowToSummary(rawRow, currentUserId, allowedConvSet);
+        if (!mapped) continue;
+        const targetConvId = mapped.conversationId || convId;
+        byUserId.set(mapped.userId, mapped.summary);
+        byConversationId.set(targetConvId, mapped.summary);
+        resolvedConvIds.add(targetConvId);
+      }
     }
   } catch {
-    // Repli automatique vers public_profiles + provider_profiles si la RPC n'est pas encore déployée.
+    // Poursuit vers les replis autorisés ci-dessous.
   }
 
-  return result;
+  const unresolvedConvIds = conversationIds.filter((id) => !resolvedConvIds.has(id));
+  if (unresolvedConvIds.length > 0) {
+    try {
+      const rpcRes = await client.rpc(
+        CHAT_SCHEMA_CONTRACT.rpcs.getConversationParticipants,
+        { p_conversation_ids: unresolvedConvIds },
+      );
+      if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+        for (const rawRow of rpcRes.data) {
+          const mapped = mapParticipantRpcRowToSummary(rawRow, currentUserId, allowedConvSet);
+          if (!mapped) continue;
+          if (!byUserId.has(mapped.userId)) {
+            byUserId.set(mapped.userId, mapped.summary);
+          }
+          if (mapped.conversationId && !byConversationId.has(mapped.conversationId)) {
+            byConversationId.set(mapped.conversationId, mapped.summary);
+          }
+        }
+      }
+    } catch {
+      // Repli automatique vers public_profiles + provider_profiles si la RPC n'est pas encore déployée.
+    }
+  }
+
+  return { byUserId, byConversationId };
 }
 
 async function defaultResolveUserSummaries(
@@ -600,14 +763,24 @@ async function defaultResolveUserSummaries(
     const [pubRes, ppRes] = await Promise.all([pubPromise, queryProviderProfiles()]);
 
     const pubByUser = new Map<string, PublicProfileRow>();
-    if (!pubRes.error && Array.isArray(pubRes.data)) {
+    if (pubRes.error && typeof console !== 'undefined' && typeof console.warn === 'function') {
+      console.warn(
+        '[SUNGA Chat] Lecture public_profiles impossible pour résoudre les interlocuteurs:',
+        pubRes.error.code || pubRes.error.message,
+      );
+    } else if (Array.isArray(pubRes.data)) {
       for (const row of pubRes.data) {
         if (row?.id) pubByUser.set(row.id, row);
       }
     }
 
     const ppByUser = new Map<string, ProviderProfileRow>();
-    if (!ppRes.error && Array.isArray(ppRes.data)) {
+    if (ppRes.error && typeof console !== 'undefined' && typeof console.warn === 'function') {
+      console.warn(
+        '[SUNGA Chat] Lecture provider_profiles impossible pour résoudre les interlocuteurs:',
+        ppRes.error.code || ppRes.error.message,
+      );
+    } else if (Array.isArray(ppRes.data)) {
       for (const pp of ppRes.data) {
         if (pp?.user_id) ppByUser.set(pp.user_id, pp);
       }
@@ -647,11 +820,150 @@ async function defaultResolveUserSummaries(
   return result;
 }
 
+function encodeBase64Utf8(value: string): string {
+  if (typeof TextEncoder !== 'undefined' && typeof btoa === 'function') {
+    const bytes = new TextEncoder().encode(value);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 1) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+  }
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(value, 'utf8').toString('base64');
+  }
+  return '';
+}
+
+function encodeTusUploadMetadata(metadata: Record<string, string>): string {
+  return Object.entries(metadata)
+    .map(([key, val]) => `${key} ${encodeBase64Utf8(val)}`)
+    .join(',');
+}
+
+function createDefaultBrowserXhrTransport(): ChatHttpTransport | null {
+  if (typeof XMLHttpRequest === 'undefined') {
+    return null;
+  }
+  return {
+    request(req: ChatHttpRequest): Promise<ChatHttpResponse> {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open(req.method, req.url, true);
+        if (req.timeoutMs && req.timeoutMs > 0) {
+          xhr.timeout = req.timeoutMs;
+        }
+        for (const [k, v] of Object.entries(req.headers)) {
+          if (k.toLowerCase() === 'content-length') continue;
+          xhr.setRequestHeader(k, v);
+        }
+
+        const onAbort = () => {
+          xhr.abort();
+        };
+        if (req.signal) {
+          if (req.signal.aborted) {
+            reject(new DOMException('Upload cancelled', 'AbortError'));
+            return;
+          }
+          req.signal.addEventListener('abort', onAbort, { once: true });
+        }
+
+        const cleanupSignal = () => {
+          if (req.signal) {
+            req.signal.removeEventListener('abort', onAbort);
+          }
+        };
+
+        if (req.onUploadProgress && xhr.upload) {
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable && ev.total > 0) {
+              req.onUploadProgress?.(ev.loaded, ev.total);
+            }
+          };
+        }
+
+        xhr.onload = () => {
+          cleanupSignal();
+          const rawHeaders = xhr.getAllResponseHeaders();
+          const parsedHeaders: Record<string, string> = {};
+          for (const line of rawHeaders.split(/[\r\n]+/)) {
+            const idx = line.indexOf(':');
+            if (idx > 0) {
+              const name = line.slice(0, idx).trim().toLowerCase();
+              const val = line.slice(idx + 1).trim();
+              parsedHeaders[name] = val;
+            }
+          }
+          resolve({
+            status: xhr.status,
+            headers: parsedHeaders,
+            bodyText: xhr.responseText ?? '',
+          });
+        };
+
+        xhr.onerror = () => {
+          cleanupSignal();
+          reject(new Error('Network error during file upload'));
+        };
+
+        xhr.ontimeout = () => {
+          cleanupSignal();
+          reject(new Error('Timeout during file upload'));
+        };
+
+        xhr.onabort = () => {
+          cleanupSignal();
+          reject(new DOMException('Upload cancelled', 'AbortError'));
+        };
+
+        xhr.send((req.body as XMLHttpRequestBodyInit | undefined) ?? null);
+      });
+    },
+  };
+}
+
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const record = err as { name?: string; message?: string };
+  return (
+    record.name === 'AbortError' ||
+    String(record.message ?? '').toLowerCase().includes('abort') ||
+    String(record.message ?? '').toLowerCase().includes('cancel')
+  );
+}
+
+/**
+ * Télécharge de façon sûre une pièce jointe depuis son URL signée Supabase
+ * en Blob binaire brut sans jamais ouvrir/exécuter HTML, SVG ou JS dans un onglet.
+ */
+export async function downloadChatAttachmentBlob(
+  signedUrl: string,
+  signal?: AbortSignal,
+): Promise<{ blob: Blob; contentType: string }> {
+  if (!signedUrl || isForbiddenChatPublicUrl(signedUrl)) {
+    throw new Error('URL signée invalide ou interdite.');
+  }
+  const response = await fetch(signedUrl, {
+    method: 'GET',
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(`Téléchargement impossible (${response.status}).`);
+  }
+  const blob = await response.blob();
+  const contentType =
+    response.headers.get('content-type') || blob.type || 'application/octet-stream';
+  return { blob, contentType };
+}
+
 /**
  * Adaptateur Supabase réel de messagerie SUNGA.
- * - Zéro fallback silencieux vers localStorage ou DEMO_CONVERSATIONS.
- * - Zéro URL publique sur le bucket privé `sunga-chat-files`.
- * - Zéro supposition sur la présence de `delivered_at`.
+ * - Bucket privé `sunga-chat-files` (250 Mo max, `allowed_mime_types: null`).
+ * - Upload standard (<= 6 Mo) et upload résumable TUS (> 6 Mo).
+ * - URL signées temporaires uniquement.
+ * - Identité des correspondants via `get_chat_contact_profiles(p_conversation_id)`.
  */
 export function createSupabaseChatAdapter(
   getClient: () => SupabaseChatClientLike | null,
@@ -660,11 +972,13 @@ export function createSupabaseChatAdapter(
   const signedUrlTtl = options.signedUrlTtlSeconds ?? CHAT_SIGNED_URL_TTL_SECONDS;
   const defaultPageSize = normalizeChatPageLimit(options.pageSize ?? DEFAULT_CHAT_PAGE_SIZE);
   const resolveSummaries = options.resolveUserSummaries ?? defaultResolveUserSummaries;
+  const tusThresholdBytes = options.tusThresholdBytes ?? CHAT_TUS_UPLOAD_THRESHOLD_BYTES;
+  const tusChunkSizeBytes = options.tusChunkSizeBytes ?? CHAT_TUS_CHUNK_SIZE_BYTES;
 
   async function requireClientAndUser(
     explicitUserId?: string,
   ): Promise<
-    | { ok: true; client: SupabaseChatClientLike; userId: string }
+    | { ok: true; client: SupabaseChatClientLike; userId: string; accessToken: string }
     | { ok: false; result: ChatOperationResult<never> }
   > {
     const client = getClient();
@@ -683,6 +997,8 @@ export function createSupabaseChatAdapter(
 
     const { data, error } = await client.auth.getSession();
     const sessionUserId = data.session?.user?.id ?? '';
+    const accessToken =
+      typeof data.session?.access_token === 'string' ? data.session.access_token : '';
     if (error || !sessionUserId) {
       return {
         ok: false,
@@ -703,7 +1019,7 @@ export function createSupabaseChatAdapter(
         },
       };
     }
-    return { ok: true, client, userId: sessionUserId };
+    return { ok: true, client, userId: sessionUserId, accessToken };
   }
 
   async function getAttachmentSignedUrlInternal(
@@ -828,10 +1144,13 @@ export function createSupabaseChatAdapter(
           new Set(allMembers.filter((m) => m.user_id !== userId).map((m) => m.user_id)),
         );
         let userSummaries: Map<string, SupabaseChatUserSummary>;
+        let conversationSummaries = new Map<string, SupabaseChatUserSummary>();
         if (options.resolveUserSummaries) {
           userSummaries = await resolveSummaries(client, otherUserIds);
         } else {
-          userSummaries = await resolveParticipantsViaRpc(client, convIds, userId);
+          const rpcResolved = await resolveParticipantsViaRpc(client, convIds, userId);
+          userSummaries = rpcResolved.byUserId;
+          conversationSummaries = rpcResolved.byConversationId;
           const missingIds = otherUserIds.filter((uid) => !userSummaries.has(uid));
           if (missingIds.length > 0) {
             const fallbackSummaries = await defaultResolveUserSummaries(client, missingIds);
@@ -883,6 +1202,7 @@ export function createSupabaseChatAdapter(
             lastMessage: latestUi,
             unreadMessages: unreadCandidates,
             userSummaries,
+            conversationSummary: conversationSummaries.get(conv.id),
           });
         });
 
@@ -1082,16 +1402,7 @@ export function createSupabaseChatAdapter(
           : createClientRequestId();
 
       const files = input.files ?? [];
-      if (files.length > 0) {
-        return {
-          success: false,
-          errorCode: 'ATTACHMENTS_TEMPORARILY_DISABLED',
-          error: CHAT_DIRECT_UPLOAD_DISABLED_MESSAGE,
-          clientRequestId,
-        };
-      }
-
-      const check = validateSendMessageInput({ ...input, files: [] });
+      const check = validateSendMessageInput({ ...input, files });
       if (!check.valid) {
         return {
           success: false,
@@ -1117,94 +1428,711 @@ export function createSupabaseChatAdapter(
         };
       }
 
+      // Valider chaque fichier avant toute opération réseau (limite 250 Mo, allowed_mime_types: null)
+      const validatedFiles: Array<{
+        file: File;
+        normalizedMimeType: string;
+        uploadContentType: string;
+        kind: ChatAttachment['kind'];
+      }> = [];
+      for (const file of files) {
+        const fileCheck = validateRemoteChatFile({
+          name: file.name,
+          size: file.size,
+          type: file.type,
+        });
+        if (!fileCheck.valid || !fileCheck.normalizedMimeType || !fileCheck.uploadContentType) {
+          return {
+            success: false,
+            errorCode: 'INVALID_INPUT',
+            error: fileCheck.error || `Fichier invalide : ${file.name}`,
+            clientRequestId,
+          };
+        }
+        validatedFiles.push({
+          file,
+          normalizedMimeType: fileCheck.normalizedMimeType,
+          uploadContentType: fileCheck.uploadContentType,
+          kind: classifyAttachmentKind(fileCheck.normalizedMimeType, file.name),
+        });
+      }
+
+      if (input.signal?.aborted) {
+        return {
+          success: false,
+          errorCode: 'CANCELLED',
+          error: 'Envoi annulé.',
+          clientRequestId,
+        };
+      }
+
       const authCtx = await requireClientAndUser(input.senderId);
       if (!authCtx.ok) {
         return { ...authCtx.result, clientRequestId };
       }
-      const { client, userId } = authCtx;
+      const { client, userId, accessToken } = authCtx;
+
+      const uploadedPaths: string[] = [];
+      const cleanupUploadedObjects = async (): Promise<boolean> => {
+        if (uploadedPaths.length === 0) return false;
+        try {
+          const rmRes = await client.storage
+            .from(CHAT_STORAGE_BUCKET)
+            .remove([...uploadedPaths]);
+          return !rmRes.error;
+        } catch {
+          return false;
+        }
+      };
+
+      const httpTransport = options.httpTransport ?? createDefaultBrowserXhrTransport();
+      const resolvedSupabaseUrl = (options.supabaseUrl ?? getSupabaseUrl()).replace(/\/+$/, '');
+      const resolvedAnonKey = (options.supabaseAnonKey ?? getSupabaseAnonKey()).trim();
+      const canUseHttpTransport = Boolean(
+        httpTransport &&
+          resolvedSupabaseUrl &&
+          accessToken &&
+          (resolvedAnonKey || options.httpTransport),
+      );
 
       try {
-        // Passage OBLIGATOIRE et UNIQUE par la RPC serveur SUNGA GUARD `submit_guarded_message`.
-        // Aucun INSERT direct dans `messages`/`message_attachments` et aucun upload `sunga-chat-files`.
-        const rpcRes = await client.rpc(CHAT_SCHEMA_CONTRACT.rpcs.submitGuardedMessage, {
-          p_conversation_id: input.conversationId,
-          p_body: check.trimmedBody,
-          p_client_request_id: clientRequestId,
-          p_reply_to: input.replyTo ?? null,
-        });
+        // 1. Upload sécurisé vers le bucket privé `sunga-chat-files` AVANT création des métadonnées `message_attachments`.
+        const stagedUploads: Array<{
+          objectPath: string;
+          fileName: string;
+          mimeType: string;
+          sizeBytes: number;
+          kind: ChatAttachment['kind'];
+        }> = [];
 
-        if (rpcRes.error) {
-          const classified = classifySupabaseError(rpcRes.error);
-          return {
-            success: false,
-            errorCode: classified.code,
-            error: classified.message,
-            clientRequestId,
-          };
+        if (validatedFiles.length > 0) {
+          const reqPrefix = clientRequestId.replace(/-/g, '').slice(0, 12);
+          const totalFiles = validatedFiles.length;
+
+          for (let i = 0; i < totalFiles; i += 1) {
+            const entry = validatedFiles[i];
+            if (input.signal?.aborted) {
+              input.onUploadProgress?.({
+                clientRequestId,
+                fileIndex: i,
+                fileName: entry.file.name,
+                totalFiles,
+                loadedBytes: 0,
+                totalBytes: entry.file.size,
+                percent: 0,
+                status: 'cancelled',
+              });
+              const cleaned = await cleanupUploadedObjects();
+              return {
+                success: false,
+                errorCode: 'CANCELLED',
+                error: 'Envoi annulé.',
+                cleanupPerformed: cleaned,
+                clientRequestId,
+              };
+            }
+
+            const resumeEntry = input.resumeUploads?.[i];
+            const reusablePath =
+              resumeEntry?.objectPath &&
+              isValidChatAttachmentObjectPath(resumeEntry.objectPath, input.conversationId, userId)
+                ? resumeEntry.objectPath
+                : null;
+            const pathRes = reusablePath
+              ? { objectPath: reusablePath }
+              : buildChatAttachmentObjectPath(
+                  input.conversationId,
+                  userId,
+                  entry.file.name,
+                  `${reqPrefix}_${i}`,
+                );
+
+            if (
+              !pathRes.objectPath ||
+              !isValidChatAttachmentObjectPath(pathRes.objectPath, input.conversationId, userId)
+            ) {
+              const cleaned = await cleanupUploadedObjects();
+              return {
+                success: false,
+                errorCode: 'INVALID_OBJECT_PATH',
+                error: pathRes.error || 'Chemin de stockage de pièce jointe invalide.',
+                cleanupPerformed: cleaned,
+                clientRequestId,
+              };
+            }
+
+            const objectPath = pathRes.objectPath;
+            const emitProgress = (
+              loadedBytes: number,
+              status: 'uploading' | 'uploaded' | 'failed' | 'cancelled',
+              tusUrl?: string | null,
+              errorMessage?: string,
+            ) => {
+              const clampedLoaded = Math.max(0, Math.min(entry.file.size, loadedBytes));
+              const percent =
+                status === 'uploaded'
+                  ? 100
+                  : entry.file.size > 0
+                    ? Math.min(99, Math.round((clampedLoaded / entry.file.size) * 100))
+                    : 0;
+              input.onUploadProgress?.({
+                clientRequestId,
+                fileIndex: i,
+                fileName: entry.file.name,
+                totalFiles,
+                loadedBytes: clampedLoaded,
+                totalBytes: entry.file.size,
+                percent,
+                status,
+                objectPath,
+                tusUploadUrl: tusUrl,
+                errorMessage,
+              });
+            };
+
+            const saveCheckpoint = (checkpoint: ChatStagedUploadResumeEntry) => {
+              input.onUploadCheckpoint?.(i, checkpoint);
+            };
+
+            if (resumeEntry?.uploaded) {
+              uploadedPaths.push(objectPath);
+              emitProgress(entry.file.size, 'uploaded', resumeEntry.tusUploadUrl ?? null);
+            } else if (
+              entry.file.size > tusThresholdBytes &&
+              canUseHttpTransport &&
+              httpTransport
+            ) {
+              // Upload résumable TUS 1.0.0 pour gros fichiers (> 6 Mo jusqu'à 250 Mo)
+              const baseHeaders: Record<string, string> = {
+                Authorization: `Bearer ${accessToken}`,
+                ...(resolvedAnonKey ? { apikey: resolvedAnonKey } : {}),
+                'Tus-Resumable': '1.0.0',
+              };
+
+              let tusUploadUrl = resumeEntry?.tusUploadUrl ?? null;
+              let offset = 0;
+
+              const queryTusOffset = async (targetUrl: string): Promise<{ ok: boolean; offset: number; expired?: boolean }> => {
+                try {
+                  const headRes = await httpTransport.request({
+                    method: 'HEAD',
+                    url: targetUrl,
+                    headers: baseHeaders,
+                    timeoutMs: 30_000,
+                    signal: input.signal,
+                  });
+                  if (headRes.status >= 200 && headRes.status < 300) {
+                    const parsedOffset = Number(headRes.headers['upload-offset']);
+                    return {
+                      ok: true,
+                      offset: Number.isFinite(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0,
+                    };
+                  }
+                  if (headRes.status === 404 || headRes.status === 410 || headRes.status === 412) {
+                    return { ok: false, offset: 0, expired: true };
+                  }
+                  return { ok: false, offset: 0 };
+                } catch {
+                  return { ok: false, offset: 0 };
+                }
+              };
+
+              if (tusUploadUrl) {
+                const head = await queryTusOffset(tusUploadUrl);
+                if (head.ok) {
+                  offset = head.offset;
+                } else {
+                  tusUploadUrl = null;
+                  offset = 0;
+                }
+              }
+
+              if (!tusUploadUrl) {
+                try {
+                  const createRes = await httpTransport.request({
+                    method: 'POST',
+                    url: `${resolvedSupabaseUrl}/storage/v1/upload/resumable`,
+                    headers: {
+                      ...baseHeaders,
+                      'Upload-Length': String(entry.file.size),
+                      'Upload-Metadata': encodeTusUploadMetadata({
+                        bucketName: CHAT_STORAGE_BUCKET,
+                        objectName: objectPath,
+                        contentType: entry.uploadContentType,
+                        cacheControl: '3600',
+                      }),
+                      'x-upsert': 'false',
+                    },
+                    timeoutMs: 30_000,
+                    signal: input.signal,
+                  });
+
+                  if (createRes.status < 200 || createRes.status >= 300) {
+                    const rawBody = createRes.bodyText.toLowerCase();
+                    const isDup =
+                      createRes.status === 409 ||
+                      rawBody.includes('already exists') ||
+                      rawBody.includes('duplicate');
+                    if (isDup) {
+                      offset = entry.file.size;
+                    } else {
+                      const errCode: ChatOperationErrorCode =
+                        createRes.status === 401
+                          ? 'UNAUTHENTICATED'
+                          : createRes.status === 403
+                            ? 'PERMISSION_DENIED'
+                            : createRes.status >= 500
+                              ? 'NETWORK_ERROR'
+                              : 'UPLOAD_FAILED';
+                      const errMsg = `Échec d’initialisation du transfert pour « ${entry.file.name} » (${createRes.status}).`;
+                      emitProgress(0, 'failed', null, errMsg);
+                      const cleaned = await cleanupUploadedObjects();
+                      return {
+                        success: false,
+                        errorCode: errCode,
+                        error: errMsg,
+                        cleanupPerformed: cleaned,
+                        clientRequestId,
+                      };
+                    }
+                  } else {
+                    const loc = createRes.headers['location'] ?? '';
+                    if (!loc) {
+                      const errMsg = `Réponse TUS invalide pour « ${entry.file.name} ».`;
+                      emitProgress(0, 'failed', null, errMsg);
+                      const cleaned = await cleanupUploadedObjects();
+                      return {
+                        success: false,
+                        errorCode: 'UPLOAD_FAILED',
+                        error: errMsg,
+                        cleanupPerformed: cleaned,
+                        clientRequestId,
+                      };
+                    }
+                    tusUploadUrl = new URL(loc, resolvedSupabaseUrl).toString();
+                    saveCheckpoint({
+                      objectPath,
+                      tusUploadUrl,
+                      uploaded: false,
+                      fileName: entry.file.name,
+                      mimeType: entry.normalizedMimeType,
+                      uploadContentType: entry.uploadContentType,
+                      sizeBytes: entry.file.size,
+                    });
+                  }
+                } catch (err) {
+                  if (isAbortError(err) || input.signal?.aborted) {
+                    emitProgress(0, 'cancelled', tusUploadUrl);
+                    const cleaned = await cleanupUploadedObjects();
+                    return {
+                      success: false,
+                      errorCode: 'CANCELLED',
+                      error: 'Envoi annulé.',
+                      cleanupPerformed: cleaned,
+                      clientRequestId,
+                    };
+                  }
+                  const errMsg = getGuardNetworkErrorMessage('fr');
+                  emitProgress(0, 'failed', null, errMsg);
+                  const cleaned = await cleanupUploadedObjects();
+                  return {
+                    success: false,
+                    errorCode: 'NETWORK_ERROR',
+                    error: errMsg,
+                    cleanupPerformed: cleaned,
+                    clientRequestId,
+                  };
+                }
+              }
+
+              emitProgress(offset, 'uploading', tusUploadUrl);
+
+              let chunkRetries = 0;
+              while (offset < entry.file.size && tusUploadUrl) {
+                if (input.signal?.aborted) {
+                  emitProgress(offset, 'cancelled', tusUploadUrl);
+                  const cleaned = await cleanupUploadedObjects();
+                  return {
+                    success: false,
+                    errorCode: 'CANCELLED',
+                    error: 'Envoi annulé.',
+                    cleanupPerformed: cleaned,
+                    clientRequestId,
+                  };
+                }
+
+                const baseOffset = offset;
+                const nextEnd = Math.min(entry.file.size, baseOffset + tusChunkSizeBytes);
+                const chunkBlob = entry.file.slice(baseOffset, nextEnd);
+
+                try {
+                  const patchRes = await httpTransport.request({
+                    method: 'PATCH',
+                    url: tusUploadUrl,
+                    headers: {
+                      ...baseHeaders,
+                      'Upload-Offset': String(baseOffset),
+                      'Content-Type': 'application/offset+octet-stream',
+                    },
+                    body: chunkBlob,
+                    timeoutMs: 90_000,
+                    signal: input.signal,
+                    onUploadProgress: (loadedInChunk) => {
+                      emitProgress(baseOffset + loadedInChunk, 'uploading', tusUploadUrl);
+                    },
+                  });
+
+                  if (patchRes.status >= 200 && patchRes.status < 300) {
+                    const headerOffset = Number(patchRes.headers['upload-offset']);
+                    offset =
+                      Number.isFinite(headerOffset) && headerOffset > baseOffset
+                        ? headerOffset
+                        : nextEnd;
+                    chunkRetries = 0;
+                    emitProgress(
+                      offset,
+                      offset >= entry.file.size ? 'uploaded' : 'uploading',
+                      tusUploadUrl,
+                    );
+                    continue;
+                  }
+
+                  if (
+                    (patchRes.status === 409 || patchRes.status >= 500) &&
+                    chunkRetries < 2
+                  ) {
+                    chunkRetries += 1;
+                    const head = await queryTusOffset(tusUploadUrl);
+                    if (head.ok) {
+                      offset = head.offset;
+                      continue;
+                    }
+                  }
+
+                  const errCode: ChatOperationErrorCode =
+                    patchRes.status === 403
+                      ? 'PERMISSION_DENIED'
+                      : patchRes.status === 401
+                        ? 'UNAUTHENTICATED'
+                        : patchRes.status >= 500
+                          ? 'NETWORK_ERROR'
+                          : 'UPLOAD_FAILED';
+                  const errMsg = `Échec du transfert de « ${entry.file.name} » (${patchRes.status}).`;
+                  emitProgress(offset, 'failed', tusUploadUrl, errMsg);
+                  // Conserve tusUploadUrl dans le checkpoint pour permettre une reprise sans perte
+                  return {
+                    success: false,
+                    errorCode: errCode,
+                    error: errMsg,
+                    cleanupPerformed: false,
+                    clientRequestId,
+                  };
+                } catch (err) {
+                  if (isAbortError(err) || input.signal?.aborted) {
+                    emitProgress(offset, 'cancelled', tusUploadUrl);
+                    const cleaned = await cleanupUploadedObjects();
+                    return {
+                      success: false,
+                      errorCode: 'CANCELLED',
+                      error: 'Envoi annulé.',
+                      cleanupPerformed: cleaned,
+                      clientRequestId,
+                    };
+                  }
+                  if (chunkRetries < 2) {
+                    chunkRetries += 1;
+                    const head = await queryTusOffset(tusUploadUrl);
+                    if (head.ok) {
+                      offset = head.offset;
+                      continue;
+                    }
+                  }
+                  const errMsg =
+                    'Connexion interrompue pendant le transfert. Appuyez sur Réessayer pour reprendre.';
+                  emitProgress(offset, 'failed', tusUploadUrl, errMsg);
+                  return {
+                    success: false,
+                    errorCode: 'NETWORK_ERROR',
+                    error: errMsg,
+                    cleanupPerformed: false,
+                    clientRequestId,
+                  };
+                }
+              }
+
+              saveCheckpoint({
+                objectPath,
+                tusUploadUrl,
+                uploaded: true,
+                fileName: entry.file.name,
+                mimeType: entry.normalizedMimeType,
+                uploadContentType: entry.uploadContentType,
+                sizeBytes: entry.file.size,
+              });
+              uploadedPaths.push(objectPath);
+              emitProgress(entry.file.size, 'uploaded', tusUploadUrl);
+            } else if (canUseHttpTransport && httpTransport) {
+              // Upload standard authentifié (<= 6 Mo) avec progression réelle et annulation
+              emitProgress(0, 'uploading');
+              const encodedPath = objectPath
+                .split('/')
+                .map((seg) => encodeURIComponent(seg))
+                .join('/');
+              const objectEndpoint = `${resolvedSupabaseUrl}/storage/v1/object/${CHAT_STORAGE_BUCKET}/${encodedPath}`;
+              try {
+                const postRes = await httpTransport.request({
+                  method: 'POST',
+                  url: objectEndpoint,
+                  headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    ...(resolvedAnonKey ? { apikey: resolvedAnonKey } : {}),
+                    'Content-Type': entry.uploadContentType,
+                    'Cache-Control': 'max-age=3600',
+                    'x-upsert': 'false',
+                  },
+                  body: entry.file,
+                  timeoutMs: 120_000,
+                  signal: input.signal,
+                  onUploadProgress: (loaded) => {
+                    emitProgress(loaded, 'uploading');
+                  },
+                });
+
+                if (postRes.status >= 200 && postRes.status < 300) {
+                  uploadedPaths.push(objectPath);
+                  saveCheckpoint({
+                    objectPath,
+                    tusUploadUrl: null,
+                    uploaded: true,
+                    fileName: entry.file.name,
+                    mimeType: entry.normalizedMimeType,
+                    uploadContentType: entry.uploadContentType,
+                    sizeBytes: entry.file.size,
+                  });
+                  emitProgress(entry.file.size, 'uploaded');
+                } else {
+                  const rawBody = postRes.bodyText.toLowerCase();
+                  const isDup =
+                    postRes.status === 409 ||
+                    rawBody.includes('already exists') ||
+                    rawBody.includes('duplicate');
+                  if (isDup) {
+                    emitProgress(entry.file.size, 'uploaded');
+                  } else {
+                    const errCode: ChatOperationErrorCode =
+                      postRes.status === 403
+                        ? 'PERMISSION_DENIED'
+                        : postRes.status === 401
+                          ? 'UNAUTHENTICATED'
+                          : postRes.status >= 500
+                            ? 'NETWORK_ERROR'
+                            : 'UPLOAD_FAILED';
+                    const errMsg = `Échec de l’envoi du fichier « ${entry.file.name} ».`;
+                    emitProgress(0, 'failed', null, errMsg);
+                    const cleaned = await cleanupUploadedObjects();
+                    return {
+                      success: false,
+                      errorCode: errCode,
+                      error: errMsg,
+                      cleanupPerformed: cleaned,
+                      clientRequestId,
+                    };
+                  }
+                }
+              } catch (err) {
+                if (isAbortError(err) || input.signal?.aborted) {
+                  emitProgress(0, 'cancelled');
+                  const cleaned = await cleanupUploadedObjects();
+                  return {
+                    success: false,
+                    errorCode: 'CANCELLED',
+                    error: 'Envoi annulé.',
+                    cleanupPerformed: cleaned,
+                    clientRequestId,
+                  };
+                }
+                const errMsg = 'Connexion interrompue pendant l’envoi du fichier. Veuillez réessayer.';
+                emitProgress(0, 'failed', null, errMsg);
+                const cleaned = await cleanupUploadedObjects();
+                return {
+                  success: false,
+                  errorCode: 'NETWORK_ERROR',
+                  error: errMsg,
+                  cleanupPerformed: cleaned,
+                  clientRequestId,
+                };
+              }
+            } else {
+              // Fallback SDK standard (@supabase/supabase-js ou client mocké en mémoire)
+              emitProgress(0, 'uploading');
+              const uploadRes = await client.storage
+                .from(CHAT_STORAGE_BUCKET)
+                .upload(objectPath, entry.file, {
+                  contentType: entry.uploadContentType,
+                  upsert: false,
+                });
+
+              if (input.signal?.aborted) {
+                emitProgress(0, 'cancelled');
+                const cleaned = await cleanupUploadedObjects();
+                return {
+                  success: false,
+                  errorCode: 'CANCELLED',
+                  error: 'Envoi annulé.',
+                  cleanupPerformed: cleaned,
+                  clientRequestId,
+                };
+              }
+
+              if (uploadRes.error) {
+                const rawMsg = String(uploadRes.error.message ?? '').toLowerCase();
+                const isDuplicate =
+                  rawMsg.includes('already exists') ||
+                  rawMsg.includes('duplicate') ||
+                  uploadRes.error.code === '409';
+                if (!isDuplicate) {
+                  emitProgress(0, 'failed', null, uploadRes.error.message);
+                  const cleaned = await cleanupUploadedObjects();
+                  const classified = classifySupabaseError(uploadRes.error);
+                  return {
+                    success: false,
+                    errorCode:
+                      classified.code === 'PERMISSION_DENIED'
+                        ? 'PERMISSION_DENIED'
+                        : classified.code === 'NETWORK_ERROR'
+                          ? 'NETWORK_ERROR'
+                          : 'UPLOAD_FAILED',
+                    error:
+                      classified.code === 'NETWORK_ERROR'
+                        ? 'Connexion interrompue pendant l’envoi du fichier. Veuillez réessayer.'
+                        : classified.message || `Échec de l’envoi du fichier « ${entry.file.name} ».`,
+                    cleanupPerformed: cleaned,
+                    clientRequestId,
+                  };
+                }
+              } else {
+                uploadedPaths.push(objectPath);
+              }
+              saveCheckpoint({
+                objectPath,
+                tusUploadUrl: null,
+                uploaded: true,
+                fileName: entry.file.name,
+                mimeType: entry.normalizedMimeType,
+                uploadContentType: entry.uploadContentType,
+                sizeBytes: entry.file.size,
+              });
+              emitProgress(entry.file.size, 'uploaded');
+            }
+
+            stagedUploads.push({
+              objectPath,
+              fileName: entry.file.name,
+              mimeType: entry.normalizedMimeType,
+              sizeBytes: entry.file.size,
+              kind: entry.kind,
+            });
+          }
         }
 
-        const parsed = parseSubmitGuardedMessageResponse(rpcRes.data);
-        if (!parsed) {
-          return {
-            success: false,
-            errorCode: 'UNKNOWN_ERROR',
-            error: 'Réponse inattendue du serveur de messagerie. Aucun message envoyé.',
-            clientRequestId,
-          };
-        }
+        // 2. Créer le message serveur :
+        //    - Texte présent : passage OBLIGATOIRE par SUNGA GUARD (`submit_guarded_message`).
+        //    - Pièce jointe seule (texte vide) : insertion directe autorisée dans `public.messages`.
+        let effectiveRow: SupabaseMessageRow | null = null;
+        const primaryMsgType =
+          stagedUploads.length > 0
+            ? stagedUploads[0].kind === 'image'
+              ? 'image'
+              : stagedUploads[0].kind === 'video'
+                ? 'video'
+                : stagedUploads[0].kind === 'audio'
+                  ? 'audio'
+                  : 'file'
+            : 'text';
 
-        if (parsed.status === 'blocked_by_guard') {
-          // Conserver ruleCodes et violations30d uniquement en interne ;
-          // afficher un message humain sans code technique ni compteur.
-          const userMessage = getGuardBlockedUserMessage('fr', parsed.violations30d);
-          return {
-            success: false,
-            errorCode: 'GUARD_BLOCKED',
-            error: userMessage,
-            clientRequestId,
-            guardBlock: {
-              status: 'blocked_by_guard',
-              ruleCodes: parsed.ruleCodes,
-              violations30d: parsed.violations30d,
-              message: userMessage,
-            },
-          };
-        }
+        if (check.trimmedBody) {
+          const rpcRes = await client.rpc(CHAT_SCHEMA_CONTRACT.rpcs.submitGuardedMessage, {
+            p_conversation_id: input.conversationId,
+            p_body: check.trimmedBody,
+            p_client_request_id: clientRequestId,
+            p_reply_to: input.replyTo ?? null,
+          });
 
-        if (parsed.status === 'messaging_suspended') {
-          const suspendedUntil = parsed.suspendedUntil ?? '';
-          const userMessage = getGuardSuspendedUserMessage(suspendedUntil, 'fr');
-          return {
-            success: false,
-            errorCode: 'MESSAGING_SUSPENDED',
-            error: userMessage,
-            clientRequestId,
-            guardSuspension: {
-              status: 'messaging_suspended',
-              suspendedUntil,
-              ruleCodes: parsed.ruleCodes,
-              violations30d: parsed.violations30d,
-              message: userMessage,
-            },
-          };
-        }
+          if (rpcRes.error) {
+            const cleaned = await cleanupUploadedObjects();
+            const classified = classifySupabaseError(rpcRes.error);
+            return {
+              success: false,
+              errorCode: classified.code,
+              error: classified.message,
+              cleanupPerformed: cleaned,
+              clientRequestId,
+            };
+          }
 
-        // Statut 'sent' confirmé par le backend.
-        let createdRow: SupabaseMessageRow | null = null;
-        if (parsed.messageId) {
-          if (parsed.createdAt) {
-            createdRow = {
+          const parsed = parseSubmitGuardedMessageResponse(rpcRes.data);
+          if (!parsed) {
+            const cleaned = await cleanupUploadedObjects();
+            return {
+              success: false,
+              errorCode: 'UNKNOWN_ERROR',
+              error: 'Réponse inattendue du serveur de messagerie. Aucun message envoyé.',
+              cleanupPerformed: cleaned,
+              clientRequestId,
+            };
+          }
+
+          if (parsed.status === 'blocked_by_guard') {
+            const cleaned = await cleanupUploadedObjects();
+            const userMessage = getGuardBlockedUserMessage('fr', parsed.violations30d);
+            return {
+              success: false,
+              errorCode: 'GUARD_BLOCKED',
+              error: userMessage,
+              cleanupPerformed: cleaned,
+              clientRequestId,
+              guardBlock: {
+                status: 'blocked_by_guard',
+                ruleCodes: parsed.ruleCodes,
+                violations30d: parsed.violations30d,
+                message: userMessage,
+              },
+            };
+          }
+
+          if (parsed.status === 'messaging_suspended') {
+            const cleaned = await cleanupUploadedObjects();
+            const suspendedUntil = parsed.suspendedUntil ?? '';
+            const userMessage = getGuardSuspendedUserMessage(suspendedUntil, 'fr');
+            return {
+              success: false,
+              errorCode: 'MESSAGING_SUSPENDED',
+              error: userMessage,
+              cleanupPerformed: cleaned,
+              clientRequestId,
+              guardSuspension: {
+                status: 'messaging_suspended',
+                suspendedUntil,
+                ruleCodes: parsed.ruleCodes,
+                violations30d: parsed.violations30d,
+                message: userMessage,
+              },
+            };
+          }
+
+          if (parsed.messageId && parsed.createdAt) {
+            effectiveRow = {
               id: parsed.messageId,
               conversation_id: parsed.conversationId ?? input.conversationId,
               sender_id: parsed.senderId ?? userId,
-              message_type: parsed.messageType ?? 'text',
+              message_type: parsed.messageType ?? primaryMsgType,
               body: parsed.body !== undefined ? parsed.body : check.trimmedBody,
               reply_to: parsed.replyTo !== undefined ? parsed.replyTo : (input.replyTo ?? null),
               created_at: parsed.createdAt,
               edited_at: parsed.editedAt ?? null,
               deleted_at: parsed.deletedAt ?? null,
             };
-          } else {
+          } else if (parsed.messageId) {
             try {
               const msgSelect = client.from(
                 CHAT_SCHEMA_CONTRACT.tables.messages,
@@ -1216,30 +2144,137 @@ export function createSupabaseChatAdapter(
                 .eq('id', parsed.messageId)
                 .limit(1);
               if (fetched.data && fetched.data.length > 0) {
-                createdRow = fetched.data[0];
+                effectiveRow = fetched.data[0];
               }
             } catch {
-              // Fallback ci-dessous utilisant strictement la réponse positive confirmée du RPC
+              // Fallback utilisant la confirmation serveur
             }
           }
+
+          if (!effectiveRow) {
+            effectiveRow = {
+              id: parsed.messageId ?? clientRequestId,
+              conversation_id: parsed.conversationId ?? input.conversationId,
+              sender_id: parsed.senderId ?? userId,
+              message_type: parsed.messageType ?? primaryMsgType,
+              body: parsed.body !== undefined ? parsed.body : check.trimmedBody,
+              reply_to: parsed.replyTo !== undefined ? parsed.replyTo : (input.replyTo ?? null),
+              created_at: parsed.createdAt ?? new Date().toISOString(),
+              edited_at: parsed.editedAt ?? null,
+              deleted_at: parsed.deletedAt ?? null,
+            };
+          }
+        } else {
+          // Message composé uniquement de pièces jointes
+          const msgChain = client.from(
+            CHAT_SCHEMA_CONTRACT.tables.messages,
+          ) as MutationChain<SupabaseMessageRow>;
+          const insertRes = await msgChain
+            .insert({
+              conversation_id: input.conversationId,
+              sender_id: userId,
+              message_type: primaryMsgType,
+              body: null,
+              reply_to: input.replyTo ?? null,
+            })
+            .select(
+              'id, conversation_id, sender_id, message_type, body, reply_to, created_at, edited_at, deleted_at',
+            )
+            .single();
+
+          if (insertRes.error || !insertRes.data) {
+            const cleaned = await cleanupUploadedObjects();
+            const classified = classifySupabaseError(insertRes.error);
+            return {
+              success: false,
+              errorCode: classified.code,
+              error: classified.message || 'Impossible de créer le message avec pièce jointe.',
+              cleanupPerformed: cleaned,
+              clientRequestId,
+            };
+          }
+          effectiveRow = insertRes.data;
         }
 
-        const effectiveRow: SupabaseMessageRow = createdRow ?? {
-          id: parsed.messageId ?? clientRequestId,
-          conversation_id: parsed.conversationId ?? input.conversationId,
-          sender_id: parsed.senderId ?? userId,
-          message_type: parsed.messageType ?? 'text',
-          body: parsed.body !== undefined ? parsed.body : check.trimmedBody,
-          reply_to: parsed.replyTo !== undefined ? parsed.replyTo : (input.replyTo ?? null),
-          created_at: parsed.createdAt ?? new Date().toISOString(),
-          edited_at: parsed.editedAt ?? null,
-          deleted_at: parsed.deletedAt ?? null,
-        };
+        // 3. Insérer les métadonnées `message_attachments` (avec déduplication sur reprise)
+        const mappedAttachments: ChatAttachment[] = [];
+        if (stagedUploads.length > 0) {
+          const attSelect = client.from(
+            CHAT_SCHEMA_CONTRACT.tables.messageAttachments,
+          ) as SelectChain<SupabaseMessageAttachmentRow>;
+          const existingAttsRes = await attSelect
+            .select(
+              'id, message_id, conversation_id, uploader_id, object_path, file_name, mime_type, size_bytes, created_at',
+            )
+            .eq('conversation_id', input.conversationId)
+            .eq('message_id', effectiveRow.id)
+            .limit(50);
+
+          const existingByPath = new Map<string, SupabaseMessageAttachmentRow>();
+          if (!existingAttsRes.error && Array.isArray(existingAttsRes.data)) {
+            for (const row of existingAttsRes.data) {
+              existingByPath.set(row.object_path, row);
+            }
+          }
+
+          for (const staged of stagedUploads) {
+            let attRow = existingByPath.get(staged.objectPath) ?? null;
+            if (!attRow) {
+              const attChain = client.from(
+                CHAT_SCHEMA_CONTRACT.tables.messageAttachments,
+              ) as MutationChain<SupabaseMessageAttachmentRow>;
+              const attInsertRes = await attChain
+                .insert({
+                  message_id: effectiveRow.id,
+                  conversation_id: input.conversationId,
+                  uploader_id: userId,
+                  object_path: staged.objectPath,
+                  file_name: staged.fileName,
+                  mime_type: staged.mimeType,
+                  size_bytes: staged.sizeBytes,
+                })
+                .select(
+                  'id, message_id, conversation_id, uploader_id, object_path, file_name, mime_type, size_bytes, created_at',
+                )
+                .single();
+
+              if (attInsertRes.error || !attInsertRes.data) {
+                const cleaned = await cleanupUploadedObjects();
+                const classified = classifySupabaseError(attInsertRes.error);
+                return {
+                  success: false,
+                  errorCode:
+                    classified.code === 'PERMISSION_DENIED'
+                      ? 'PERMISSION_DENIED'
+                      : 'ATTACHMENT_METADATA_FAILED',
+                  error:
+                    classified.message ||
+                    'Échec de l’enregistrement de la pièce jointe. Le message n’a pas été marqué comme envoyé.',
+                  cleanupPerformed: cleaned,
+                  clientRequestId,
+                };
+              }
+              attRow = attInsertRes.data;
+            }
+
+            const signed = await getAttachmentSignedUrlInternal(client, {
+              objectPath: attRow.object_path,
+              conversationId: input.conversationId,
+            });
+            mappedAttachments.push(
+              mapSupabaseAttachmentToUi(
+                attRow,
+                signed.success ? signed.data?.signedUrl : undefined,
+                signed.success ? signed.data?.expiresAt : undefined,
+              ),
+            );
+          }
+        }
 
         const mappedMessage = mapSupabaseMessageToUi({
           row: effectiveRow,
           currentUserId: userId,
-          attachments: [],
+          attachments: mappedAttachments,
         });
 
         return {
@@ -1250,11 +2285,22 @@ export function createSupabaseChatAdapter(
               ? { ...mappedMessage, replyPreview: input.replyPreview }
               : mappedMessage,
         };
-      } catch {
+      } catch (err) {
+        const cleaned = await cleanupUploadedObjects();
+        if (isAbortError(err) || input.signal?.aborted) {
+          return {
+            success: false,
+            errorCode: 'CANCELLED',
+            error: 'Envoi annulé.',
+            cleanupPerformed: cleaned,
+            clientRequestId,
+          };
+        }
         return {
           success: false,
           errorCode: 'NETWORK_ERROR',
           error: getGuardNetworkErrorMessage('fr'),
+          cleanupPerformed: cleaned,
           clientRequestId,
         };
       }

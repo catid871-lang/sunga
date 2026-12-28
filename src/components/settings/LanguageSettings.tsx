@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Search, X } from 'lucide-react';
 import 'flag-icons/css/flag-icons.min.css';
 import { LanguageMeta, SUNGA_LANGUAGES, useSungaI18n } from '../../i18n';
+import { formatLanguageSyncFeedback } from '../../utils/settingsWiring';
 
 const LANGUAGE_FLAG_CODE: Record<string, string> = {
   // RDC
@@ -36,25 +37,27 @@ const LANGUAGE_FLAG_CODE: Record<string, string> = {
 function getNativeFontClass(code: string): string {
   switch (code) {
     case 'zh-Hans':
-      return "font-['Noto_Sans_SC','Manrope',sans-serif]";
+      return "font-['Noto_Sans_SC','Figtree',sans-serif]";
     case 'ja':
-      return "font-['Noto_Sans_JP','Manrope',sans-serif]";
+      return "font-['Noto_Sans_JP','Figtree',sans-serif]";
     case 'ko':
-      return "font-['Noto_Sans_KR','Manrope',sans-serif]";
+      return "font-['Noto_Sans_KR','Figtree',sans-serif]";
     case 'hi':
-      return "font-['Noto_Sans_Devanagari','Manrope',sans-serif]";
+      return "font-['Noto_Sans_Devanagari','Figtree',sans-serif]";
     case 'bn':
-      return "font-['Noto_Sans_Bengali','Manrope',sans-serif]";
+      return "font-['Noto_Sans_Bengali','Figtree',sans-serif]";
     case 'ar':
-      return "font-['Noto_Sans_Arabic','Manrope',sans-serif]";
+      return "font-['Noto_Sans_Arabic','Figtree',sans-serif]";
     case 'ur':
-      return "font-['Noto_Nastaliq_Urdu','Noto_Sans_Arabic','Manrope',sans-serif] leading-[1.8]";
+      return "font-['Noto_Nastaliq_Urdu','Noto_Sans_Arabic','Figtree',sans-serif] leading-[1.8]";
     default:
-      return "font-['Manrope',sans-serif]";
+      return "font-['Figtree',sans-serif]";
   }
 }
 
-export const LanguageSettings: React.FC = () => {
+export const LanguageSettings: React.FC<{
+  onFeedback?: (message: string) => void;
+}> = ({ onFeedback }) => {
   const { language, setLanguage, t } = useSungaI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -81,11 +84,12 @@ export const LanguageSettings: React.FC = () => {
 
   const handleSelectLanguage = async (lang: LanguageMeta) => {
     if (lang.code === language) return;
-    await setLanguage(lang.code);
+    const result = await setLanguage(lang.code);
+    onFeedback?.(formatLanguageSyncFeedback(result));
   };
 
   return (
-    <div className="font-['Manrope',sans-serif]">
+    <div className="font-['Figtree',sans-serif]">
       {/* Recherche */}
       <div className="mb-6 flex h-11 items-center gap-2.5 rounded-2xl bg-[#F5F5F5] ps-3.5 pe-2 transition-colors focus-within:ring-1 focus-within:ring-[#FF7A00] dark:bg-[#1E1E1E]">
         <Search className="h-4 w-4 shrink-0 text-[#7A7A7A]" aria-hidden="true" />

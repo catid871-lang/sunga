@@ -8,6 +8,7 @@ import {
   ChatAttachment,
   ChatReplyPreview,
   MessageTranslationMap,
+  SendMessageInput,
   SungaGuardSendOutcome,
   SungaGuardSuspensionInfo,
 } from '../../chat';
@@ -18,6 +19,7 @@ import { SupabaseCategoryOption } from '../../services/registrationService';
 import { S1ScreenId, WebS1CenterScreen } from '../../components/main/S1CenterComponents';
 import { WebChatScreen } from '../../components/main/WebChatScreen';
 import { WebProfileScreen } from '../../components/main/WebProfileScreen';
+import { WebProviderDetailModal } from '../../components/main/WebProviderDetailModal';
 import { WebProviderSetupAssistant } from '../../components/main/WebProviderSetupAssistant';
 import { WebSettingsScreen } from '../../components/main/WebSettingsScreen';
 import { WebMissionsScreen } from '../../components/missions/WebMissionsScreen';
@@ -47,6 +49,7 @@ import {
 } from './ProviderServices';
 import { ProviderWorkspaceViews } from './ProviderWorkspaceViews';
 import { ProviderRealisationsScreen } from '../../video';
+import { ProviderLiveScreen } from '../../live';
 
 export interface ProviderLayoutProps {
   role: AuthoritativeSpaceRole;
@@ -83,6 +86,10 @@ export interface ProviderLayoutProps {
     replyTo?: ChatReplyPreview | null,
     rawFiles?: readonly File[],
     clientRequestId?: string,
+    sendOptions?: Pick<
+      SendMessageInput,
+      'signal' | 'onUploadProgress' | 'resumeUploads' | 'onUploadCheckpoint'
+    >,
   ) => Promise<SungaGuardSendOutcome | void> | SungaGuardSendOutcome | void;
   onMarkChatAsRead: (id: string) => void;
   onToggleArchive: (id: string, archived: boolean) => void;
@@ -100,7 +107,7 @@ export interface ProviderLayoutProps {
   providerParticipant: MissionParticipant;
   // Profile & QR
   onUpdateProfile: (next: UserProfileState) => void;
-  onSignOut: () => void;
+  onSignOut: () => Promise<void> | void;
   onStartDirectChatFromQr: (
     resolved: QrResolvedProfile,
   ) => Promise<{ success: boolean; error?: string }>;
@@ -169,6 +176,8 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
   const [workspaceWarnings, setWorkspaceWarnings] = useState<string[]>([]);
   const [s1ModalScreen, setS1ModalScreen] = useState<S1ScreenId | null>(null);
   const [isRealisationsOpen, setIsRealisationsOpen] = useState(false);
+  const [isLiveOpen, setIsLiveOpen] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState<DemoProvider | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -246,7 +255,8 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
   const resolved = resolveProviderRoute(activeRoute, role);
   const safeRoute = resolved.route;
   const isInActiveConversation = safeRoute === 'chat' && Boolean(activeConversationId);
-  const isEdgeToEdgeProfile = safeRoute === 'profile';
+  const isChatList = safeRoute === 'chat' && !activeConversationId;
+  const isEdgeToEdgeProfile = safeRoute === 'profile' || safeRoute === 'settings';
 
   return (
     <div
@@ -265,7 +275,9 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
             ? 'relative mx-auto w-full lg:py-4'
             : isEdgeToEdgeProfile
               ? 'relative w-full'
-              : 'relative mx-auto w-full max-w-5xl px-4 pt-3.5 sm:px-6 sm:pt-5'
+              : isChatList
+                ? 'relative mx-auto w-full max-w-4xl pt-2 sm:px-6 sm:pt-5'
+                : 'relative mx-auto w-full max-w-5xl px-4 pt-3.5 sm:px-6 sm:pt-5'
         }
       >
         <SungaScreenTransition transitionKey={safeRoute}>
@@ -299,6 +311,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
               }}
               onOpenSungaOne={(screen) => setS1ModalScreen(screen ?? 'apercu_home')}
               onOpenRealisations={() => setIsRealisationsOpen(true)}
+              onOpenLive={() => setIsLiveOpen(true)}
             />
           )
         ) : null}
@@ -379,7 +392,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
             onDeleteConversation={onDeleteConversation}
             onToggleMute={onToggleMute}
             onStartChatWithProvider={onStartChatWithProvider}
-            onOpenProviderProfile={() => onSelectRoute('profile')}
+            onOpenProviderProfile={(prov) => setSelectedProvider(prov)}
             onOpenMissionDetail={(missionId) => {
               onOpenMissionDetail(missionId);
               onSelectRoute('missions');
@@ -417,6 +430,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
             pendingMissionsCount={pendingMissionsCount}
             lockedRole="provider"
             profile={profile}
+            onUpdateProfile={onUpdateProfile}
             onOpenProviderWorkspace={() => {
               setWorkspaceTab('services');
               onSelectRoute('services');
@@ -483,6 +497,19 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
         />
       ) : null}
 
+      {isLiveOpen ? (
+        <ProviderLiveScreen
+          currentUserId={profile.authUserId ?? null}
+          accountType={role === 'provider' ? 'provider' : 'client'}
+          providerName={
+            profile.providerDetails.displayName ||
+            [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
+            'Prestataire SUNGA'
+          }
+          onBack={() => setIsLiveOpen(false)}
+        />
+      ) : null}
+
       {s1ModalScreen ? (
         <WebS1CenterScreen
           profile={profile}
@@ -491,6 +518,18 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
           onUpdateProfile={onUpdateProfile}
         />
       ) : null}
+
+      <WebProviderDetailModal
+        provider={selectedProvider}
+        viewerUserId={profile.authUserId ?? null}
+        onRequireLogin={onSignOut}
+        onClose={() => setSelectedProvider(null)}
+        onStartChat={(prov) => {
+          setSelectedProvider(null);
+          onStartChatWithProvider(prov);
+        }}
+        isFavorite={false}
+      />
     </div>
   );
 };

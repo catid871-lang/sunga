@@ -1,24 +1,31 @@
 import React, { useState } from 'react';
 import {
-  AlertCircle,
-  Check,
   CheckCheck,
-  Clock,
   Download,
   File,
+  FileArchive,
   FileAudio,
+  FileCode,
   FileText,
   Film,
   Image as ImageIcon,
   Languages,
+  Loader2,
   Reply,
+  X,
 } from 'lucide-react';
 import {
   formatFileSize,
   getAttachmentKindLabel,
   isForbiddenChatPublicUrl,
+  isSafePreviewableImageAttachment,
+  isSafePreviewableVideoAttachment,
 } from '../../chat/chatAttachmentUtils';
-import { formatDeliveryStatusLabel } from '../../chat/chatRules';
+import { downloadChatAttachmentBlob } from '../../chat/supabaseChatAdapter';
+import {
+  formatMessageBubbleTime,
+  shouldShowConfirmedReadReceipt,
+} from '../../chat/chatRules';
 import { ChatAttachment } from '../../chat/chatTypes';
 import {
   MessageTranslation,
@@ -31,17 +38,23 @@ import { ChatMessage } from '../../data/sungaMockData';
 interface WebMessageBubbleProps {
   message: ChatMessage;
   translation?: MessageTranslation | null;
+  isSenderSwitch?: boolean;
   onPreviewImage?: (attachment: ChatAttachment) => void;
   onReply?: (message: ChatMessage) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
+  onRetryMessage?: (message: ChatMessage) => void;
+  onCancelUpload?: (message: ChatMessage) => void;
 }
 
 export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
   message,
   translation = null,
+  isSenderSwitch = false,
   onPreviewImage,
   onReply,
   onRequestSignedUrl,
+  onRetryMessage,
+  onCancelUpload,
 }) => {
   const isMe = message.sender === 'me';
   const attachments = message.attachments ?? [];
@@ -55,71 +68,57 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
     showOriginal,
   });
 
-  const renderDeliveryIcon = () => {
-    if (!isMe) return null;
-    const status = message.deliveryStatus;
-    if (!status) return null;
-
-    const label = formatDeliveryStatusLabel(status);
-    return (
-      <span
-        className="inline-flex items-center"
-        title={label}
-        aria-label={label}
-      >
-        {status === 'read_local' || status === 'read_by_peer' ? (
-          <CheckCheck className="h-3 w-3" aria-hidden="true" />
-        ) : status === 'sending' ? (
-          <Clock className="h-3 w-3" aria-hidden="true" />
-        ) : status === 'failed' ? (
-          <AlertCircle className="h-3 w-3" aria-hidden="true" />
-        ) : (
-          <Check className="h-3 w-3" aria-hidden="true" />
-        )}
-      </span>
-    );
-  };
+  const timeLabel = formatMessageBubbleTime(message);
+  const isReadByPeer = isMe && shouldShowConfirmedReadReceipt(message.deliveryStatus);
+  const isSending = isMe && message.deliveryStatus === 'sending';
+  const isFailed = isMe && message.deliveryStatus === 'failed';
+  const canReply = Boolean(onReply && !message.deletedAt && !isSending && !isFailed);
 
   return (
-    <div className={`group flex items-end gap-1.5 ${isMe ? 'justify-end' : 'justify-start'}`}>
-      {isMe && onReply && !message.deletedAt ? (
+    <div
+      className={`group flex items-end gap-1.5 ${isMe ? 'justify-end' : 'justify-start'} ${
+        isSenderSwitch ? 'mt-[10px]' : ''
+      }`}
+    >
+      {isMe && canReply ? (
         <button
           type="button"
-          onClick={() => onReply(message)}
+          onClick={() => onReply?.(message)}
           aria-label="Répondre à ce message"
-          className="mb-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6E6E6E] opacity-0 transition-opacity hover:bg-[#F3F3F3] hover:text-[#FF7A00] focus:opacity-100 group-hover:opacity-100 dark:text-[#A3A3A3] dark:hover:bg-[#242424]"
+          className="mb-1 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#5f554d] opacity-0 transition-opacity hover:bg-[#FFFFFF]/80 hover:text-[#f5780a] focus:opacity-100 focus-visible:outline-[3px] focus-visible:outline-[#b85c17] group-hover:opacity-100 dark:text-[#CFC6BE] dark:hover:bg-[#242424]"
         >
-          <Reply className="h-3.5 w-3.5" aria-hidden="true" />
+          <Reply className="h-4 w-4" aria-hidden="true" />
         </button>
       ) : null}
 
       <div
-        className={`w-fit max-w-[80%] rounded-[18px] px-3 py-1.5 sm:max-w-[70%] lg:max-w-[65%] ${
+        className={`sunga-chat-bubble-in mb-[2px] w-fit max-w-[82%] rounded-[19px] px-[15px] pt-[11px] pb-[8px] text-[17px] leading-[1.45] shadow-[0_1px_2px_#5a2d0a22] [overflow-wrap:anywhere] ${
           isMe
-            ? 'rounded-ee-[5px] bg-[#FF7A00] text-[#FFFFFF]'
-            : 'rounded-es-[5px] bg-[#F3F3F3] dark:bg-[#242424] text-[#151515] dark:text-[#FFFFFF]'
+            ? 'rounded-br-[5px] bg-[#171514] text-[#FFFFFF] dark:border dark:border-[#4A4038] dark:bg-[#14110F]'
+            : 'rounded-bl-[5px] border border-[#ecd9c6] bg-[#FFFFFF] text-[#151210] dark:border-[#3A3530] dark:bg-[#262320] dark:text-[#FFFFFF]'
         }`}
       >
         {message.replyPreview ? (
           <div
-            className={`mb-1.5 rounded-xl border-s-2 px-2.5 py-1 text-[0.75rem] ${
+            className={`mb-2 rounded-xl border-s-2 px-3 py-1.5 text-[13px] leading-snug ${
               isMe
-                ? 'border-[#FFFFFF]/80 bg-[#151515]/15 text-[#FFFFFF]/95'
-                : 'border-[#FF7A00] bg-[#FFFFFF]/80 text-[#4A4A4A] dark:bg-[#1B1B1B] dark:text-[#D4D4D4]'
+                ? 'border-[#ffad5c] bg-[#FFFFFF]/12 text-[#FFFFFF]'
+                : 'border-[#f5780a] bg-[#fff6ec] text-[#3a312a] dark:bg-[#262626] dark:text-[#E5E5E5]'
             }`}
           >
             <p className="font-bold">{message.replyPreview.senderLabel}</p>
-            <p className="truncate opacity-90">{message.replyPreview.text}</p>
+            <p className="truncate font-medium opacity-90">{message.replyPreview.text}</p>
           </div>
         ) : null}
 
         {attachments.length > 0 ? (
-          <div className={message.text ? 'mb-1.5 space-y-1.5' : 'space-y-1.5'}>
+          <div className={message.text ? 'mb-2 space-y-2' : 'space-y-2'}>
             {attachments.map((att) => (
               <AttachmentBubbleCard
                 key={att.id}
                 attachment={att}
                 isMe={isMe}
+                isMessageSending={isSending}
                 onPreviewImage={onPreviewImage}
                 onRequestSignedUrl={onRequestSignedUrl}
               />
@@ -128,39 +127,24 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
         ) : null}
 
         {message.text ? (
-          <div className="flow-root whitespace-pre-wrap break-words text-[1rem] leading-[1.375]">
-            <span className={message.deletedAt ? 'italic opacity-75' : ''}>
-              {displayedContent.text}
-            </span>
-            <span
-              className={`float-end ms-2.5 mt-[6px] inline-flex items-center gap-1 text-[0.6875rem] leading-none font-medium select-none ${
-                isMe ? 'text-[#FFFFFF]/95' : 'text-[#595959] dark:text-[#A3A3A3]'
-              }`}
-            >
-              <span>{message.timestamp}</span>
-              {renderDeliveryIcon()}
-            </span>
-          </div>
-        ) : (
           <div
-            className={`mt-1 flex items-center justify-end gap-1 text-[0.6875rem] leading-none font-medium select-none ${
-              isMe ? 'text-[#FFFFFF]/95' : 'text-[#595959] dark:text-[#A3A3A3]'
+            className={`whitespace-pre-wrap break-words ${
+              message.deletedAt ? 'italic opacity-75' : ''
             }`}
           >
-            <span>{message.timestamp}</span>
-            {renderDeliveryIcon()}
+            {displayedContent.text}
           </div>
-        )}
+        ) : null}
 
         {displayedContent.canToggleOriginal && !message.deletedAt ? (
           <div
-            className={`mt-1 flex items-center gap-1.5 border-t pt-1 text-[0.6875rem] leading-none ${
+            className={`mt-2 flex flex-wrap items-center gap-1.5 border-t pt-1.5 text-[12px] leading-none font-medium ${
               isMe
-                ? 'border-[#FFFFFF]/25 text-[#FFFFFF]/90'
-                : 'border-[#E0E0E0] text-[#595959] dark:border-[#363636] dark:text-[#A3A3A3]'
+                ? 'border-[#FFFFFF]/20 text-[#d9cfc7]'
+                : 'border-[#ecd9c6] text-[#5f554d] dark:border-[#3A3A3A] dark:text-[#BDB5AE]'
             }`}
           >
-            <Languages className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <Languages className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
               {displayedContent.isTranslated ? linguaCopy.translated : linguaCopy.original}
             </span>
@@ -168,10 +152,8 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
             <button
               type="button"
               onClick={() => setShowOriginal((prev) => !prev)}
-              className={`cursor-pointer font-semibold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 ${
-                isMe
-                  ? 'text-[#FFFFFF] focus-visible:outline-[#FFFFFF]'
-                  : 'text-[#FF7A00] focus-visible:outline-[#FF7A00]'
+              className={`cursor-pointer font-bold underline-offset-2 hover:underline focus-visible:outline-[3px] focus-visible:outline-[#b85c17] rounded-full ${
+                isMe ? 'text-[#ffad5c]' : 'text-[#b85c17] dark:text-[#ffad5c]'
               }`}
             >
               {displayedContent.isTranslated
@@ -180,44 +162,138 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
             </button>
           </div>
         ) : null}
+
+        <time
+          dateTime={message.createdAt || undefined}
+          className={`mt-[3px] flex items-center justify-end gap-1.5 text-[12px] leading-[1.3] tabular-nums select-none ${
+            isMe ? 'text-[#d9cfc7]' : 'text-[#6f655d] dark:text-[#BDB5AE]'
+          }`}
+        >
+          <span>{timeLabel}</span>
+          {isSending ? (
+            <>
+              <span aria-label="Envoi en cours">· Envoi…</span>
+              {onCancelUpload && attachments.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onCancelUpload(message)}
+                  aria-label="Annuler l’envoi du fichier"
+                  className="inline-flex cursor-pointer items-center gap-0.5 rounded-full bg-[#FFFFFF]/15 px-2 py-0.5 text-[11px] font-bold text-[#ffad5c] hover:bg-[#FFFFFF]/25 focus-visible:outline-[3px] focus-visible:outline-[#b85c17]"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                  <span>Annuler</span>
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          {isReadByPeer ? (
+            <b
+              className="inline-flex items-center gap-0.5 font-bold text-[#ffad5c]"
+              aria-label="Lu"
+            >
+              <CheckCheck className="h-[13px] w-[13px]" aria-hidden="true" />
+              <span>Lu</span>
+            </b>
+          ) : null}
+          {isFailed ? (
+            <button
+              type="button"
+              onClick={() => onRetryMessage?.(message)}
+              aria-label="Échec d’envoi, réessayer"
+              className="inline cursor-pointer rounded-full font-bold text-[#ffad5c] underline decoration-[#ffad5c]/80 underline-offset-2 hover:text-[#ffd2a6] focus-visible:outline-[3px] focus-visible:outline-[#b85c17]"
+            >
+              Échec · Réessayer
+            </button>
+          ) : null}
+        </time>
       </div>
 
-      {!isMe && onReply && !message.deletedAt ? (
+      {!isMe && canReply ? (
         <button
           type="button"
-          onClick={() => onReply(message)}
+          onClick={() => onReply?.(message)}
           aria-label="Répondre à ce message"
-          className="mb-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6E6E6E] opacity-0 transition-opacity hover:bg-[#F3F3F3] hover:text-[#FF7A00] focus:opacity-100 group-hover:opacity-100 dark:text-[#A3A3A3] dark:hover:bg-[#242424]"
+          className="mb-1 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#5f554d] opacity-0 transition-opacity hover:bg-[#FFFFFF]/80 hover:text-[#f5780a] focus:opacity-100 focus-visible:outline-[3px] focus-visible:outline-[#b85c17] group-hover:opacity-100 dark:text-[#CFC6BE] dark:hover:bg-[#242424]"
         >
-          <Reply className="h-3.5 w-3.5" aria-hidden="true" />
+          <Reply className="h-4 w-4" aria-hidden="true" />
         </button>
       ) : null}
     </div>
   );
 };
 
+function triggerBlobOrDataDownload(href: string, fileName: string): void {
+  if (typeof document === 'undefined') return;
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = fileName;
+  link.rel = 'noopener noreferrer';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
 const AttachmentBubbleCard: React.FC<{
   attachment: ChatAttachment;
   isMe: boolean;
+  isMessageSending: boolean;
   onPreviewImage?: (attachment: ChatAttachment) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
-}> = ({ attachment, isMe, onPreviewImage, onRequestSignedUrl }) => {
+}> = ({ attachment, isMe, isMessageSending, onPreviewImage, onRequestSignedUrl }) => {
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
   const cardSurface = isMe
-    ? 'border-[#FFFFFF]/25 bg-[#151515]/15 text-[#FFFFFF]'
-    : 'border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#1B1B1B] text-[#151515] dark:text-[#FFFFFF]';
+    ? 'border-[#FFFFFF]/20 bg-[#FFFFFF]/10 text-[#FFFFFF]'
+    : 'border-[#ecd9c6] dark:border-[#333333] bg-[#fffaf5] dark:bg-[#1B1B1B] text-[#151210] dark:text-[#FFFFFF]';
 
   const rawUrl = attachment.signedUrl ?? attachment.previewUrl;
   const safeUrl = rawUrl && !isForbiddenChatPublicUrl(rawUrl) ? rawUrl : undefined;
   const canRequestPrivateUrl = Boolean(attachment.objectPath && onRequestSignedUrl);
+  const isUploading =
+    isMessageSending &&
+    (attachment.uploadStatus === 'uploading' || attachment.uploadStatus === 'pending_upload');
+  const uploadPercent = Math.max(
+    0,
+    Math.min(100, Math.round(attachment.uploadProgress ?? 0)),
+  );
 
-  if (attachment.kind === 'image' && safeUrl) {
+  const handleSafeDownload = async () => {
+    if (!safeUrl || downloading) return;
+    setDownloadError(null);
+
+    // Local blob: or data: preview
+    if (safeUrl.startsWith('blob:') || safeUrl.startsWith('data:')) {
+      triggerBlobOrDataDownload(safeUrl, attachment.name);
+      return;
+    }
+
+    setDownloading(true);
+    try {
+      const { blob } = await downloadChatAttachmentBlob(safeUrl);
+      const objectUrl = URL.createObjectURL(blob);
+      triggerBlobOrDataDownload(objectUrl, attachment.name);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Erreur réseau lors du téléchargement.',
+      );
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  if (isSafePreviewableImageAttachment(attachment) && safeUrl) {
     return (
       <div className={`overflow-hidden rounded-xl border ${cardSurface}`}>
         <button
           type="button"
           onClick={() => onPreviewImage?.({ ...attachment, previewUrl: safeUrl })}
           aria-label={`Agrandir la photo ${attachment.name}`}
-          className="block w-full cursor-pointer"
+          className="block w-full cursor-pointer focus-visible:outline-[3px] focus-visible:outline-[#b85c17]"
         >
           <img
             src={safeUrl}
@@ -225,15 +301,43 @@ const AttachmentBubbleCard: React.FC<{
             className="max-h-56 w-full object-cover"
           />
         </button>
-        <div className="flex items-center justify-between gap-2 px-2.5 py-1 text-[0.75rem]">
+        {isUploading ? (
+          <UploadProgressBar
+            percent={uploadPercent}
+            uploadedBytes={attachment.uploadedBytes}
+            totalBytes={attachment.size}
+            isMe={isMe}
+          />
+        ) : null}
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[12px]">
           <span className="truncate font-semibold">{attachment.name}</span>
-          <span className="shrink-0 opacity-85">{formatFileSize(attachment.size)}</span>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="opacity-85">{formatFileSize(attachment.size)}</span>
+            {!isUploading ? (
+              <button
+                type="button"
+                onClick={() => void handleSafeDownload()}
+                disabled={downloading}
+                aria-label={`Télécharger ${attachment.name}`}
+                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-[#FF7A00]/20 focus-visible:outline-[2px] focus-visible:outline-[#b85c17]"
+              >
+                {downloading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            ) : null}
+          </div>
         </div>
+        {downloadError ? (
+          <p className="px-2.5 pb-1.5 text-[11px] text-[#ffad5c]">{downloadError}</p>
+        ) : null}
       </div>
     );
   }
 
-  if (attachment.kind === 'video' && safeUrl) {
+  if (isSafePreviewableVideoAttachment(attachment) && safeUrl) {
     return (
       <div className={`overflow-hidden rounded-xl border ${cardSurface}`}>
         <video
@@ -241,12 +345,40 @@ const AttachmentBubbleCard: React.FC<{
           controls
           playsInline
           preload="metadata"
-          className="max-h-56 w-full bg-[#151515]"
+          className="max-h-56 w-full bg-[#171514]"
         />
-        <div className="flex items-center justify-between gap-2 px-2.5 py-1 text-[0.75rem]">
+        {isUploading ? (
+          <UploadProgressBar
+            percent={uploadPercent}
+            uploadedBytes={attachment.uploadedBytes}
+            totalBytes={attachment.size}
+            isMe={isMe}
+          />
+        ) : null}
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[12px]">
           <span className="truncate font-semibold">{attachment.name}</span>
-          <span className="shrink-0 opacity-85">{formatFileSize(attachment.size)}</span>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="opacity-85">{formatFileSize(attachment.size)}</span>
+            {!isUploading ? (
+              <button
+                type="button"
+                onClick={() => void handleSafeDownload()}
+                disabled={downloading}
+                aria-label={`Télécharger ${attachment.name}`}
+                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-[#FF7A00]/20 focus-visible:outline-[2px] focus-visible:outline-[#b85c17]"
+              >
+                {downloading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            ) : null}
+          </div>
         </div>
+        {downloadError ? (
+          <p className="px-2.5 pb-1.5 text-[11px] text-[#ffad5c]">{downloadError}</p>
+        ) : null}
       </div>
     );
   }
@@ -254,14 +386,40 @@ const AttachmentBubbleCard: React.FC<{
   if (attachment.kind === 'audio' && safeUrl) {
     return (
       <div className={`space-y-1.5 rounded-xl border p-2 ${cardSurface}`}>
-        <div className="flex items-center gap-2 text-[0.8125rem] font-semibold">
-          <FileAudio className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">{attachment.name}</span>
+        <div className="flex items-center justify-between gap-2 text-[13px] font-semibold">
+          <div className="flex min-w-0 items-center gap-2">
+            <FileAudio className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{attachment.name}</span>
+          </div>
+          {!isUploading ? (
+            <button
+              type="button"
+              onClick={() => void handleSafeDownload()}
+              disabled={downloading}
+              aria-label={`Télécharger ${attachment.name}`}
+              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[#FF7A00]/20"
+            >
+              {downloading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+          ) : null}
         </div>
         <audio src={safeUrl} controls className="w-full max-w-[260px]" />
-        <p className="text-[0.6875rem] opacity-80">
+        {isUploading ? (
+          <UploadProgressBar
+            percent={uploadPercent}
+            uploadedBytes={attachment.uploadedBytes}
+            totalBytes={attachment.size}
+            isMe={isMe}
+          />
+        ) : null}
+        <p className="text-[11px] opacity-80">
           {getAttachmentKindLabel(attachment.kind)} · {formatFileSize(attachment.size)}
         </p>
+        {downloadError ? <p className="text-[11px] text-[#ffad5c]">{downloadError}</p> : null}
       </div>
     );
   }
@@ -275,56 +433,118 @@ const AttachmentBubbleCard: React.FC<{
           ? FileAudio
           : attachment.kind === 'pdf' || attachment.kind === 'word'
             ? FileText
-            : File;
+            : attachment.kind === 'archive'
+              ? FileArchive
+              : attachment.kind === 'code'
+                ? FileCode
+                : File;
 
   return (
-    <div className={`flex items-center justify-between gap-2.5 rounded-xl border p-2 ${cardSurface}`}>
-      <div className="flex min-w-0 items-center gap-2">
-        <div
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-            isMe ? 'bg-[#FFFFFF]/20 text-[#FFFFFF]' : 'bg-[#FFF4EB] text-[#FF7A00]'
-          }`}
-        >
-          <KindIcon className="h-4 w-4" aria-hidden="true" />
+    <div className={`space-y-1.5 rounded-xl border p-2.5 ${cardSurface}`}>
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <div
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+              isMe ? 'bg-[#ffad5c]/20 text-[#ffad5c]' : 'bg-[#FFF4EB] text-[#f5780a]'
+            }`}
+          >
+            <KindIcon className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-semibold">{attachment.name}</p>
+            <p className="truncate text-[11px] opacity-85">
+              {getAttachmentKindLabel(attachment.kind)} · {formatFileSize(attachment.size)}
+              {!safeUrl && !attachment.objectPath && !isUploading ? ' · Fichier prêt' : ''}
+              {!safeUrl && attachment.objectPath && !isUploading ? ' · Lien privé sécurisé' : ''}
+            </p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <p className="truncate text-[0.8125rem] font-semibold">{attachment.name}</p>
-          <p className="truncate text-[0.6875rem] opacity-85">
-            {getAttachmentKindLabel(attachment.kind)} · {formatFileSize(attachment.size)}
-            {!safeUrl && !attachment.objectPath ? ' · Session locale expirée' : ''}
-            {!safeUrl && attachment.objectPath ? ' · Lien privé sécurisé' : ''}
-          </p>
-        </div>
+
+        {safeUrl && !isUploading ? (
+          <button
+            type="button"
+            onClick={() => void handleSafeDownload()}
+            disabled={downloading}
+            aria-label={`Télécharger ${attachment.name}`}
+            className={`inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold focus-visible:outline-[3px] focus-visible:outline-[#b85c17] disabled:opacity-60 ${
+              isMe
+                ? 'border-[#FFFFFF]/30 bg-[#FFFFFF]/12 text-[#FFFFFF] hover:bg-[#FFFFFF]/22'
+                : 'border-[#ecd9c6] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] text-[#151210] dark:text-[#FFFFFF] hover:border-[#f5780a]'
+            }`}
+          >
+            {downloading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>Télécharger</span>
+          </button>
+        ) : !isUploading && canRequestPrivateUrl ? (
+          <button
+            type="button"
+            onClick={() => onRequestSignedUrl?.(attachment)}
+            aria-label={`Charger le lien sécurisé pour ${attachment.name}`}
+            className={`inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold focus-visible:outline-[3px] focus-visible:outline-[#b85c17] ${
+              isMe
+                ? 'border-[#FFFFFF]/30 bg-[#FFFFFF]/12 text-[#FFFFFF] hover:bg-[#FFFFFF]/22'
+                : 'border-[#ecd9c6] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] text-[#151210] dark:text-[#FFFFFF] hover:border-[#f5780a]'
+            }`}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Lien privé</span>
+          </button>
+        ) : null}
       </div>
 
-      {safeUrl ? (
-        <a
-          href={safeUrl}
-          download={attachment.name}
-          aria-label={`Télécharger ${attachment.name}`}
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${
-            isMe
-              ? 'border-[#FFFFFF]/35 bg-[#FFFFFF]/15 text-[#FFFFFF] hover:bg-[#FFFFFF]/25'
-              : 'border-[#E5E5E5] dark:border-[#333333] bg-[#F6F6F6] dark:bg-[#242424] text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00]'
-          }`}
-        >
-          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-        </a>
-      ) : canRequestPrivateUrl ? (
-        <button
-          type="button"
-          onClick={() => onRequestSignedUrl?.(attachment)}
-          aria-label={`Charger le lien sécurisé pour ${attachment.name}`}
-          className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border ${
-            isMe
-              ? 'border-[#FFFFFF]/35 bg-[#FFFFFF]/15 text-[#FFFFFF] hover:bg-[#FFFFFF]/25'
-              : 'border-[#E5E5E5] dark:border-[#333333] bg-[#F6F6F6] dark:bg-[#242424] text-[#151515] dark:text-[#FFFFFF] hover:border-[#FF7A00]'
-          }`}
-        >
-          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+      {isUploading ? (
+        <UploadProgressBar
+          percent={uploadPercent}
+          uploadedBytes={attachment.uploadedBytes}
+          totalBytes={attachment.size}
+          isMe={isMe}
+        />
+      ) : null}
+
+      {downloadError ? (
+        <p className="text-[11px] text-[#ffad5c]">{downloadError}</p>
       ) : null}
     </div>
   );
 };
 
+const UploadProgressBar: React.FC<{
+  percent: number;
+  uploadedBytes?: number;
+  totalBytes: number;
+  isMe: boolean;
+}> = ({ percent, uploadedBytes, totalBytes, isMe }) => {
+  const transferredLabel =
+    typeof uploadedBytes === 'number' && uploadedBytes > 0
+      ? `${formatFileSize(uploadedBytes)} / ${formatFileSize(totalBytes)}`
+      : `${percent} %`;
+
+  return (
+    <div className="space-y-1 px-0.5 py-1">
+      <div
+        className={`h-1.5 w-full overflow-hidden rounded-full ${
+          isMe ? 'bg-[#FFFFFF]/20' : 'bg-[#ecd9c6] dark:bg-[#333333]'
+        }`}
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
+        <div
+          className="h-full rounded-full bg-[#FF7A00] transition-all duration-150"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      <div className="flex items-center justify-between text-[11px] opacity-85">
+        <span>Transfert en cours…</span>
+        <span className="tabular-nums font-semibold">
+          {transferredLabel} ({percent} %)
+        </span>
+      </div>
+    </div>
+  );
+};

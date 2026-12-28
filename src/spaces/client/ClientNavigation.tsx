@@ -1,6 +1,7 @@
 import React from 'react';
-import { Home, MessageCircle, Search, Settings, User } from 'lucide-react';
+import { Home, MessageCircle, Settings, User } from 'lucide-react';
 import { useSungaI18n } from '../../i18n';
+import { CLIENT_BOTTOM_NAV_IDS, ClientBottomNavId } from '../../utils/discoverySearchUtils';
 import { ClientRouteId } from './ClientRoutes';
 
 interface ClientNavigationProps {
@@ -16,24 +17,35 @@ export const ClientNavigation: React.FC<ClientNavigationProps> = ({
 }) => {
   const { t } = useSungaI18n();
 
-  const navItems: ReadonlyArray<{
-    id: ClientRouteId;
-    label: string;
-    Icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
-  }> = [
-    { id: 'home', label: t.nav.home, Icon: Home },
-    { id: 'search', label: t.nav.search, Icon: Search },
-    { id: 'chat', label: t.nav.chat, Icon: MessageCircle },
-    { id: 'profile', label: t.nav.profile, Icon: User },
-    { id: 'settings', label: t.nav.settings, Icon: Settings },
-  ];
+  const iconById: Record<
+    ClientBottomNavId,
+    React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
+  > = {
+    home: Home,
+    chat: MessageCircle,
+    profile: User,
+    settings: Settings,
+  };
+
+  const labelById: Record<ClientBottomNavId, string> = {
+    home: t.nav.home,
+    chat: t.nav.chat,
+    profile: t.nav.profile,
+    settings: t.nav.settings,
+  };
+
+  const navItems = CLIENT_BOTTOM_NAV_IDS.map((id) => ({
+    id,
+    label: labelById[id],
+    Icon: iconById[id],
+  }));
 
   return (
     <nav
       aria-label={t.ui.mainNavLabel}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#151515] transition-colors"
     >
-      <div className="mx-auto grid w-full max-w-3xl grid-cols-5 items-stretch px-1 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto grid w-full max-w-3xl grid-cols-4 items-stretch px-1 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
         {navItems.map(({ id, label, Icon }) => {
           const isActive = activeRoute === id;
           return (

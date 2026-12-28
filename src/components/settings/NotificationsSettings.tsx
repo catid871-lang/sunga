@@ -83,8 +83,11 @@ const SungaOneIcon: React.FC<{ className?: string }> = ({ className = 'h-5 w-5' 
   </svg>
 );
 
-export const NotificationsSettings: React.FC = () => {
+export const NotificationsSettings: React.FC<{
+  lockedRole?: 'client' | 'provider';
+}> = ({ lockedRole }) => {
   const { t } = useSungaI18n();
+  const isClient = lockedRole === 'client';
   const [prefs, setPrefs] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const [notice, setNotice] = useState<string | null>(null);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -284,48 +287,50 @@ export const NotificationsSettings: React.FC = () => {
           </div>
         </CategorySection>
 
-        {/* B. Missions et interventions */}
-        <CategorySection
-          icon={<MissionsIcon className="h-5 w-5 text-[#FF7A00]" />}
-          title={t.notifications.missionsGroup}
-          description={t.ui.notifMissionsDesc}
-          activeCount={`${countActive(missionsKeys)}/${missionsKeys.length}`}
-          isOpen={openSections.missions}
-          onToggle={() => toggleSection('missions')}
-        >
-          <div className="space-y-3 pt-2 pb-1">
-            <ToggleRow
-              label={t.notifications.newMissionRequests}
-              desc="Lorsqu'un client demande une intervention."
-              checked={prefs.newMissionRequests}
-              onChange={(val) => updatePref('newMissionRequests', val)}
-            />
-            <ToggleRow
-              label={t.notifications.newMissionProposals}
-              desc="Proposition tarifaire ou devis d'un technicien."
-              checked={prefs.newMissionProposals}
-              onChange={(val) => updatePref('newMissionProposals', val)}
-            />
-            <ToggleRow
-              label={t.notifications.missionAcceptance}
-              desc="Lorsqu'une mission est acceptée."
-              checked={prefs.missionAcceptance}
-              onChange={(val) => updatePref('missionAcceptance', val)}
-            />
-            <ToggleRow
-              label={t.notifications.missionStatusChanges}
-              desc="En route, sur place, en cours de travaux."
-              checked={prefs.missionStatusChanges}
-              onChange={(val) => updatePref('missionStatusChanges', val)}
-            />
-            <ToggleRow
-              label={t.notifications.missionEndConfirmations}
-              desc="Clôture des travaux et évaluation."
-              checked={prefs.missionEndConfirmations}
-              onChange={(val) => updatePref('missionEndConfirmations', val)}
-            />
-          </div>
-        </CategorySection>
+        {/* B. Missions et interventions (masqué côté client) */}
+        {!isClient ? (
+          <CategorySection
+            icon={<MissionsIcon className="h-5 w-5 text-[#FF7A00]" />}
+            title={t.notifications.missionsGroup}
+            description={t.ui.notifMissionsDesc}
+            activeCount={`${countActive(missionsKeys)}/${missionsKeys.length}`}
+            isOpen={openSections.missions}
+            onToggle={() => toggleSection('missions')}
+          >
+            <div className="space-y-3 pt-2 pb-1">
+              <ToggleRow
+                label={t.notifications.newMissionRequests}
+                desc="Lorsqu'un client demande une intervention."
+                checked={prefs.newMissionRequests}
+                onChange={(val) => updatePref('newMissionRequests', val)}
+              />
+              <ToggleRow
+                label={t.notifications.newMissionProposals}
+                desc="Proposition tarifaire ou devis d'un technicien."
+                checked={prefs.newMissionProposals}
+                onChange={(val) => updatePref('newMissionProposals', val)}
+              />
+              <ToggleRow
+                label={t.notifications.missionAcceptance}
+                desc="Lorsqu'une mission est acceptée."
+                checked={prefs.missionAcceptance}
+                onChange={(val) => updatePref('missionAcceptance', val)}
+              />
+              <ToggleRow
+                label={t.notifications.missionStatusChanges}
+                desc="En route, sur place, en cours de travaux."
+                checked={prefs.missionStatusChanges}
+                onChange={(val) => updatePref('missionStatusChanges', val)}
+              />
+              <ToggleRow
+                label={t.notifications.missionEndConfirmations}
+                desc="Clôture des travaux et évaluation."
+                checked={prefs.missionEndConfirmations}
+                onChange={(val) => updatePref('missionEndConfirmations', val)}
+              />
+            </div>
+          </CategorySection>
+        ) : null}
 
         {/* C. Compte et sécurité */}
         <CategorySection

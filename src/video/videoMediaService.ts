@@ -9,6 +9,19 @@ import {
 import { PUBLIC_PROFILE_SELECT_COLUMNS } from '../services/providerService';
 import { PROFILE_SELF_SELECT_COLUMNS } from '../services/registrationService';
 import {
+  fetchMediaHashtagsMap,
+  fetchMediaIdsByHashtag,
+  HashtagSupabaseClientLike,
+  searchHashtags,
+  syncMediaHashtags,
+} from './hashtagService';
+import {
+  computeHashtagAffinityBoost,
+  normalizeHashtagList,
+} from './hashtagUtils';
+import { isVerificationBadgeValid } from '../utils/sungaLogic';
+import { normalizeSearchQuery } from '../utils/discoverySearchUtils';
+import {
   DiscoverFeedItem,
   PendingVideoUploadIntent,
   ProviderMediaCommentRecord,
@@ -90,7 +103,7 @@ export const PROVIDER_REPUTATION_SELECT_COLUMNS =
   'provider_id, rating_average, rating_count, completed_missions_count, reputation_score, updated_at';
 
 export const PROVIDER_PROFILE_VIDEO_COLUMNS =
-  'user_id, display_name, bio, commune, avatar_path, verification_badge_status, account_status, is_visible';
+  'user_id, display_name, bio, commune, avatar_path, verification_badge_status, verification_valid_until, account_status, is_visible';
 
 const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
 
@@ -1523,6 +1536,7 @@ export async function createProviderMediaRecord(params: {
   mediaType?: 'photo' | 'video';
   storagePath: string;
   caption: string;
+  hashtags?: readonly string[];
   sortOrder?: number;
   title?: string;
   client?: SupabaseClient | null;
@@ -1643,10 +1657,22 @@ export async function createProviderMediaRecord(params: {
         ? 'document'
         : 'video';
 
+  const mediaId = String(row.id);
+  let savedHashtags: string[] = [];
+  if (params.hashtags && params.hashtags.length > 0) {
+    const normalizedInput = normalizeHashtagList(params.hashtags).tags;
+    const tagSyncRes = await syncMediaHashtags({
+      mediaId,
+      hashtags: normalizedInput,
+      client: client as unknown as HashtagSupabaseClientLike,
+    });
+    savedHashtags = tagSyncRes.success ? tagSyncRes.tags : normalizedInput;
+  }
+
   return {
     success: true,
     data: {
-      id: String(row.id),
+      id: mediaId,
       providerId: String(row.provider_id),
       mediaType: resolvedType,
       mediaPath: path,
@@ -1656,9 +1682,10 @@ export async function createProviderMediaRecord(params: {
       caption: String(row.caption ?? ''),
       isApproved: modStatus === 'approved',
       moderationStatus: modStatus,
+      hashtags: savedHashtags,
       createdAt: String(row.created_at ?? new Date().toISOString()),
       updatedAt: String(row.created_at ?? new Date().toISOString()),
-      stats: emptyStats(String(row.id)),
+      stats: emptyStats(mediaId),
     },
   };
 }
@@ -1680,6 +1707,7 @@ export interface PublishProviderMediaOptions {
   providerId?: string | null;
   file: File;
   caption: string;
+  hashtags?: readonly string[];
   sortOrder?: number;
   intent?: PendingVideoUploadIntent | null;
   onIntentChange?: (next: PendingVideoUploadIntent | null) => void;
@@ -1753,6 +1781,7 @@ export async function publishProviderPortfolioMedia(
     mediaType: uploadRes.data.mediaType,
     storagePath: uploadRes.data.storagePath,
     caption: params.caption,
+    hashtags: params.hashtags,
     sortOrder: params.sortOrder,
     client: params.client,
   });
@@ -1794,6 +1823,7 @@ export async function publishMultipleProviderPhotos(params: {
   providerId?: string | null;
   files: readonly File[];
   caption: string;
+  hashtags?: readonly string[];
   baseSortOrder?: number;
   onProgress?: (progress: UploadProgressInfo & { completedCount: number; totalCount: number }) => void;
   signal?: AbortSignal;
@@ -1867,6 +1897,7 @@ export async function publishMultipleProviderPhotos(params: {
       providerId: authUid,
       file,
       caption: params.caption,
+      hashtags: params.hashtags,
       sortOrder: startSortOrder + i,
       signal: params.signal,
       client: params.client,
@@ -2023,7 +2054,10 @@ export async function fetchProviderOwnMedia(
 
   const rows = (Array.isArray(data) ? data : []) as unknown as Record<string, unknown>[];
   const ids = rows.map((r) => String(r.id));
-  const statsMap = await fetchEngagementStatsMap(ids);
+  const [statsMap, hashtagsMap] = await Promise.all([
+    fetchEngagementStatsMap(ids),
+    fetchMediaHashtagsMap(ids, client as unknown as HashtagSupabaseClientLike),
+  ]);
 
   const items: ProviderMediaRecord[] = await Promise.all(
     rows.map(async (row) => {
@@ -2048,6 +2082,7 @@ export async function fetchProviderOwnMedia(
         caption: String(row.caption ?? ''),
         isApproved: modStatus === 'approved',
         moderationStatus: modStatus,
+        hashtags: hashtagsMap.get(id) ?? [],
         createdAt: String(row.created_at ?? ''),
         updatedAt: String(row.created_at ?? ''),
         stats: statsMap.get(id) ?? emptyStats(id),
@@ -2075,7 +2110,8 @@ export async function updateProviderVideoCaption(params: {
   mediaId: string;
   providerId: string;
   caption: string;
-}): Promise<ServiceResult<{ caption: string; updatedAt: string }>> {
+  hashtags?: readonly string[];
+}): Promise<ServiceResult<{ caption: string; hashtags?: string[]; updatedAt: string }>> {
   const client = getConfiguredClient();
   if (!client) {
     return { success: false, error: 'Supabase non configuré.' };
@@ -2104,11 +2140,23 @@ export async function updateProviderVideoCaption(params: {
     };
   }
 
+  let syncedTags: string[] | undefined;
+  if (params.hashtags !== undefined) {
+    const normalized = normalizeHashtagList(params.hashtags).tags;
+    const tagRes = await syncMediaHashtags({
+      mediaId: params.mediaId,
+      hashtags: normalized,
+      client: client as unknown as HashtagSupabaseClientLike,
+    });
+    syncedTags = tagRes.success ? tagRes.tags : normalized;
+  }
+
   const row = data as Record<string, unknown>;
   return {
     success: true,
     data: {
       caption: String(row.caption ?? ''),
+      ...(syncedTags !== undefined ? { hashtags: syncedTags } : {}),
       updatedAt: String(row.created_at ?? new Date().toISOString()),
     },
   };
@@ -2183,13 +2231,21 @@ export async function deleteOrphanProviderStorageFile(
 }
 
 /**
- * Charge une page du feed vidéo vertical DÉCOUVRIR (uniquement les vidéos approuvées).
+ * Charge une page du feed Discovery (vidéos et/ou photos) :
+ * - uniquement les publications visibles et approuvées (`is_visible = true`, `moderation_status = 'approved'`)
+ * - uniquement les profils prestataires actifs et visibles
+ * - enrichi avec les hashtags et un léger boost selon `preferredHashtags` (sans remplacer les signaux existants)
+ * - supporte une recherche insensible à la casse/accents sur la légende et les hashtags associés
  */
 export async function fetchDiscoverVideoFeed(params: {
   offset?: number;
   limit?: number;
   currentUserId?: string | null;
   providerIdFilter?: string | null;
+  hashtagFilter?: string | null;
+  searchQuery?: string | null;
+  mediaTypes?: readonly ('video' | 'photo')[];
+  preferredHashtags?: readonly string[];
 }): Promise<ServiceResult<{ items: DiscoverFeedItem[]; hasMore: boolean }>> {
   const client = getConfiguredClient();
   if (!client) {
@@ -2197,20 +2253,76 @@ export async function fetchDiscoverVideoFeed(params: {
   }
 
   const offset = Math.max(0, params.offset ?? 0);
-  const limit = Math.max(1, Math.min(20, params.limit ?? DEFAULT_FEED_PAGE_SIZE));
+  const limit = Math.max(1, Math.min(30, params.limit ?? DEFAULT_FEED_PAGE_SIZE));
+  const requestedMediaTypes: readonly ('video' | 'photo')[] =
+    params.mediaTypes && params.mediaTypes.length > 0 ? params.mediaTypes : ['video'];
+
+  let hashtagMediaIds: string[] | null = null;
+  if (params.hashtagFilter && params.hashtagFilter.trim()) {
+    const tagLookup = await fetchMediaIdsByHashtag(
+      params.hashtagFilter,
+      120,
+      client as unknown as HashtagSupabaseClientLike,
+    );
+    if (tagLookup.success) {
+      if (tagLookup.mediaIds.length === 0) {
+        return { success: true, data: { items: [], hasMore: false } };
+      }
+      hashtagMediaIds = tagLookup.mediaIds;
+    } else if (!tagLookup.tableMissing) {
+      return { success: false, error: tagLookup.error || 'Impossible de filtrer par hashtag.' };
+    } else {
+      return { success: true, data: { items: [], hasMore: false } };
+    }
+  }
+
+  const cleanSearch = normalizeSearchQuery(params.searchQuery ?? '');
+  let searchMatchedHashtagMediaIds: string[] = [];
+  if (cleanSearch && !hashtagMediaIds) {
+    const matchedTags = await searchHashtags(
+      cleanSearch,
+      6,
+      client as unknown as HashtagSupabaseClientLike,
+    );
+    if (matchedTags.success && matchedTags.data.length > 0) {
+      const idSets = await Promise.all(
+        matchedTags.data.map((t) =>
+          fetchMediaIdsByHashtag(
+            t.tag,
+            80,
+            client as unknown as HashtagSupabaseClientLike,
+          ),
+        ),
+      );
+      searchMatchedHashtagMediaIds = Array.from(
+        new Set(idSets.flatMap((res) => (res.success ? res.mediaIds : []))),
+      );
+    }
+  }
 
   let query = client
     .from('provider_media')
     .select(PROVIDER_MEDIA_SELECT_COLUMNS)
-    .eq('media_type', 'video')
     .eq('is_visible', true)
     .eq('moderation_status', 'approved')
-    .order('created_at', { ascending: false })
-    .range(offset, offset + limit);
+    .order('created_at', { ascending: false });
+
+  if (requestedMediaTypes.length === 1) {
+    query = query.eq('media_type', requestedMediaTypes[0]);
+  } else {
+    query = query.in('media_type', [...requestedMediaTypes]);
+  }
 
   if (params.providerIdFilter) {
     query = query.eq('provider_id', params.providerIdFilter);
   }
+  if (hashtagMediaIds) {
+    query = query.in('id', hashtagMediaIds);
+  }
+
+  // En mode recherche texte, récupérer une fenêtre un peu plus large pour filtrer sans accents côté client
+  const fetchEnd = cleanSearch ? Math.max(offset + limit + 60, 80) : offset + limit;
+  query = query.range(cleanSearch ? 0 : offset, fetchEnd);
 
   const { data, error } = await query;
   if (error) {
@@ -2226,9 +2338,25 @@ export async function fetchDiscoverVideoFeed(params: {
     };
   }
 
-  const rawRows = (
+  let candidateRows = (
     (Array.isArray(data) ? data : []) as unknown as Record<string, unknown>[]
-  ).filter((row) => resolveModerationStatusFromRow(row) === 'approved');
+  ).filter(
+    (row) =>
+      row.is_visible !== false && resolveModerationStatusFromRow(row) === 'approved',
+  );
+
+  let rawRows = candidateRows;
+  if (cleanSearch) {
+    const tagIdSet = new Set(searchMatchedHashtagMediaIds);
+    const matching = candidateRows.filter((row) => {
+      const id = String(row.id ?? '');
+      if (tagIdSet.has(id)) return true;
+      const caption = normalizeSearchQuery(String(row.caption ?? ''));
+      const title = normalizeSearchQuery(String(row.title ?? ''));
+      return caption.includes(cleanSearch) || title.includes(cleanSearch);
+    });
+    rawRows = matching.slice(offset, offset + limit + 1);
+  }
   const hasMore = rawRows.length > limit;
   const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
 
@@ -2239,9 +2367,10 @@ export async function fetchDiscoverVideoFeed(params: {
   const mediaIds = pageRows.map((r) => String(r.id));
   const providerIds = Array.from(new Set(pageRows.map((r) => String(r.provider_id))));
 
-  const [statsMap, providerProfilesRes, reputationRes, likesRes] =
+  const [statsMap, hashtagsMap, providerProfilesRes, reputationRes, likesRes] =
     await Promise.all([
       fetchEngagementStatsMap(mediaIds),
+      fetchMediaHashtagsMap(mediaIds, client as unknown as HashtagSupabaseClientLike),
       client
         .from('provider_profiles')
         .select(PROVIDER_PROFILE_VIDEO_COLUMNS)
@@ -2267,6 +2396,16 @@ export async function fetchDiscoverVideoFeed(params: {
     }
   }
 
+  // Exclure strictement les prestataires suspendus, désactivés ou masqués
+  const visiblePageRows = pageRows.filter((row) => {
+    const pp = providerMap.get(String(row.provider_id));
+    if (!pp) return true;
+    const status = String(pp.account_status ?? '').trim().toLowerCase();
+    if (status === 'suspended' || status === 'disabled') return false;
+    if (pp.is_visible === false) return false;
+    return true;
+  });
+
   const repMap = new Map<string, ProviderReputationRecord>();
   if (!reputationRes.error && Array.isArray(reputationRes.data)) {
     for (const r of reputationRes.data) {
@@ -2283,7 +2422,7 @@ export async function fetchDiscoverVideoFeed(params: {
   }
 
   const items: DiscoverFeedItem[] = await Promise.all(
-    pageRows.map(async (row) => {
+    visiblePageRows.map(async (row) => {
       const id = String(row.id);
       const providerId = String(row.provider_id);
       const path = String(row.object_path ?? '');
@@ -2293,11 +2432,19 @@ export async function fetchDiscoverVideoFeed(params: {
       const avatarPath = pp?.avatar_path ? String(pp.avatar_path) : null;
       const modStatus = resolveModerationStatusFromRow(row);
 
+      const rawMediaType = String(row.media_type ?? 'video').trim().toLowerCase();
+      const mediaType: 'video' | 'photo' | 'document' =
+        rawMediaType === 'photo' || rawMediaType === 'image'
+          ? 'photo'
+          : rawMediaType === 'document'
+            ? 'document'
+            : 'video';
+
       return {
         media: {
           id,
           providerId,
-          mediaType: 'video',
+          mediaType,
           mediaPath: path,
           signedUrl: signed.signedUrl,
           signedUrlExpiresAt: signed.expiresAt,
@@ -2305,6 +2452,7 @@ export async function fetchDiscoverVideoFeed(params: {
           caption: String(row.caption ?? ''),
           isApproved: modStatus === 'approved',
           moderationStatus: modStatus,
+          hashtags: hashtagsMap.get(id) ?? [],
           createdAt: String(row.created_at ?? ''),
           updatedAt: String(row.created_at ?? ''),
           stats: statsMap.get(id) ?? emptyStats(id),
@@ -2316,8 +2464,12 @@ export async function fetchDiscoverVideoFeed(params: {
           commune: String(pp?.commune ?? 'Kinshasa'),
           avatarPath,
           avatarUrl: avatarPath ? getSungaAvatarPublicUrl(avatarPath) : null,
-          isVerified:
-            String(pp?.verification_badge_status ?? '').toLowerCase() === 'verified',
+          isVerified: isVerificationBadgeValid(
+            pp?.verification_badge_status,
+            typeof pp?.verification_valid_until === 'string'
+              ? pp.verification_valid_until
+              : null,
+          ),
           ratingAverage: rep && rep.ratingCount > 0 ? rep.ratingAverage : null,
           ratingCount: rep?.ratingCount ?? 0,
           completedMissionsCount: rep?.completedMissionsCount ?? 0,
@@ -2327,6 +2479,16 @@ export async function fetchDiscoverVideoFeed(params: {
       };
     }),
   );
+
+  // Signal additionnel léger : favoriser les vidéos partageant les hashtags vus/préférés
+  if (params.preferredHashtags && params.preferredHashtags.length > 0 && !params.hashtagFilter) {
+    items.sort((a, b) => {
+      const boostA = computeHashtagAffinityBoost(a.media.hashtags, params.preferredHashtags);
+      const boostB = computeHashtagAffinityBoost(b.media.hashtags, params.preferredHashtags);
+      if (boostB !== boostA) return boostB - boostA;
+      return Date.parse(b.media.createdAt || '0') - Date.parse(a.media.createdAt || '0');
+    });
+  }
 
   return { success: true, data: { items, hasMore } };
 }

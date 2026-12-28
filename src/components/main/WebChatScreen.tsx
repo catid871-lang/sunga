@@ -1,14 +1,24 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   Archive,
-  MessageCircle,
-  Plus,
+  ArchiveRestore,
+  Bell,
+  BellOff,
+  CheckCheck,
+  ChevronLeft,
+  ChevronRight,
   RefreshCw,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
-import { ChatAttachment, ChatReplyPreview } from '../../chat/chatTypes';
+import {
+  ChatAttachment,
+  ChatReplyPreview,
+  SendMessageInput,
+} from '../../chat/chatTypes';
 import {
   SungaGuardSendOutcome,
   SungaGuardSuspensionInfo,
@@ -55,12 +65,17 @@ interface WebChatScreenProps {
     replyTo?: ChatReplyPreview | null,
     rawFiles?: readonly File[],
     clientRequestId?: string,
+    sendOptions?: Pick<
+      SendMessageInput,
+      'signal' | 'onUploadProgress' | 'resumeUploads' | 'onUploadCheckpoint'
+    >,
   ) => Promise<SungaGuardSendOutcome | void> | SungaGuardSendOutcome | void;
   onMarkAsRead: (conversationId: string) => void;
   onToggleArchive: (conversationId: string, archived: boolean) => void;
   onDeleteConversation?: (conversationId: string) => void;
   onToggleMute: (conversationId: string) => void;
   onStartChatWithProvider?: (provider: DemoProvider) => void;
+  onFindProvider?: () => void;
   onOpenProviderProfile?: (provider: DemoProvider) => void;
   onOpenMissionDetail?: (missionId: string) => void;
   onRequestMissionQuote?: (provider: DemoProvider) => void;
@@ -91,6 +106,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
   onDeleteConversation,
   onToggleMute,
   onStartChatWithProvider,
+  onFindProvider,
   onOpenProviderProfile,
   onOpenMissionDetail,
   onRequestMissionQuote,
@@ -98,17 +114,34 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
 }) => {
   const { t } = useSungaI18n();
   const pickerContacts = availableContacts ?? (isRemoteMode ? [] : DEMO_PROVIDERS);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTab, setFilterTab] = useState<ChatFilterTab>('all');
   const [showNewChatPicker, setShowNewChatPicker] = useState(false);
+  const [contextMenuConv, setContextMenuConv] = useState<DemoConversation | null>(null);
   const [pendingDeleteConv, setPendingDeleteConv] = useState<DemoConversation | null>(
     null,
   );
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const unreadThreadsCount = useMemo(
-    () => conversations.filter((c) => !c.isArchived && c.unreadCount > 0).length,
-    [conversations],
-  );
+  useEffect(() => {
+    if (isSearchOpen) {
+      searchInputRef.current?.focus();
+    }
+  }, [isSearchOpen]);
+
+  useEffect(() => {
+    if (!contextMenuConv) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setContextMenuConv(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [contextMenuConv]);
 
   const archivedCount = useMemo(
     () => conversations.filter((c) => Boolean(c.isArchived)).length,
@@ -132,6 +165,19 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
     () => conversations.find((c) => c.id === activeConversationId) ?? null,
     [activeConversationId, conversations],
   );
+
+  const handleCloseSearch = () => {
+    setSearchQuery('');
+    setIsSearchOpen(false);
+  };
+
+  const handleToggleSearch = () => {
+    if (isSearchOpen) {
+      handleCloseSearch();
+    } else {
+      setIsSearchOpen(true);
+    }
+  };
 
   if (activeConversation) {
     return (
@@ -157,126 +203,125 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
     );
   }
 
+  const showArchivedRow =
+    filterTab === 'all' &&
+    archivedCount > 0 &&
+    !searchQuery.trim() &&
+    screenState !== 'loading' &&
+    screenState !== 'error';
+
+  const latestContextConv = contextMenuConv
+    ? (conversations.find((c) => c.id === contextMenuConv.id) ?? contextMenuConv)
+    : null;
+
   return (
-    <div className="mx-auto w-full max-w-4xl pb-6">
-      <header className="flex items-center justify-between gap-2 pb-2.5">
-        <h1 className="text-[1.25rem] font-bold tracking-tight text-[#151515] dark:text-[#FFFFFF] sm:text-[1.375rem]">
+    <div className="sunga-messages-shell mx-auto w-full max-w-4xl bg-[#FFFFFF] pb-6 dark:bg-[#151515]">
+      <header className="flex items-center justify-between gap-3 px-4 pt-3 pb-2 sm:px-5 sm:pt-2">
+        <h1 className="text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-[#151515] dark:text-[#FFFFFF]">
           Messages
         </h1>
 
-        {onStartChatWithProvider && pickerContacts.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => setShowNewChatPicker(true)}
-            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full bg-[#FF7A00] px-3 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E86E00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Nouveau</span>
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={handleToggleSearch}
+          aria-label={isSearchOpen ? 'Fermer la recherche' : 'Rechercher'}
+          aria-expanded={isSearchOpen}
+          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] transition-colors hover:bg-[#F3F3F2] active:bg-[#EAEAE8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] dark:text-[#FFFFFF] dark:hover:bg-[#222221] dark:active:bg-[#2A2A28]"
+        >
+          <Search className="h-[22px] w-[22px]" strokeWidth={2} aria-hidden="true" />
+        </button>
       </header>
 
-      <div className="space-y-2.5 pb-2">
-        <div className="flex min-h-[40px] min-w-0 items-center gap-2 rounded-full bg-[#F6F6F6] dark:bg-[#1E1E1E] pl-3.5 pr-1.5 transition-colors focus-within:ring-1 focus-within:ring-[#FF7A00] focus-within:bg-[#FFFFFF] dark:focus-within:bg-[#242424]">
-          <Search
-            className="h-4 w-4 shrink-0 text-[#6E6E6E] dark:text-[#A3A3A3]"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t.chat.searchPlaceholder}
-            aria-label={t.chat.searchPlaceholder}
-            className="min-h-[38px] min-w-0 flex-1 bg-transparent text-[0.875rem] text-[#151515] dark:text-[#FFFFFF] placeholder:text-[#6E6E6E] dark:placeholder:text-[#A3A3A3] focus:outline-none"
-          />
-          {searchQuery ? (
+      {isSearchOpen ? (
+        <div className="px-4 pb-2.5 sm:px-5">
+          <div className="flex min-h-[44px] min-w-0 items-center gap-2.5 rounded-xl bg-[#F5F5F4] px-3.5 transition-colors focus-within:ring-1 focus-within:ring-[#FF7A00] dark:bg-[#222221]">
+            <Search
+              className="h-4 w-4 shrink-0 text-[#6E6E6C] dark:text-[#A3A3A0]"
+              aria-hidden="true"
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  handleCloseSearch();
+                }
+              }}
+              placeholder="Rechercher"
+              aria-label="Rechercher"
+              className="min-h-[42px] min-w-0 flex-1 bg-transparent text-[16px] text-[#151515] placeholder:text-[#737370] focus:outline-none dark:text-[#FFFFFF] dark:placeholder:text-[#9E9E9B]"
+            />
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label={t.ui.clear}
-              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] dark:text-[#FFFFFF] hover:bg-[#E5E5E5] dark:hover:bg-[#2E2E2E]"
+              onClick={() => {
+                if (searchQuery) {
+                  setSearchQuery('');
+                  searchInputRef.current?.focus();
+                } else {
+                  handleCloseSearch();
+                }
+              }}
+              aria-label={searchQuery ? t.ui.clear : 'Fermer la recherche'}
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6E6E6C] hover:bg-[#E7E7E5] hover:text-[#151515] dark:text-[#A3A3A0] dark:hover:bg-[#2E2E2B] dark:hover:text-[#FFFFFF]"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
-          ) : null}
+          </div>
         </div>
+      ) : null}
 
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="tablist"
-          aria-label={t.chat.title}
+      <div
+        className="flex items-center gap-6 border-b border-[#ECECE9] px-4 sm:px-5 dark:border-[#262624]"
+        role="tablist"
+        aria-label={t.chat.title}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filterTab === 'all'}
+          onClick={() => setFilterTab('all')}
+          className={`relative inline-flex min-h-[44px] cursor-pointer items-center pb-0.5 text-[15px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] ${
+            filterTab === 'all'
+              ? 'font-bold text-[#151515] dark:text-[#FFFFFF]'
+              : 'font-medium text-[#737370] hover:text-[#151515] dark:text-[#9E9E9B] dark:hover:text-[#FFFFFF]'
+          }`}
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filterTab === 'all'}
-            onClick={() => setFilterTab('all')}
-            className={`inline-flex min-h-[32px] cursor-pointer items-center rounded-full px-3 text-[0.78rem] font-semibold transition-colors ${
-              filterTab === 'all'
-                ? 'bg-[#FF7A00] text-[#FFFFFF]'
-                : 'bg-[#F6F6F6] dark:bg-[#1E1E1E] text-[#151515] dark:text-[#FFFFFF] hover:bg-[#EBEBEB] dark:hover:bg-[#2A2A2A]'
-            }`}
-          >
-            {t.common.all}
-          </button>
+          <span>Tous</span>
+          {filterTab === 'all' ? (
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-full bg-[#FF7A00]"
+            />
+          ) : null}
+        </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filterTab === 'unread'}
-            onClick={() => setFilterTab('unread')}
-            className={`inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[0.78rem] font-semibold transition-colors ${
-              filterTab === 'unread'
-                ? 'bg-[#FF7A00] text-[#FFFFFF]'
-                : 'bg-[#F6F6F6] dark:bg-[#1E1E1E] text-[#151515] dark:text-[#FFFFFF] hover:bg-[#EBEBEB] dark:hover:bg-[#2A2A2A]'
-            }`}
-          >
-            <span>{t.chat.unreadTab}</span>
-            {unreadThreadsCount > 0 ? (
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[0.6875rem] leading-none font-bold ${
-                  filterTab === 'unread'
-                    ? 'bg-[#FFFFFF]/25 text-[#FFFFFF]'
-                    : 'bg-[#FF7A00] text-[#FFFFFF]'
-                }`}
-              >
-                {unreadThreadsCount}
-              </span>
-            ) : null}
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={filterTab === 'archived'}
-            onClick={() => setFilterTab('archived')}
-            className={`inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[0.78rem] font-semibold transition-colors ${
-              filterTab === 'archived'
-                ? 'bg-[#FF7A00] text-[#FFFFFF]'
-                : 'bg-[#F6F6F6] dark:bg-[#1E1E1E] text-[#151515] dark:text-[#FFFFFF] hover:bg-[#EBEBEB] dark:hover:bg-[#2A2A2A]'
-            }`}
-          >
-            <span>{t.ui.chatArchivedTab}</span>
-            {archivedCount > 0 ? (
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[0.6875rem] leading-none font-bold ${
-                  filterTab === 'archived'
-                    ? 'bg-[#FFFFFF]/25 text-[#FFFFFF]'
-                    : 'bg-[#E5E5E5] dark:bg-[#2E2E2E] text-[#151515] dark:text-[#FFFFFF]'
-                }`}
-              >
-                {archivedCount}
-              </span>
-            ) : null}
-          </button>
-        </div>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filterTab === 'unread'}
+          onClick={() => setFilterTab('unread')}
+          className={`relative inline-flex min-h-[44px] cursor-pointer items-center pb-0.5 text-[15px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] ${
+            filterTab === 'unread'
+              ? 'font-bold text-[#151515] dark:text-[#FFFFFF]'
+              : 'font-medium text-[#737370] hover:text-[#151515] dark:text-[#9E9E9B] dark:hover:text-[#FFFFFF]'
+          }`}
+        >
+          <span>Non lus</span>
+          {filterTab === 'unread' ? (
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-full bg-[#FF7A00]"
+            />
+          ) : null}
+        </button>
       </div>
 
       {actionError && screenState !== 'error' ? (
         <div
           role="alert"
-          className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#FF7A00]/35 bg-[#FFF4EB] dark:bg-[#241B14] px-3 py-2 text-[0.8125rem] font-medium text-[#151515] dark:text-[#FFFFFF]"
+          className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#FF7A00]/35 bg-[#FFF4EB] px-3 py-2 text-[13px] font-medium text-[#151515] sm:mx-5 dark:bg-[#241B14] dark:text-[#FFFFFF]"
         >
           <div className="flex min-w-0 items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
@@ -287,7 +332,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
               type="button"
               onClick={onDismissActionError}
               aria-label="Fermer l’alerte"
-              className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] hover:bg-[#E5E5E5] dark:text-[#FFFFFF] dark:hover:bg-[#333333]"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] hover:bg-[#E5E5E5] dark:text-[#FFFFFF] dark:hover:bg-[#333333]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -296,160 +341,298 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
       ) : null}
 
       <SungaLoadBoundary loading={screenState === 'loading'} mode="screen">
-        {screenState === 'error' ? (
-        <div className="flex flex-col items-center px-4 py-12 text-center">
-          <AlertCircle className="mb-2.5 h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
-          <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-            Impossible d’afficher vos messages
-          </p>
-          <p className="mt-1 max-w-xs text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-            {loadError}
-          </p>
-          {onRetryLoad ? (
+        {filterTab === 'archived' && screenState !== 'loading' && screenState !== 'error' ? (
+          <div className="border-b border-[#ECECE9] dark:border-[#262624]">
             <button
               type="button"
-              onClick={onRetryLoad}
-              className="mt-4 inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+              onClick={() => setFilterTab('all')}
+              className="flex min-h-[46px] w-full cursor-pointer items-center gap-2 bg-[#FFFFFF] px-4 py-2 text-left text-[14px] font-semibold text-[#151515] transition-colors hover:bg-[#FAFAFA] active:bg-[#F2F2F0] sm:px-5 dark:bg-[#151515] dark:text-[#FFFFFF] dark:hover:bg-[#1A1A19] dark:active:bg-[#222220]"
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Réessayer</span>
+              <ChevronLeft className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
+              <span>Archivées ({archivedCount})</span>
             </button>
-          ) : null}
-        </div>
-      ) : null}
+          </div>
+        ) : null}
 
-      {screenState === 'empty_search' ? (
-        <div className="flex flex-col items-center px-4 py-12 text-center">
-          <Search className="mb-2.5 h-6 w-6 text-[#6E6E6E] dark:text-[#A3A3A3]" aria-hidden="true" />
-          <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-            Aucun résultat pour « {searchQuery.trim()} »
-          </p>
-          <p className="mt-1 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Essayez un autre nom ou métier.
-          </p>
-          <button
-            type="button"
-            onClick={() => setSearchQuery('')}
-            className="mt-3 cursor-pointer text-[0.8125rem] font-semibold text-[#FF7A00] hover:underline"
-          >
-            Réinitialiser la recherche
-          </button>
-        </div>
-      ) : null}
-
-      {screenState === 'empty_unread' ? (
-        <div className="flex flex-col items-center px-4 py-12 text-center">
-          <MessageCircle className="mb-2.5 h-6 w-6 text-[#6E6E6E] dark:text-[#A3A3A3]" aria-hidden="true" />
-          <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-            Aucun message non lu
-          </p>
-          <p className="mt-1 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Toutes vos discussions sont à jour.
-          </p>
-        </div>
-      ) : null}
-
-      {screenState === 'empty_archived' ? (
-        <div className="flex flex-col items-center px-4 py-12 text-center">
-          <Archive className="mb-2.5 h-6 w-6 text-[#6E6E6E] dark:text-[#A3A3A3]" aria-hidden="true" />
-          <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-            Aucune conversation archivée
-          </p>
-          <p className="mt-1 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Archivez une discussion depuis le menu d’une ligne pour la retrouver ici.
-          </p>
-        </div>
-      ) : null}
-
-      {screenState === 'empty_all' ? (
-        <div className="flex flex-col items-center px-4 py-12 text-center">
-          <MessageCircle className="mb-2.5 h-6 w-6 text-[#6E6E6E] dark:text-[#A3A3A3]" aria-hidden="true" />
-          <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-            Aucune conversation
-          </p>
-          <p className="mt-1 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Démarrez un échange avec un prestataire SUNGA.
-          </p>
-          {onStartChatWithProvider ? (
+        {showArchivedRow ? (
+          <div>
             <button
               type="button"
-              onClick={() => setShowNewChatPicker(true)}
-              className="mt-4 inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+              onClick={() => setFilterTab('archived')}
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 bg-[#FFFFFF] px-4 py-2.5 text-left transition-colors hover:bg-[#FAFAFA] active:bg-[#F2F2F0] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00] sm:px-5 dark:bg-[#151515] dark:hover:bg-[#1A1A19] dark:active:bg-[#222220]"
             >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Nouveau</span>
+              <span className="flex items-center gap-3.5 text-[15px] font-medium text-[#6E6E6C] dark:text-[#A3A3A0]">
+                <span className="flex h-6 w-14 shrink-0 items-center justify-center">
+                  <Archive
+                    className="h-[18px] w-[18px] text-[#737370] dark:text-[#9E9E9B]"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span>Archivées</span>
+              </span>
+              <span className="flex items-center gap-1 text-[13px] font-semibold tabular-nums text-[#737370] dark:text-[#9E9E9B]">
+                <span>{archivedCount}</span>
+                <ChevronRight className="h-4 w-4 opacity-70" aria-hidden="true" />
+              </span>
             </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {screenState === 'list' ? (
-        <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
-          {filteredConversations.map((conv, index) => (
-            <WebConversationItem
-              key={conv.id}
-              conversation={conv}
-              active={conv.id === activeConversationId}
-              menuOpenUpward={
-                filteredConversations.length > 2 &&
-                index >= filteredConversations.length - 1
-              }
-              onSelect={(item) => onOpenConversation(item.id)}
-              onMarkAsRead={onMarkAsRead}
-              onToggleArchive={onToggleArchive}
-              onRequestDelete={
-                onDeleteConversation ? (item) => setPendingDeleteConv(item) : undefined
-              }
+            <div
+              aria-hidden="true"
+              className="ml-[86px] h-px bg-[#ECECE9] sm:ml-[90px] dark:bg-[#262624]"
             />
-          ))}
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+
+        {screenState === 'error' ? (
+          <div className="flex flex-col items-center px-6 py-16 text-center">
+            <AlertCircle className="mb-2.5 h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
+            <p className="text-[16px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+              Impossible d’afficher vos messages
+            </p>
+            <p className="mt-1 max-w-xs text-[14px] text-[#6E6E6C] dark:text-[#A3A3A0]">
+              {loadError}
+            </p>
+            {onRetryLoad ? (
+              <button
+                type="button"
+                onClick={onRetryLoad}
+                className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-5 py-2 text-[14px] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <span>Réessayer</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {screenState === 'empty_search' ? (
+          <div className="flex flex-col items-center px-6 py-16 text-center">
+            <p className="text-[16px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+              Aucun résultat pour « {searchQuery.trim()} »
+            </p>
+            <p className="mt-1 text-[14px] text-[#6E6E6C] dark:text-[#A3A3A0]">
+              Essayez un autre nom ou métier.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="mt-4 min-h-[44px] cursor-pointer px-4 text-[14px] font-semibold text-[#FF7A00] hover:underline"
+            >
+              Réinitialiser la recherche
+            </button>
+          </div>
+        ) : null}
+
+        {screenState === 'empty_unread' ? (
+          <div className="flex flex-col items-center px-6 py-16 text-center">
+            <p className="text-[16px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+              Aucun message non lu
+            </p>
+            <p className="mt-1 text-[14px] text-[#6E6E6C] dark:text-[#A3A3A0]">
+              Toutes vos discussions sont à jour.
+            </p>
+          </div>
+        ) : null}
+
+        {screenState === 'empty_archived' ? (
+          <div className="flex flex-col items-center px-6 py-16 text-center">
+            <p className="text-[16px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+              Aucune conversation archivée
+            </p>
+            <button
+              type="button"
+              onClick={() => setFilterTab('all')}
+              className="mt-4 min-h-[44px] cursor-pointer px-4 text-[14px] font-semibold text-[#FF7A00] hover:underline"
+            >
+              Retour aux discussions
+            </button>
+          </div>
+        ) : null}
+
+        {screenState === 'empty_all' ? (
+          <div className="flex flex-col items-center px-6 py-16 text-center">
+            <p className="text-[17px] font-bold text-[#151515] dark:text-[#FFFFFF]">
+              Aucune conversation
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if (onFindProvider) {
+                  onFindProvider();
+                } else if (onStartChatWithProvider && pickerContacts.length > 0) {
+                  setShowNewChatPicker(true);
+                }
+              }}
+              className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] px-6 py-2.5 text-[15px] font-semibold text-[#FFFFFF] transition-colors hover:bg-[#E86E00] active:bg-[#D96500] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+            >
+              Trouver un prestataire
+            </button>
+          </div>
+        ) : null}
+
+        {screenState === 'list' ? (
+          <div>
+            {filteredConversations.map((conv, index) => (
+              <WebConversationItem
+                key={conv.id}
+                conversation={conv}
+                active={conv.id === activeConversationId}
+                showDivider={index < filteredConversations.length - 1}
+                onSelect={(item) => onOpenConversation(item.id)}
+                onOpenContextMenu={(item) => setContextMenuConv(item)}
+              />
+            ))}
+          </div>
+        ) : null}
       </SungaLoadBoundary>
 
-      {pendingDeleteConv && onDeleteConversation ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#151515]/55 p-4"
-          onClick={() => setPendingDeleteConv(null)}
-        >
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="delete-conv-title"
-            className="w-full max-w-sm rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1C1C1C] p-5 text-[#151515] dark:text-[#FFFFFF] shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2
-              id="delete-conv-title"
-              className="text-[1rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
+      {latestContextConv && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="sunga-backdrop-enter sunga-messages-shell fixed inset-0 z-[100] flex items-end justify-center bg-[#151515]/45 p-0 sm:items-center sm:p-4"
+              onClick={() => setContextMenuConv(null)}
             >
-              {t.ui.chatDeleteTitle}
-            </h2>
-            <p className="mt-1.5 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-              {t.ui.chatDeleteConfirm} ({pendingDeleteConv.participantName})
-            </p>
-            <div className="mt-4 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setPendingDeleteConv(null)}
-                className="min-h-[38px] cursor-pointer rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] px-4 py-1.5 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF] hover:bg-[#EBEBEB] dark:hover:bg-[#333333]"
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Options pour ${latestContextConv.participantName}`}
+                className="sunga-sheet-enter w-full max-w-sm rounded-t-3xl bg-[#FFFFFF] px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#151515] shadow-2xl sm:rounded-2xl sm:pb-4 dark:border dark:border-[#282826] dark:bg-[#1C1C1B] dark:text-[#FFFFFF]"
+                onClick={(e) => e.stopPropagation()}
               >
-                {t.common.cancel}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const targetId = pendingDeleteConv.id;
-                  setPendingDeleteConv(null);
-                  onDeleteConversation(targetId);
-                }}
-                className="min-h-[38px] cursor-pointer rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#DCDCD9] sm:hidden dark:bg-[#3A3A37]" />
+                <p className="truncate px-2 pb-2.5 text-[15px] font-bold text-[#151515] dark:text-[#FFFFFF]">
+                  {latestContextConv.participantName}
+                </p>
+                <div className="divide-y divide-[#ECECE9] dark:divide-[#282826]">
+                  {latestContextConv.unreadCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = latestContextConv.id;
+                        setContextMenuConv(null);
+                        onMarkAsRead(targetId);
+                      }}
+                      className="flex min-h-[48px] w-full cursor-pointer items-center gap-3 px-2 text-left text-[15px] font-medium text-[#151515] transition-colors hover:bg-[#F5F5F4] active:bg-[#ECECE9] dark:text-[#FFFFFF] dark:hover:bg-[#262624] dark:active:bg-[#2E2E2B]"
+                    >
+                      <CheckCheck className="h-[18px] w-[18px] shrink-0 text-[#FF7A00]" aria-hidden="true" />
+                      <span>Marquer comme lu</span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = latestContextConv.id;
+                      const nextArchived = !latestContextConv.isArchived;
+                      setContextMenuConv(null);
+                      onToggleArchive(targetId, nextArchived);
+                    }}
+                    className="flex min-h-[48px] w-full cursor-pointer items-center gap-3 px-2 text-left text-[15px] font-medium text-[#151515] transition-colors hover:bg-[#F5F5F4] active:bg-[#ECECE9] dark:text-[#FFFFFF] dark:hover:bg-[#262624] dark:active:bg-[#2E2E2B]"
+                  >
+                    {latestContextConv.isArchived ? (
+                      <ArchiveRestore className="h-[18px] w-[18px] shrink-0 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
+                    ) : (
+                      <Archive className="h-[18px] w-[18px] shrink-0 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
+                    )}
+                    <span>{latestContextConv.isArchived ? 'Désarchiver' : 'Archiver'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = latestContextConv.id;
+                      setContextMenuConv(null);
+                      onToggleMute(targetId);
+                    }}
+                    className="flex min-h-[48px] w-full cursor-pointer items-center gap-3 px-2 text-left text-[15px] font-medium text-[#151515] transition-colors hover:bg-[#F5F5F4] active:bg-[#ECECE9] dark:text-[#FFFFFF] dark:hover:bg-[#262624] dark:active:bg-[#2E2E2B]"
+                  >
+                    {latestContextConv.muted ? (
+                      <Bell className="h-[18px] w-[18px] shrink-0 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
+                    ) : (
+                      <BellOff className="h-[18px] w-[18px] shrink-0 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
+                    )}
+                    <span>
+                      {latestContextConv.muted
+                        ? 'Réactiver les notifications'
+                        : 'Couper les notifications'}
+                    </span>
+                  </button>
+
+                  {onDeleteConversation ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = latestContextConv;
+                        setContextMenuConv(null);
+                        setPendingDeleteConv(target);
+                      }}
+                      className="flex min-h-[48px] w-full cursor-pointer items-center gap-3 px-2 text-left text-[15px] font-medium text-[#D93025] transition-colors hover:bg-[#FCEBEC] active:bg-[#F8D7DA] dark:text-[#F87171] dark:hover:bg-[#2D1A1A] dark:active:bg-[#3A2020]"
+                    >
+                      <Trash2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                      <span>Supprimer</span>
+                    </button>
+                  ) : null}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setContextMenuConv(null)}
+                  className="mt-2 flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-xl bg-[#F5F5F4] text-[15px] font-semibold text-[#151515] transition-colors hover:bg-[#ECECE9] dark:bg-[#262624] dark:text-[#FFFFFF] dark:hover:bg-[#2E2E2B]"
+                >
+                  {t.common.cancel}
+                </button>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {pendingDeleteConv && onDeleteConversation && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="sunga-messages-shell fixed inset-0 z-[100] flex items-center justify-center bg-[#151515]/55 p-4"
+              onClick={() => setPendingDeleteConv(null)}
+            >
+              <div
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="delete-conv-title"
+                className="w-full max-w-sm rounded-2xl border border-[#ECECE9] bg-[#FFFFFF] p-5 text-[#151515] shadow-xl dark:border-[#282826] dark:bg-[#1C1C1B] dark:text-[#FFFFFF]"
+                onClick={(e) => e.stopPropagation()}
               >
-                {t.ui.deleteLabel}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+                <h2
+                  id="delete-conv-title"
+                  className="text-[17px] font-bold text-[#151515] dark:text-[#FFFFFF]"
+                >
+                  {t.ui.chatDeleteTitle}
+                </h2>
+                <p className="mt-1.5 text-[14px] text-[#6E6E6C] dark:text-[#A3A3A0]">
+                  {t.ui.chatDeleteConfirm} ({pendingDeleteConv.participantName})
+                </p>
+                <div className="mt-4 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingDeleteConv(null)}
+                    className="min-h-[40px] cursor-pointer rounded-full bg-[#F5F5F4] px-4 py-1.5 text-[14px] font-semibold text-[#151515] hover:bg-[#ECECE9] dark:bg-[#2A2A28] dark:text-[#FFFFFF] dark:hover:bg-[#333330]"
+                  >
+                    {t.common.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = pendingDeleteConv.id;
+                      setPendingDeleteConv(null);
+                      onDeleteConversation(targetId);
+                    }}
+                    className="min-h-[40px] cursor-pointer rounded-full bg-[#FF7A00] px-4 py-1.5 text-[14px] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
+                  >
+                    {t.ui.deleteLabel}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
 
       {showNewChatPicker && onStartChatWithProvider ? (
         <div
@@ -460,24 +643,24 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Nouvelle discussion"
-            className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1C1C1C] p-5 text-[#151515] dark:text-[#FFFFFF] shadow-2xl sm:rounded-3xl"
+            className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl border border-[#ECECE9] bg-[#FFFFFF] p-5 text-[#151515] shadow-2xl sm:rounded-3xl dark:border-[#282826] dark:bg-[#1C1C1B] dark:text-[#FFFFFF]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="text-[1.0625rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+              <h2 className="text-[17px] font-bold text-[#151515] dark:text-[#FFFFFF]">
                 Nouvelle discussion
               </h2>
               <button
                 type="button"
                 onClick={() => setShowNewChatPicker(false)}
                 aria-label="Fermer"
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] text-[#151515] dark:text-[#FFFFFF]"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F4] text-[#151515] dark:bg-[#2A2A28] dark:text-[#FFFFFF]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            <ul className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E] overflow-y-auto pr-1">
+            <ul className="divide-y divide-[#ECECE9] overflow-y-auto pr-1 dark:divide-[#282826]">
               {pickerContacts.map((prov) => (
                 <li key={prov.id}>
                   <button
@@ -486,9 +669,9 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                       setShowNewChatPicker(false);
                       onStartChatWithProvider(prov);
                     }}
-                    className="flex w-full cursor-pointer items-center gap-3 py-2.5 text-left transition-colors hover:bg-[#F6F6F6]/70 dark:hover:bg-[#242424]"
+                    className="flex w-full cursor-pointer items-center gap-3 py-2.5 text-left transition-colors hover:bg-[#F5F5F4]/70 dark:hover:bg-[#242422]"
                   >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#151515] dark:bg-[#2A2A2A] text-[0.8125rem] font-bold text-[#FFFFFF]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#151515] text-[13px] font-bold text-[#FFFFFF] dark:bg-[#2A2A28]">
                       {prov.initials}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -497,11 +680,11 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                         isVerified={prov.isVerified === true}
                         size="sm"
                       />
-                      <p className="truncate text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                      <p className="truncate text-[13px] text-[#6E6E6C] dark:text-[#A3A3A0]">
                         {prov.profession} · {prov.commune}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-[#FF7A00] px-3 py-1 text-[0.75rem] font-bold text-[#FFFFFF]">
+                    <span className="shrink-0 rounded-full bg-[#FF7A00] px-3 py-1 text-[13px] font-bold text-[#FFFFFF]">
                       Écrire
                     </span>
                   </button>

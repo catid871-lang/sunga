@@ -9,19 +9,67 @@ import {
 import { subscribeToEngagementStats } from './videoRealtime';
 import { DiscoverFeedItem } from './videoTypes';
 import {
+  fetchPopularHashtags,
+  searchHashtags,
+  SungaHashtagRecord,
+} from './hashtagService';
+import { normalizeHashtag } from './hashtagUtils';
+import {
   DEFAULT_FEED_PAGE_SIZE,
   getUtcDateKey,
   shouldRecordUniqueVideoView,
 } from './videoValidation';
 
+const VIEWED_HASHTAGS_STORAGE_KEY = 'sunga_viewed_hashtags_v1';
+const MAX_STORED_VIEWED_HASHTAGS = 20;
+
+function readStoredViewedHashtags(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(VIEWED_HASHTAGS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => normalizeHashtag(String(item ?? '')))
+      .filter((tag, idx, arr) => tag.length > 0 && arr.indexOf(tag) === idx)
+      .slice(0, MAX_STORED_VIEWED_HASHTAGS);
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredViewedHashtags(tags: readonly string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      VIEWED_HASHTAGS_STORAGE_KEY,
+      JSON.stringify(tags.slice(0, MAX_STORED_VIEWED_HASHTAGS)),
+    );
+  } catch {
+    // Stockage local indisponible
+  }
+}
+
 export interface UseVideoFeedOptions {
   currentUserId?: string | null;
   providerIdFilter?: string | null;
+  initialHashtag?: string | null;
+  searchQuery?: string | null;
+  mediaTypes?: readonly ('video' | 'photo')[];
   pageSize?: number;
 }
 
 export function useVideoFeed(options: UseVideoFeedOptions = {}) {
-  const { currentUserId, providerIdFilter, pageSize = DEFAULT_FEED_PAGE_SIZE } = options;
+  const {
+    currentUserId,
+    providerIdFilter,
+    initialHashtag = null,
+    searchQuery = null,
+    mediaTypes,
+    pageSize = DEFAULT_FEED_PAGE_SIZE,
+  } = options;
+  const mediaTypesKey = mediaTypes && mediaTypes.length > 0 ? mediaTypes.join(',') : 'video';
 
   const [items, setItems] = useState<DiscoverFeedItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -33,10 +81,67 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
   const [activeMediaId, setActiveMediaId] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(true);
   const [likeInFlightIds, setLikeInFlightIds] = useState<ReadonlySet<string>>(new Set());
+  const [activeHashtag, setActiveHashtagState] = useState<string | null>(() => {
+    const clean = initialHashtag ? normalizeHashtag(initialHashtag) : '';
+    return clean || null;
+  });
+  const [popularHashtags, setPopularHashtags] = useState<SungaHashtagRecord[]>([]);
+  const [preferredHashtags, setPreferredHashtags] = useState<string[]>(() =>
+    readStoredViewedHashtags(),
+  );
 
   const recordedViewsTodayRef = useRef<Set<string>>(new Set());
   const likeInFlightRef = useRef<Set<string>>(new Set());
   const refreshInFlightRef = useRef<Set<string>>(new Set());
+  const preferredHashtagsRef = useRef<string[]>(preferredHashtags);
+
+  useEffect(() => {
+    preferredHashtagsRef.current = preferredHashtags;
+  }, [preferredHashtags]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPopularHashtags(12).then((res) => {
+      if (active && res.success) {
+        setPopularHashtags(res.data);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const recordHashtagView = useCallback((rawTags: string | readonly string[]) => {
+    const incoming = (Array.isArray(rawTags) ? rawTags : [rawTags])
+      .map((t) => normalizeHashtag(t))
+      .filter(Boolean);
+    if (incoming.length === 0) return;
+    setPreferredHashtags((prev) => {
+      const next = [...incoming, ...prev]
+        .filter((tag, idx, arr) => arr.indexOf(tag) === idx)
+        .slice(0, MAX_STORED_VIEWED_HASHTAGS);
+      preferredHashtagsRef.current = next;
+      saveStoredViewedHashtags(next);
+      return next;
+    });
+  }, []);
+
+  const setActiveHashtag = useCallback(
+    (rawTag: string | null) => {
+      const clean = rawTag ? normalizeHashtag(rawTag) : '';
+      if (clean) {
+        recordHashtagView(clean);
+        setActiveHashtagState(clean);
+      } else {
+        setActiveHashtagState(null);
+      }
+    },
+    [recordHashtagView],
+  );
+
+  const searchTags = useCallback(async (query: string) => {
+    return searchHashtags(query, 12);
+  }, []);
 
   const loadInitial = useCallback(async () => {
     setIsLoading(true);
@@ -44,11 +149,18 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
     setError(null);
     const slowTimer = window.setTimeout(() => setIsSlowLoading(true), 4500);
     try {
+      const parsedTypes = mediaTypesKey.split(',').filter(
+        (v): v is 'video' | 'photo' => v === 'video' || v === 'photo',
+      );
       const res = await fetchDiscoverVideoFeed({
         offset: 0,
         limit: pageSize,
         currentUserId,
         providerIdFilter,
+        hashtagFilter: activeHashtag,
+        searchQuery,
+        mediaTypes: parsedTypes.length > 0 ? parsedTypes : ['video'],
+        preferredHashtags: preferredHashtagsRef.current,
       });
       if (!res.success || !res.data) {
         setError(res.error || 'Impossible de charger les réalisations.');
@@ -64,6 +176,8 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
             ? prev
             : res.data!.items[0].media.id,
         );
+      } else {
+        setActiveMediaId(null);
       }
     } catch {
       setError('Connexion interrompue. Vérifiez votre réseau et réessayez.');
@@ -72,7 +186,7 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
       setIsLoading(false);
       setIsSlowLoading(false);
     }
-  }, [currentUserId, pageSize, providerIdFilter]);
+  }, [activeHashtag, currentUserId, mediaTypesKey, pageSize, providerIdFilter, searchQuery]);
 
   useEffect(() => {
     void loadInitial();
@@ -83,14 +197,21 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
     setIsLoadingMore(true);
     setActionError(null);
     try {
+      const parsedTypes = mediaTypesKey.split(',').filter(
+        (v): v is 'video' | 'photo' => v === 'video' || v === 'photo',
+      );
       const res = await fetchDiscoverVideoFeed({
         offset: items.length,
         limit: pageSize,
         currentUserId,
         providerIdFilter,
+        hashtagFilter: activeHashtag,
+        searchQuery,
+        mediaTypes: parsedTypes.length > 0 ? parsedTypes : ['video'],
+        preferredHashtags: preferredHashtagsRef.current,
       });
       if (!res.success || !res.data) {
-        setActionError(res.error || 'Impossible de charger plus de vidéos.');
+        setActionError(res.error || 'Impossible de charger plus de publications.');
         return;
       }
       setItems((prev) => {
@@ -102,7 +223,7 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
     } finally {
       setIsLoadingMore(false);
     }
-  }, [currentUserId, hasMore, isLoadingMore, items.length, pageSize, providerIdFilter]);
+  }, [activeHashtag, currentUserId, hasMore, isLoadingMore, items.length, mediaTypesKey, pageSize, providerIdFilter, searchQuery]);
 
   // Abonnement Realtime aux compteurs d'engagement autoritaires
   const mediaIdsKey = items.map((i) => i.media.id).join(',');
@@ -240,24 +361,30 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
       });
       if (res.success && res.data && res.data.viewsCount !== null) {
         const nextViews = res.data.viewsCount;
+        let watchedTags: string[] = [];
         setItems((prev) =>
-          prev.map((item) =>
-            item.media.id === params.mediaId
-              ? {
-                  ...item,
-                  media: {
-                    ...item.media,
-                    stats: { ...item.media.stats, viewsCount: nextViews },
-                  },
-                }
-              : item,
-          ),
+          prev.map((item) => {
+            if (item.media.id === params.mediaId) {
+              watchedTags = item.media.hashtags ?? [];
+              return {
+                ...item,
+                media: {
+                  ...item.media,
+                  stats: { ...item.media.stats, viewsCount: nextViews },
+                },
+              };
+            }
+            return item;
+          }),
         );
+        if (watchedTags.length > 0) {
+          recordHashtagView(watchedTags);
+        }
       } else if (!res.success) {
         recordedViewsTodayRef.current.delete(dayKey);
       }
     },
-    [currentUserId],
+    [currentUserId, recordHashtagView],
   );
 
   const handleAddLike = useCallback(
@@ -345,15 +472,26 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
     [currentUserId, items],
   );
 
-  const updateItemCaption = useCallback((mediaId: string, caption: string) => {
-    setItems((prev) =>
-      prev.map((item) =>
-        item.media.id === mediaId
-          ? { ...item, media: { ...item.media, title: caption, caption } }
-          : item,
-      ),
-    );
-  }, []);
+  const updateItemCaption = useCallback(
+    (mediaId: string, caption: string, hashtags?: readonly string[]) => {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.media.id === mediaId
+            ? {
+                ...item,
+                media: {
+                  ...item.media,
+                  title: caption,
+                  caption,
+                  hashtags: hashtags ? [...hashtags] : item.media.hashtags,
+                },
+              }
+            : item,
+        ),
+      );
+    },
+    [],
+  );
 
   const removeItem = useCallback((mediaId: string) => {
     setItems((prev) => prev.filter((item) => item.media.id !== mediaId));
@@ -373,6 +511,13 @@ export function useVideoFeed(options: UseVideoFeedOptions = {}) {
     isMuted,
     toggleMute: () => setIsMuted((m) => !m),
     likeInFlightIds,
+    activeHashtag,
+    popularHashtags,
+    preferredHashtags,
+    setActiveHashtag,
+    clearActiveHashtag: () => setActiveHashtagState(null),
+    recordHashtagView,
+    searchTags,
     reload: loadInitial,
     loadMore,
     refreshSignedUrl,

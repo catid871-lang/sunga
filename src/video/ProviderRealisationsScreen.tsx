@@ -11,6 +11,8 @@ import {
 } from './videoMediaService';
 import { subscribeToEngagementStats, subscribeToProviderMediaModeration } from './videoRealtime';
 import { VideoCommentsSheet } from './VideoCommentsSheet';
+import { HashtagChips, HashtagInput } from '../components/media/HashtagInput';
+import { fetchPopularHashtags } from './hashtagService';
 import {
   MediaModerationStatus,
   PendingVideoUploadIntent,
@@ -187,6 +189,8 @@ export const ProviderRealisationsScreen: React.FC<
     mediaType: 'photo' | 'video';
   }>({ count: 1, mediaType: 'video' });
   const [caption, setCaption] = useState('');
+  const [hashtags, setHashtags] = useState<string[]>([]);
+  const [popularSuggestions, setPopularSuggestions] = useState<string[]>([]);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [editorNeedsLogin, setEditorNeedsLogin] = useState(false);
   const [editorBlocked, setEditorBlocked] = useState(false);
@@ -194,6 +198,7 @@ export const ProviderRealisationsScreen: React.FC<
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingCaption, setEditingCaption] = useState('');
+  const [editingHashtags, setEditingHashtags] = useState<string[]>([]);
   const [savingEditId, setSavingEditId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -236,6 +241,18 @@ export const ProviderRealisationsScreen: React.FC<
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPopularHashtags(8).then((res) => {
+      if (active && res.success && res.data.length > 0) {
+        setPopularSuggestions(res.data.map((h) => h.tag));
+      }
+    });
+    return () => {
+      active = false;
     };
   }, []);
 
@@ -299,6 +316,7 @@ export const ProviderRealisationsScreen: React.FC<
           providerId,
           file,
           caption: rawCaption.trim(),
+          hashtags,
           intent: pendingIntentRef.current,
           onIntentChange: (next) => {
             pendingIntentRef.current = next;
@@ -325,7 +343,7 @@ export const ProviderRealisationsScreen: React.FC<
         }
       }
     },
-    [providerId, providerRole],
+    [hashtags, providerId, providerRole],
   );
 
   const uploadManyPhotosViaStorage = useCallback(
@@ -350,6 +368,7 @@ export const ProviderRealisationsScreen: React.FC<
           providerId,
           files,
           caption: rawCaption.trim(),
+          hashtags,
           baseSortOrder: videos.length,
           signal: controller.signal,
           onProgress: (info) => {
@@ -670,6 +689,7 @@ export const ProviderRealisationsScreen: React.FC<
       revokePreviews(selectedItemsRef.current);
       setSelectedItems([]);
       setCaption('');
+      setHashtags([]);
       setProgressRatio(1);
       setStage('done');
       scrollTop();
@@ -737,6 +757,7 @@ export const ProviderRealisationsScreen: React.FC<
       mediaId,
       providerId,
       caption: editingCaption,
+      hashtags: editingHashtags,
     });
     setSavingEditId(null);
     if (!res.success || !res.data) {
@@ -746,12 +767,18 @@ export const ProviderRealisationsScreen: React.FC<
     setVideos((prev) =>
       prev.map((v) =>
         v.id === mediaId
-          ? { ...v, caption: res.data!.caption, updatedAt: res.data!.updatedAt }
+          ? {
+              ...v,
+              caption: res.data!.caption,
+              hashtags: res.data!.hashtags ?? v.hashtags,
+              updatedAt: res.data!.updatedAt,
+            }
           : v,
       ),
     );
     setEditingId(null);
     setEditingCaption('');
+    setEditingHashtags([]);
   };
 
   const handleDeleteVideo = async (video: ProviderMediaRecord) => {
@@ -955,13 +982,19 @@ export const ProviderRealisationsScreen: React.FC<
                             )}
 
                             {isEditing ? (
-                              <div className="mt-2 space-y-2">
+                              <div className="mt-2 space-y-2.5">
                                 <textarea
                                   value={editingCaption}
                                   onChange={(e) => setEditingCaption(e.target.value)}
                                   maxLength={MAX_VIDEO_CAPTION_LENGTH}
                                   placeholder="Racontez cette réalisation…"
                                   className="h-[96px] w-full resize-none rounded-[18px] border-2 border-[#eee] p-[15px] text-[15px] outline-[#f5780a]"
+                                />
+                                <HashtagInput
+                                  value={editingHashtags}
+                                  onChange={setEditingHashtags}
+                                  suggestions={popularSuggestions}
+                                  disabled={savingEditId === video.id}
                                 />
                                 <div className="flex items-center justify-between gap-3">
                                   <small className="text-[#77706a] tabular-nums">
@@ -973,6 +1006,7 @@ export const ProviderRealisationsScreen: React.FC<
                                       onClick={() => {
                                         setEditingId(null);
                                         setEditingCaption('');
+                                        setEditingHashtags([]);
                                       }}
                                       className="cursor-pointer px-2 py-1 text-[13px] font-extrabold text-[#6f6860]"
                                     >
@@ -990,22 +1024,27 @@ export const ProviderRealisationsScreen: React.FC<
                                 </div>
                               </div>
                             ) : (
-                              <p className="mx-[2px] my-[8px] text-[15px] leading-[1.5]">
-                                {video.caption || video.title || 'Réalisation vidéo'}
-                                <br />
-                                <span
-                                  className={`text-[12px] font-extrabold ${getStatusColorClass(
-                                    video.moderationStatus,
-                                  )}`}
-                                >
-                                  ● {meta.label}
-                                </span>
-                                {video.createdAt ? (
-                                  <span className="ml-2 text-[12px] text-[#77706a]">
-                                    · {new Date(video.createdAt).toLocaleDateString('fr-FR')}
+                              <div className="mx-[2px] my-[8px] space-y-1.5">
+                                <p className="text-[15px] leading-[1.5]">
+                                  {video.caption || video.title || 'Réalisation vidéo'}
+                                  <br />
+                                  <span
+                                    className={`text-[12px] font-extrabold ${getStatusColorClass(
+                                      video.moderationStatus,
+                                    )}`}
+                                  >
+                                    ● {meta.label}
                                   </span>
+                                  {video.createdAt ? (
+                                    <span className="ml-2 text-[12px] text-[#77706a]">
+                                      · {new Date(video.createdAt).toLocaleDateString('fr-FR')}
+                                    </span>
+                                  ) : null}
+                                </p>
+                                {video.hashtags && video.hashtags.length > 0 ? (
+                                  <HashtagChips hashtags={video.hashtags} tone="light" />
                                 ) : null}
-                              </p>
+                              </div>
                             )}
 
                             {!isEditing ? (
@@ -1025,6 +1064,7 @@ export const ProviderRealisationsScreen: React.FC<
                                     onClick={() => {
                                       setEditingId(video.id);
                                       setEditingCaption(video.caption || '');
+                                      setEditingHashtags(video.hashtags ?? []);
                                     }}
                                     className="cursor-pointer p-0 font-extrabold text-[#6f6860] hover:text-[#161616]"
                                   >
@@ -1204,6 +1244,14 @@ export const ProviderRealisationsScreen: React.FC<
                     <small className="text-[#77706a] tabular-nums">
                       <span>{caption.length}</span>/{MAX_VIDEO_CAPTION_LENGTH} · Vérifiée avant diffusion
                     </small>
+                    <div className="mt-3">
+                      <HashtagInput
+                        value={hashtags}
+                        onChange={setHashtags}
+                        suggestions={popularSuggestions}
+                        disabled={isSubmitting}
+                      />
+                    </div>
                     {selectedItems.some((item) => item.previewFailed) ? (
                       <div
                         role="alert"

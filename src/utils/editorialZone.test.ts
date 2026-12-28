@@ -229,7 +229,7 @@ test('Both client home (WebHomeScreen) and provider home (ProviderDashboard) mou
     'utf8',
   );
 
-  assert.match(clientHomeSrc, /<EditorialHomeZone audience="client" \/>/);
+  assert.match(clientHomeSrc, /<EditorialHomeZone[\s\S]*?audience="client"/);
   assert.match(clientHomeSrc, /SungaBrandMark/);
   assert.match(clientHomeSrc, /WebShowcaseCard/);
 

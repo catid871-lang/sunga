@@ -18,6 +18,8 @@ interface EditorialHomeZoneProps {
   initialSelectedItem?: EditorialItem | null;
   /** Active les contenus d'aperçu si Supabase ne renvoie rien (temporaire pour prévisualisation). */
   usePreviewWhenEmpty?: boolean;
+  /** Variante d'espacement compacte utilisée sur l'accueil client mobile. */
+  variant?: 'default' | 'client';
 }
 
 function getBadgeLabel(item: EditorialItem): string {
@@ -30,7 +32,9 @@ export const EditorialHomeZone: React.FC<EditorialHomeZoneProps> = ({
   initialFeed,
   initialSelectedItem = null,
   usePreviewWhenEmpty = true,
+  variant = 'default',
 }) => {
+  const isClientCompact = variant === 'client';
   const [banner, setBanner] = useState<EditorialItem | null>(
     initialFeed?.banner ?? null,
   );
@@ -169,10 +173,18 @@ export const EditorialHomeZone: React.FC<EditorialHomeZoneProps> = ({
       {/* A. Grande bannière éditoriale */}
       {banner ? (
         <div
-          className="relative w-full overflow-hidden rounded-2xl bg-[#151515] mb-4"
+          className={`relative w-full overflow-hidden rounded-2xl bg-[#151515] ${
+            isClientCompact ? 'mb-3' : 'mb-4'
+          }`}
           data-testid="editorial-banner"
         >
-          <div className="relative aspect-[16/9] w-full max-h-[280px] sm:aspect-[21/9]">
+          <div
+            className={
+              isClientCompact
+                ? 'relative aspect-[16/9] w-full max-h-[192px] sm:aspect-[21/9] sm:max-h-[240px]'
+                : 'relative aspect-[16/9] w-full max-h-[280px] sm:aspect-[21/9]'
+            }
+          >
             {banner.mediaType === 'video' ? (
               <video
                 src={banner.mediaPath}
@@ -196,24 +208,36 @@ export const EditorialHomeZone: React.FC<EditorialHomeZoneProps> = ({
             )}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#151515]/90 via-[#151515]/35 to-transparent"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#151515]/95 via-[#151515]/55 to-transparent"
             />
           </div>
 
-          <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
-            <span className="mb-2 inline-block rounded-full bg-[#FF7A00] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#FFFFFF]">
+          <div className={isClientCompact ? 'absolute inset-x-0 bottom-0 p-3.5 sm:p-5' : 'absolute inset-x-0 bottom-0 p-4 sm:p-6'}>
+            <span className="mb-1.5 inline-block rounded-full bg-[#FF7A00] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FFFFFF]">
               {getBadgeLabel(banner)}
             </span>
-            <h2 className="text-lg font-extrabold leading-tight tracking-tight text-[#FFFFFF] sm:text-2xl line-clamp-2">
+            <h2
+              className={
+                isClientCompact
+                  ? 'text-[1.0625rem] font-extrabold leading-tight tracking-tight text-[#FFFFFF] sm:text-xl line-clamp-2'
+                  : 'text-lg font-extrabold leading-tight tracking-tight text-[#FFFFFF] sm:text-2xl line-clamp-2'
+              }
+            >
               {banner.title}
             </h2>
             {banner.description ? (
-              <p className="mt-1 max-w-xl text-xs font-normal leading-snug text-[#FFFFFF]/85 sm:text-sm line-clamp-2">
+              <p
+                className={
+                  isClientCompact
+                    ? 'mt-0.5 max-w-xl text-[0.75rem] font-normal leading-snug text-[#FFFFFF]/85 sm:text-[0.8125rem] line-clamp-1'
+                    : 'mt-1 max-w-xl text-xs font-normal leading-snug text-[#FFFFFF]/85 sm:text-sm line-clamp-2'
+                }
+              >
                 {banner.description}
               </p>
             ) : null}
             {banner.ctaLabel || banner.ctaUrl ? (
-              <div className="mt-3">{renderCtaAction(banner, false)}</div>
+              <div className={isClientCompact ? 'mt-2' : 'mt-3'}>{renderCtaAction(banner, false)}</div>
             ) : null}
           </div>
         </div>
@@ -222,10 +246,16 @@ export const EditorialHomeZone: React.FC<EditorialHomeZoneProps> = ({
       {/* B. Rangée horizontale de cercles (Annonces et publicités) */}
       {circles.length > 0 ? (
         <div
-          className="w-full overflow-x-auto pb-2 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={`w-full overflow-x-auto ${isClientCompact ? 'pb-1' : 'pb-2'} snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
           data-testid="editorial-circles"
         >
-          <div className="flex w-max gap-3.5 px-0.5">
+          <div
+            className={
+              isClientCompact
+                ? 'flex min-w-full justify-between gap-1.5 px-0.5 sm:justify-start sm:gap-4'
+                : 'flex w-max gap-3.5 px-0.5'
+            }
+          >
             {circles.map((item) => {
               const previewImage =
                 item.mediaType === 'image' ? item.mediaPath : item.thumbnailPath;
@@ -234,9 +264,19 @@ export const EditorialHomeZone: React.FC<EditorialHomeZoneProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => handleOpenItem(item)}
-                  className="snap-start flex w-[76px] shrink-0 touch-manipulation flex-col items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] rounded-xl"
+                  className={
+                    isClientCompact
+                      ? 'snap-start flex min-w-[74px] flex-1 shrink-0 touch-manipulation cursor-pointer flex-col items-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] sm:flex-none sm:w-[78px]'
+                      : 'snap-start flex w-[76px] shrink-0 touch-manipulation cursor-pointer flex-col items-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]'
+                  }
                 >
-                  <div className="h-[72px] w-[72px] rounded-full bg-[#FF7A00] p-[2.5px] transition-transform active:scale-95">
+                  <div
+                    className={
+                      isClientCompact
+                        ? 'h-[58px] w-[58px] rounded-full bg-[#FF7A00] p-[2px] transition-transform active:scale-95 sm:h-[68px] sm:w-[68px] sm:p-[2.5px]'
+                        : 'h-[72px] w-[72px] rounded-full bg-[#FF7A00] p-[2.5px] transition-transform active:scale-95'
+                    }
+                  >
                     <div className="relative h-full w-full overflow-hidden rounded-full border-2 border-[#FFFFFF] dark:border-[#151515] bg-[#151515]">
                       {previewImage ? (
                         <img
@@ -257,7 +297,13 @@ export const EditorialHomeZone: React.FC<EditorialHomeZoneProps> = ({
                       ) : null}
                     </div>
                   </div>
-                  <span className="mt-1.5 w-full text-center text-[11px] font-semibold leading-tight text-[#151515] dark:text-[#FFFFFF] line-clamp-1">
+                  <span
+                    className={
+                      isClientCompact
+                        ? 'mt-1.5 w-full text-center text-[10.5px] font-semibold leading-tight text-[#151515] dark:text-[#FFFFFF] line-clamp-1'
+                        : 'mt-1 w-full text-center text-[11px] font-semibold leading-tight text-[#151515] dark:text-[#FFFFFF] line-clamp-1'
+                    }
+                  >
                     {item.title}
                   </span>
                 </button>

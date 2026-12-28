@@ -3,16 +3,7 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
-  ChevronRight,
-  ClipboardList,
-  Clock,
-  CreditCard,
-  Heart,
-  QrCode,
   RefreshCw,
-  ScanLine,
-  Star,
-  User,
   X,
 } from 'lucide-react';
 import { SungaFadeIn, SungaLoader } from '../SungaLoader';
@@ -33,7 +24,7 @@ import {
 } from '../../utils/sungaLogic';
 import { S1ScreenId, WebS1CenterScreen } from './S1CenterComponents';
 import { ProviderPublicProfileView } from '../profile/ProviderPublicProfileView';
-import { PublicProfileShareBar } from '../profile/PublicProfileShareBar';
+import { ClientSocialProfileView } from '../profile/ClientSocialProfileView';
 import { WebProfileHeader } from './WebProfileHeader';
 import {
   ProfileQrCodeSubPage,
@@ -41,10 +32,6 @@ import {
 } from './WebProfileQrViews';
 import { QrResolvedProfile } from '../../qr';
 import {
-  ClientFavoritesSubPage,
-  ClientHistorySubPage,
-  ClientPaymentsSubPage,
-  ClientReviewsSubPage,
   PersonalInfoSubPage,
   ProfileSubPageId,
   ProProfileSubPage,
@@ -63,6 +50,10 @@ interface WebProfileScreenProps {
   onSignOutToLogin: () => void;
   onNavigateToLogin?: () => void;
   onNavigateToRegister?: () => void;
+  onBack?: () => void;
+  onOpenSettings?: () => void;
+  initialEditOpen?: boolean;
+  onInitialEditConsumed?: () => void;
   onOpenMissions?: (role?: 'client' | 'provider') => void;
   onOpenMissionDetail?: (missionId: string) => void;
   onOpenProviderWorkspace?: () => void;
@@ -87,75 +78,6 @@ interface WebProfileScreenProps {
   }>;
 }
 
-interface ProfileNavRowProps {
-  icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
-  customIcon?: React.ReactNode;
-  iconAccent?: boolean;
-  title: string;
-  subtitle?: string;
-  badgeText?: string;
-  badgeOrange?: boolean;
-  onClick: () => void;
-}
-
-const ProfileNavRow: React.FC<ProfileNavRowProps> = ({
-  icon: Icon,
-  customIcon,
-  iconAccent = false,
-  title,
-  subtitle,
-  badgeText,
-  badgeOrange = false,
-  onClick,
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-left transition-colors hover:bg-[#F6F6F6]/70 dark:hover:bg-[#1E1E1E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
-  >
-    <div className="flex min-w-0 flex-1 items-center gap-3">
-      {customIcon ? (
-        <div className="shrink-0">{customIcon}</div>
-      ) : Icon ? (
-        <Icon
-          className={`h-5 w-5 shrink-0 ${
-            iconAccent ? 'text-[#FF7A00]' : 'text-[#151515] dark:text-[#FFFFFF]'
-          }`}
-          aria-hidden={true}
-        />
-      ) : null}
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-          {title}
-        </p>
-        {subtitle ? (
-          <p className="truncate text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-            {subtitle}
-          </p>
-        ) : null}
-      </div>
-    </div>
-
-    <div className="flex shrink-0 items-center gap-2">
-      {badgeText ? (
-        <span
-          className={
-            badgeOrange
-              ? 'inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#FF7A00] px-1.5 text-[0.75rem] font-bold leading-none text-[#FFFFFF]'
-              : 'text-[0.8125rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]'
-          }
-        >
-          {badgeText}
-        </span>
-      ) : null}
-      <ChevronRight
-        className="h-4 w-4 text-[#6E6E6E] dark:text-[#A3A3A3]"
-        aria-hidden="true"
-      />
-    </div>
-  </button>
-);
-
 export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   profile,
   allowRoleSwitch = false,
@@ -166,11 +88,12 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   onSignOutToLogin,
   onNavigateToLogin,
   onNavigateToRegister,
-  onOpenMissions,
-  onOpenMissionDetail,
+  onBack,
+  onOpenSettings,
+  initialEditOpen = false,
+  onInitialEditConsumed,
   onOpenProviderWorkspace,
   onOpenRealisations,
-  pendingMissionsCount = 0,
   favoriteProviderIds = [],
   onToggleFavoriteProvider,
   onSelectProvider,
@@ -217,6 +140,14 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
       }
     }
   }, [activeSubPage, screenState]);
+
+  useEffect(() => {
+    if (!initialEditOpen || screenState !== 'client') return;
+    setDraft(profile);
+    setErrors({});
+    setIsEditing(true);
+    onInitialEditConsumed?.();
+  }, [initialEditOpen, screenState, profile, onInitialEditConsumed]);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -294,7 +225,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 
         <div className="flex flex-col items-start space-y-4 pt-2">
           <p className="max-w-md text-[0.9375rem] leading-relaxed text-[#4A4A4A] dark:text-[#B5B5B5]">
-            Connectez-vous ou créez un compte pour suivre vos missions, gérer vos favoris et accéder à votre espace personnel SUNGA.
+            Connectez-vous ou créez un compte pour gérer vos favoris, consulter vos avis et accéder à votre espace personnel SUNGA.
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -330,22 +261,27 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
           Date.parse(details.verificationValidUntil) > Date.now())
       : false);
   const isEdgeToEdgeProviderView = isProvider && !activeSubPage;
+  const isEdgeToEdgeClientView = !isProvider && !activeSubPage;
 
   return (
     <SungaFadeIn
       className={
-        isEdgeToEdgeProviderView
+        isEdgeToEdgeProviderView || isEdgeToEdgeClientView
           ? "w-full bg-[#FFFFFF] dark:bg-[#151515] font-['Manrope',sans-serif] pb-8"
           : isProvider
             ? 'mx-auto w-full max-w-4xl space-y-4 px-4 pt-3.5 pb-8 sm:px-6 sm:pt-5'
-            : 'mx-auto w-full max-w-4xl space-y-4 pb-8'
+            : 'mx-auto w-full max-w-[430px] space-y-4 px-4 pt-3.5 pb-8'
       }
     >
       {savedBanner ? (
         <div
           role="status"
           className={`flex items-center justify-between gap-2.5 rounded-xl border border-[#FF7A00]/50 bg-[#FFF4EB] dark:bg-[#241B14] px-3.5 py-2.5 text-[0.8125rem] font-medium text-[#151515] dark:text-[#FFFFFF] ${
-            isEdgeToEdgeProviderView ? 'mx-4 mt-3 sm:mx-6' : ''
+            isEdgeToEdgeProviderView
+              ? 'mx-4 mt-3 sm:mx-6'
+              : isEdgeToEdgeClientView
+                ? 'mx-auto mt-3 max-w-[430px]'
+                : ''
           }`}
         >
           <div className="flex items-center gap-2">
@@ -404,50 +340,6 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
           }}
           onOpenRealisations={onOpenRealisations}
           onProfileChanged={onRetryLoad}
-        />
-      ) : activeSubPage === 'favorites' && !isProvider ? (
-        <ClientFavoritesSubPage
-          providers={isSupabaseConfigured() ? [] : DEMO_PROVIDERS}
-          favoriteIds={favoriteProviderIds}
-          onBack={() => setActiveSubPage(null)}
-          onRemoveFavorite={(id) => onToggleFavoriteProvider?.(id)}
-          onSelectProvider={onSelectProvider}
-          onExploreSearch={onExploreSearch}
-        />
-      ) : activeSubPage === 'reviews' && !isProvider ? (
-        <ClientReviewsSubPage
-          reviews={clientReviews}
-          missions={missions}
-          onBack={() => setActiveSubPage(null)}
-          onAddReview={(input) =>
-            onAddClientReview
-              ? onAddClientReview(input)
-              : { error: 'Action indisponible.' }
-          }
-        />
-      ) : activeSubPage === 'history' && !isProvider ? (
-        <ClientHistorySubPage
-          missions={missions}
-          onBack={() => setActiveSubPage(null)}
-          onOpenMissionDetail={(missionId) => {
-            if (onOpenMissionDetail) {
-              onOpenMissionDetail(missionId);
-            } else {
-              onOpenMissions?.('client');
-            }
-          }}
-        />
-      ) : activeSubPage === 'payments' && !isProvider ? (
-        <ClientPaymentsSubPage
-          missions={missions}
-          onBack={() => setActiveSubPage(null)}
-          onOpenMissionDetail={(missionId) => {
-            if (onOpenMissionDetail) {
-              onOpenMissionDetail(missionId);
-            } else {
-              onOpenMissions?.('client');
-            }
-          }}
         />
       ) : activeSubPage === 'verification' && isProvider ? (
         <ProviderVerificationSubPage
@@ -511,93 +403,22 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               onEditOwnFallback={openEditor}
             />
           ) : (
-            <>
-              <WebProfileHeader
-                profile={profile}
-                onEditProfile={openEditor}
-                onRequestSignOut={() => setShowSignOutConfirm(true)}
-              />
-
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setActiveSubPage('qr_code')}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-4 py-2 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00]"
-                >
-                  <QrCode className="h-4 w-4 shrink-0 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
-                  <span>Mon QR code</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveSubPage('qr_scanner')}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#FF7A00] px-4 py-2 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E86E00]"
-                >
-                  <ScanLine className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Scanner un QR</span>
-                </button>
-              </div>
-
-              <PublicProfileShareBar
-                currentUserId={profile.authUserId}
-                isVisitor={profile.isVisitor}
-                displayName={
-                  [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
-                  'Utilisateur SUNGA'
-                }
-              />
-
-              <div className="divide-y divide-[#E5E5E5]/85 dark:divide-[#2E2E2E]">
-                {onOpenMissions ? (
-                  <ProfileNavRow
-                    icon={ClipboardList}
-                    iconAccent={true}
-                    title="Mes missions"
-                    subtitle="Demandes, devis et suivi"
-                    badgeText={
-                      pendingMissionsCount > 0 ? String(pendingMissionsCount) : undefined
-                    }
-                    badgeOrange={true}
-                    onClick={() => onOpenMissions('client')}
-                  />
-                ) : null}
-
-                <ProfileNavRow
-                  icon={User}
-                  title="Informations personnelles"
-                  onClick={() => setActiveSubPage('personal_info')}
-                />
-
-                <ProfileNavRow
-                  icon={Heart}
-                  title="Favoris"
-                  badgeText={
-                    favoriteProviderIds.length > 0
-                      ? String(favoriteProviderIds.length)
-                      : undefined
-                  }
-                  onClick={() => setActiveSubPage('favorites')}
-                />
-                <ProfileNavRow
-                  icon={Star}
-                  title="Avis"
-                  badgeText={
-                    clientReviews.length > 0 ? String(clientReviews.length) : undefined
-                  }
-                  onClick={() => setActiveSubPage('reviews')}
-                />
-                <ProfileNavRow
-                  icon={Clock}
-                  title="Historique utile"
-                  onClick={() => setActiveSubPage('history')}
-                />
-                <ProfileNavRow
-                  icon={CreditCard}
-                  title="Paiements"
-                  onClick={() => setActiveSubPage('payments')}
-                />
-              </div>
-            </>
+            <ClientSocialProfileView
+              profile={profile}
+              favoriteProviderIds={favoriteProviderIds}
+              clientReviews={clientReviews}
+              missions={missions}
+              onBack={onBack}
+              onOpenSettings={onOpenSettings}
+              onEditProfile={openEditor}
+              onUpdateProfile={onUpdateProfile}
+              onOpenMyQr={() => setActiveSubPage('qr_code')}
+              onOpenQrScanner={() => setActiveSubPage('qr_scanner')}
+              onSelectProvider={onSelectProvider}
+              onToggleFavoriteProvider={onToggleFavoriteProvider}
+              onExploreSearch={onExploreSearch}
+              onAddClientReview={onAddClientReview}
+            />
           )}
         </>
       )}

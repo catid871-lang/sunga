@@ -117,6 +117,7 @@ export interface DemoConversation {
   id: string;
   providerId?: string;
   participantUserId?: string;
+  participantAccountType?: 'client' | 'provider' | null;
   participantName: string;
   participantRole: string;
   initials: string;
@@ -1138,6 +1139,7 @@ export const DEFAULT_DEMO_PROFILE: UserProfileState = {
       'Pose système solaire hybride (démo)',
     ],
     isVerifiedDemo: true,
+    verificationBadgeStatus: 'verified',
     promotionStatus: 'none',
     promotionStartDate: '—',
     promotionEndDate: '—',

@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { DiscoverFeedItem } from './videoTypes';
 import { formatCompactCount } from './videoValidation';
+import { getSlideVideoPreloadMode } from '../utils/discoverySearchUtils';
+import { HashtagChips, HashtagInput } from '../components/media/HashtagInput';
 
 export const DOUBLE_TAP_DELAY_MS = 250;
 export const PENDING_VIDEO_RETURN_KEY = 'sunga_pending_video_return';
@@ -99,11 +101,20 @@ export interface TikTokVideoPlayerProps {
   onOpenComments?: (item: DiscoverFeedItem) => void;
   onOpenProfile?: (item: DiscoverFeedItem) => void;
   onContactProvider?: (item: DiscoverFeedItem) => Promise<void> | void;
-  onSaveCaption?: (item: DiscoverFeedItem, nextCaption: string) => Promise<{ success: boolean; error?: string }>;
+  onSaveCaption?: (
+    item: DiscoverFeedItem,
+    nextCaption: string,
+    nextHashtags?: readonly string[],
+  ) => Promise<{ success: boolean; error?: string }>;
   onDeleteVideo?: (item: DiscoverFeedItem) => Promise<{ success: boolean; error?: string }>;
   onRefreshSignedUrl?: (item: DiscoverFeedItem) => void;
   onWatchProgress?: (item: DiscoverFeedItem, watchedSeconds: number, durationSeconds: number | null) => void;
   onActiveItemChange?: (item: DiscoverFeedItem, index: number) => void;
+  onSelectHashtag?: (tag: string) => void;
+  followingProviderIds?: ReadonlySet<string>;
+  followInFlightProviderIds?: ReadonlySet<string>;
+  onToggleFollow?: (item: DiscoverFeedItem) => void;
+  topRightSlot?: React.ReactNode;
   onLoadMore?: () => void;
   onRequireLogin?: (item: DiscoverFeedItem) => void;
   emptyTitle?: string;
@@ -120,38 +131,49 @@ interface HeartBurst {
 const TikTokVideoSlide: React.FC<{
   item: DiscoverFeedItem;
   isActive: boolean;
+  preloadMode: 'auto' | 'metadata' | 'none';
   isOwner: boolean;
   isMuted: boolean;
   isLikeBusy: boolean;
   isContactBusy: boolean;
+  isFollowing: boolean;
+  isFollowBusy: boolean;
   onToggleMute: () => void;
   onLikeToggle?: () => void;
   onLikeAdd?: () => void;
   onOpenComments?: () => void;
   onOpenProfile?: () => void;
+  onToggleFollow?: () => void;
   onContactProvider?: () => void;
   onOpenOwnerMenu?: () => void;
   onRefreshSignedUrl?: () => void;
   onWatchProgress?: (watchedSeconds: number, durationSeconds: number | null) => void;
+  onSelectHashtag?: (tag: string) => void;
   onShare: () => void;
 }> = ({
   item,
   isActive,
+  preloadMode,
   isOwner,
   isMuted,
   isLikeBusy,
   isContactBusy,
+  isFollowing,
+  isFollowBusy,
   onToggleMute,
   onLikeToggle,
   onLikeAdd,
   onOpenComments,
   onOpenProfile,
+  onToggleFollow,
   onContactProvider,
   onOpenOwnerMenu,
   onRefreshSignedUrl,
   onWatchProgress,
+  onSelectHashtag,
   onShare,
 }) => {
+  const isPhoto = item.media.mediaType === 'photo';
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const singleTapTimerRef = useRef<number | null>(null);
   const lastTapRef = useRef<number>(0);
@@ -164,8 +186,9 @@ const TikTokVideoSlide: React.FC<{
   const [videoError, setVideoError] = useState(false);
   const [heartBursts, setHeartBursts] = useState<HeartBurst[]>([]);
 
-  // Lecture automatique en boucle lorsque la diapositive est active
+  // Lecture automatique en boucle lorsque la diapositive vidéo est active
   useEffect(() => {
+    if (isPhoto) return;
     const vid = videoRef.current;
     if (!vid) return;
     vid.muted = isMuted;
@@ -177,7 +200,7 @@ const TikTokVideoSlide: React.FC<{
     } else {
       vid.pause();
     }
-  }, [isActive, isMuted, item.media.signedUrl, videoError]);
+  }, [isActive, isMuted, isPhoto, item.media.signedUrl, videoError]);
 
   useEffect(() => {
     return () => {
@@ -237,6 +260,7 @@ const TikTokVideoSlide: React.FC<{
     }
 
     lastTapRef.current = now;
+    if (isPhoto) return;
     if (singleTapTimerRef.current !== null) {
       window.clearTimeout(singleTapTimerRef.current);
     }
@@ -268,10 +292,11 @@ const TikTokVideoSlide: React.FC<{
   return (
     <section
       data-media-id={item.media.id}
-      aria-label={`Vidéo de ${item.provider.displayName}`}
+      data-media-type={item.media.mediaType}
+      aria-label={`${isPhoto ? 'Photo' : 'Vidéo'} de ${item.provider.displayName}`}
       className="relative h-[100dvh] w-full shrink-0 snap-start snap-always overflow-hidden bg-[#000000] select-none"
     >
-      {/* Surface tactile plein écran (simple tap = pause/play, double tap = like) */}
+      {/* Surface tactile plein écran (simple tap = pause/play sur vidéo, double tap = like) */}
       <div
         onClick={handleSurfaceClick}
         className="relative flex h-full w-full cursor-pointer items-center justify-center bg-[#000000]"
@@ -279,7 +304,9 @@ const TikTokVideoSlide: React.FC<{
         {!item.media.signedUrl || videoError ? (
           <div className="flex flex-col items-center justify-center gap-3 px-6 text-center text-[#FFFFFF]/85">
             <Film className="h-10 w-10 text-[#FF7A00]" aria-hidden="true" />
-            <p className="text-[1rem] font-bold">Vidéo indisponible</p>
+            <p className="text-[1rem] font-bold">
+              {isPhoto ? 'Photo indisponible' : 'Vidéo indisponible'}
+            </p>
             {onRefreshSignedUrl ? (
               <button
                 type="button"
@@ -296,6 +323,15 @@ const TikTokVideoSlide: React.FC<{
               </button>
             ) : null}
           </div>
+        ) : isPhoto ? (
+          <img
+            src={item.media.signedUrl}
+            alt={item.media.caption || `Réalisation de ${item.provider.displayName}`}
+            loading={isActive || preloadMode === 'metadata' ? 'eager' : 'lazy'}
+            decoding="async"
+            onError={handleVideoError}
+            className="h-full w-full object-contain"
+          />
         ) : (
           <video
             ref={videoRef}
@@ -304,7 +340,7 @@ const TikTokVideoSlide: React.FC<{
             playsInline
             autoPlay={isActive}
             muted={isMuted}
-            preload={isActive ? 'auto' : 'metadata'}
+            preload={preloadMode}
             onLoadedMetadata={(e) => {
               const v = e.currentTarget;
               setFitMode(classifyVideoFitMode(v.videoWidth, v.videoHeight));
@@ -334,8 +370,8 @@ const TikTokVideoSlide: React.FC<{
           className="pointer-events-none absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-[#000000]/85 via-[#000000]/35 to-transparent"
         />
 
-        {/* Indicateur de pause central */}
-        {isPaused && !videoError && item.media.signedUrl ? (
+        {/* Indicateur de pause central (vidéo uniquement) */}
+        {!isPhoto && isPaused && !videoError && item.media.signedUrl ? (
           <span
             aria-hidden="true"
             className="pointer-events-none absolute flex h-20 w-20 items-center justify-center rounded-full bg-[#000000]/45 text-[#FFFFFF]"
@@ -446,25 +482,27 @@ const TikTokVideoSlide: React.FC<{
           <span className="text-[0.6875rem] font-semibold leading-none">Partager</span>
         </button>
 
-        {/* Son */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleMute();
-          }}
-          aria-label={isMuted ? 'Activer le son' : 'Couper le son'}
-          className="flex min-h-[44px] min-w-[44px] cursor-pointer flex-col items-center justify-center gap-1 text-[#FFFFFF] transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
-        >
-          {isMuted ? (
-            <VolumeX className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
-          ) : (
-            <Volume2 className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
-          )}
-          <span className="text-[0.6875rem] font-semibold leading-none">
-            {isMuted ? 'Muet' : 'Son'}
-          </span>
-        </button>
+        {/* Son (vidéo uniquement) */}
+        {!isPhoto ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleMute();
+            }}
+            aria-label={isMuted ? 'Activer le son' : 'Couper le son'}
+            className="flex min-h-[44px] min-w-[44px] cursor-pointer flex-col items-center justify-center gap-1 text-[#FFFFFF] transition-transform active:scale-90 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+          >
+            {isMuted ? (
+              <VolumeX className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <Volume2 className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
+            )}
+            <span className="text-[0.6875rem] font-semibold leading-none">
+              {isMuted ? 'Muet' : 'Son'}
+            </span>
+          </button>
+        ) : null}
 
         {/* Menu propriétaire (⋯) : Légende & Supprimer */}
         {isOwner ? (
@@ -485,36 +523,66 @@ const TikTokVideoSlide: React.FC<{
       {/* Zone inférieure : nom, métier, légende (2 lignes) + grand bouton orange */}
       <div className="pointer-events-none absolute inset-x-0 bottom-[max(14px,env(safe-area-inset-bottom))] z-20 px-4 pr-20">
         <div className="pointer-events-auto max-w-md space-y-2.5">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenProfile?.();
-            }}
-            className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
-          >
-            <div className="flex items-center gap-1.5">
-              <span className="truncate text-[1rem] font-extrabold leading-tight text-[#FFFFFF]">
-                {item.provider.displayName}
-              </span>
-              {item.provider.isVerified ? (
-                <CheckCircle2
-                  className="h-4 w-4 shrink-0 text-[#FF7A00]"
-                  aria-label="Vérifié"
-                />
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenProfile?.();
+              }}
+              className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-[1rem] font-extrabold leading-tight text-[#FFFFFF]">
+                  {item.provider.displayName}
+                </span>
+                {item.provider.isVerified ? (
+                  <CheckCircle2
+                    className="h-4 w-4 shrink-0 text-[#FF7A00]"
+                    aria-label="Vérifié"
+                  />
+                ) : null}
+              </div>
+              {item.provider.profession ? (
+                <p className="mt-0.5 truncate text-[0.8125rem] font-semibold text-[#FFFFFF]/80">
+                  {item.provider.profession}
+                </p>
               ) : null}
-            </div>
-            {item.provider.profession ? (
-              <p className="mt-0.5 truncate text-[0.8125rem] font-semibold text-[#FFFFFF]/80">
-                {item.provider.profession}
-              </p>
+            </button>
+
+            {!isOwner && onToggleFollow ? (
+              <button
+                type="button"
+                disabled={isFollowBusy}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFollow();
+                }}
+                aria-pressed={isFollowing}
+                className={`shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-[0.75rem] font-bold transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] ${
+                  isFollowing
+                    ? 'border border-[#FFFFFF]/40 bg-[#FFFFFF]/15 text-[#FFFFFF]'
+                    : 'bg-[#FFFFFF] text-[#151515] hover:bg-[#FF7A00] hover:text-[#FFFFFF]'
+                }`}
+              >
+                {isFollowing ? 'Abonné' : "S'abonner"}
+              </button>
             ) : null}
-          </button>
+          </div>
 
           {item.media.caption ? (
             <p className="line-clamp-2 text-[0.875rem] font-medium leading-snug text-[#FFFFFF]/95">
               {item.media.caption}
             </p>
+          ) : null}
+
+          {item.media.hashtags && item.media.hashtags.length > 0 ? (
+            <HashtagChips
+              hashtags={item.media.hashtags}
+              onSelectHashtag={onSelectHashtag}
+              tone="overlay"
+              maxVisible={6}
+            />
           ) : null}
 
           {!isOwner && onContactProvider ? (
@@ -538,16 +606,18 @@ const TikTokVideoSlide: React.FC<{
         </div>
       </div>
 
-      {/* Fine barre de progression tout en bas */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[2.5px] bg-[#FFFFFF]/25"
-      >
+      {/* Fine barre de progression tout en bas (vidéo uniquement) */}
+      {!isPhoto ? (
         <div
-          className="h-full bg-[#FF7A00]"
-          style={{ width: `${progress}%` }}
-        />
-      </div>
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[2.5px] bg-[#FFFFFF]/25"
+        >
+          <div
+            className="h-full bg-[#FF7A00]"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+      ) : null}
     </section>
   );
 };
@@ -571,9 +641,14 @@ export const TikTokVideoPlayer: React.FC<TikTokVideoPlayerProps> = ({
   onRefreshSignedUrl,
   onWatchProgress,
   onActiveItemChange,
+  onSelectHashtag,
+  followingProviderIds,
+  followInFlightProviderIds,
+  onToggleFollow,
+  topRightSlot,
   onLoadMore,
   onRequireLogin,
-  emptyTitle = 'Aucune vidéo disponible',
+  emptyTitle = 'Aucune publication disponible',
   emptyDescription = 'Revenez plus tard pour découvrir de nouvelles réalisations.',
 }) => {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -595,6 +670,7 @@ export const TikTokVideoPlayer: React.FC<TikTokVideoPlayerProps> = ({
   const [ownerMenuItem, setOwnerMenuItem] = useState<DiscoverFeedItem | null>(null);
   const [editingItem, setEditingItem] = useState<DiscoverFeedItem | null>(null);
   const [captionDraft, setCaptionDraft] = useState('');
+  const [hashtagsDraft, setHashtagsDraft] = useState<string[]>([]);
   const [isSavingCaption, setIsSavingCaption] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DiscoverFeedItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -742,7 +818,7 @@ export const TikTokVideoPlayer: React.FC<TikTokVideoPlayerProps> = ({
     if (!editingItem || !onSaveCaption || isSavingCaption) return;
     setIsSavingCaption(true);
     setOwnerError(null);
-    const res = await onSaveCaption(editingItem, captionDraft.trim());
+    const res = await onSaveCaption(editingItem, captionDraft.trim(), hashtagsDraft);
     setIsSavingCaption(false);
     if (!res.success) {
       setOwnerError(res.error || 'Impossible de modifier la légende.');
@@ -788,6 +864,12 @@ export const TikTokVideoPlayer: React.FC<TikTokVideoPlayerProps> = ({
         <ArrowLeft className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
       </button>
 
+      {topRightSlot ? (
+        <div className="fixed top-[max(14px,env(safe-area-inset-top))] right-4 z-40 flex items-center gap-2">
+          {topRightSlot}
+        </div>
+      ) : null}
+
       {items.length === 0 ? (
         <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
           <Film className="h-10 w-10 text-[#FF7A00]" aria-hidden="true" />
@@ -811,15 +893,21 @@ export const TikTokVideoPlayer: React.FC<TikTokVideoPlayerProps> = ({
                 key={item.media.id}
                 item={item}
                 isActive={idx === activeIndex}
+                preloadMode={getSlideVideoPreloadMode(idx, activeIndex)}
                 isOwner={isOwner}
                 isMuted={isMuted}
                 isLikeBusy={Boolean(likeInFlightIds?.has(item.media.id))}
                 isContactBusy={isContactBusy && idx === activeIndex}
+                isFollowing={Boolean(followingProviderIds?.has(item.provider.userId))}
+                isFollowBusy={Boolean(followInFlightProviderIds?.has(item.provider.userId))}
                 onToggleMute={handleToggleMute}
                 onLikeToggle={onLikeToggle ? () => onLikeToggle(item) : undefined}
                 onLikeAdd={onLikeAdd ? () => onLikeAdd(item) : undefined}
                 onOpenComments={onOpenComments ? () => onOpenComments(item) : undefined}
                 onOpenProfile={onOpenProfile ? () => onOpenProfile(item) : undefined}
+                onToggleFollow={
+                  !isOwner && onToggleFollow ? () => onToggleFollow(item) : undefined
+                }
                 onContactProvider={
                   !isOwner && onContactProvider ? () => void handleContact(item) : undefined
                 }
@@ -839,6 +927,7 @@ export const TikTokVideoPlayer: React.FC<TikTokVideoPlayerProps> = ({
                     ? (watched, duration) => onWatchProgress(item, watched, duration)
                     : undefined
                 }
+                onSelectHashtag={onSelectHashtag}
                 onShare={() => void handleShare(item)}
               />
             );
@@ -875,6 +964,7 @@ export const TikTokVideoPlayer: React.FC<TikTokVideoPlayerProps> = ({
                 type="button"
                 onClick={() => {
                   setCaptionDraft(ownerMenuItem.media.caption);
+                  setHashtagsDraft(ownerMenuItem.media.hashtags ?? []);
                   setOwnerError(null);
                   setEditingItem(ownerMenuItem);
                   setOwnerMenuItem(null);
@@ -934,6 +1024,14 @@ export const TikTokVideoPlayer: React.FC<TikTokVideoPlayerProps> = ({
               placeholder="Décrivez votre réalisation..."
               className="w-full resize-none rounded-xl border border-[#FFFFFF]/20 bg-[#000000] p-3 text-[0.9375rem] text-[#FFFFFF] placeholder:text-[#FFFFFF]/45 focus:border-[#FF7A00] focus:outline-none"
             />
+            <div className="mt-3">
+              <HashtagInput
+                value={hashtagsDraft}
+                onChange={setHashtagsDraft}
+                disabled={isSavingCaption}
+                tone="dark"
+              />
+            </div>
             {ownerError ? (
               <p role="alert" className="mt-2 text-[0.8125rem] font-medium text-[#FF7A00]">
                 {ownerError}

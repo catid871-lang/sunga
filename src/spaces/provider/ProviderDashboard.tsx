@@ -8,6 +8,7 @@ import {
   Film,
   Layers,
   MapPin,
+  Radio,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
@@ -35,6 +36,7 @@ export interface ProviderDashboardProps {
   onOpenWorkspaceTab: (tab: ProviderWorkspaceTab) => void;
   onOpenSungaOne: (screen?: 'apercu_home' | 'one_verified_mgr' | 'one_product_mgr') => void;
   onOpenRealisations?: () => void;
+  onOpenLive?: () => void;
   isLoadingData?: boolean;
   warnings?: readonly string[];
 }
@@ -148,6 +150,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
   onOpenWorkspaceTab,
   onOpenSungaOne,
   onOpenRealisations,
+  onOpenLive,
   isLoadingData = false,
   warnings = [],
 }) => {
@@ -515,6 +518,35 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
                       </p>
                       <p className="truncate text-[0.8125rem] text-[#666664] dark:text-[#A0A09C]">
                         Publier vos chantiers et interventions en vidéo
+                      </p>
+                    </div>
+                  </div>
+
+                  <ChevronRight
+                    className="h-4 w-4 shrink-0 text-[#9A9A96] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#151515] dark:text-[#666662] dark:group-hover:text-[#FFFFFF]"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </button>
+              </SungaListReveal>
+            ) : null}
+            {onOpenLive ? (
+              <SungaListReveal index={managementRows.length + (onOpenRealisations ? 1 : 0)}>
+                <button
+                  type="button"
+                  onClick={onOpenLive}
+                  className="sunga-pressable group flex min-h-[64px] w-full cursor-pointer items-center justify-between gap-3 py-3 text-left hover:bg-[#F9F9F8] dark:hover:bg-[#1B1B1A] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FF7A00] sm:px-2"
+                >
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF4EB] text-[#FF7A00] dark:bg-[#2B2017] dark:text-[#FF7A00]">
+                      <Radio className="h-[18px] w-[18px]" strokeWidth={1.65} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+                        SUNGA Live
+                      </p>
+                      <p className="truncate text-[0.8125rem] text-[#666664] dark:text-[#A0A09C]">
+                        Préparer et programmer vos directs
                       </p>
                     </div>
                   </div>

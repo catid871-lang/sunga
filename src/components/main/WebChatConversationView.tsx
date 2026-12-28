@@ -1,26 +1,34 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
-  ArrowLeft,
+  ArrowUp,
+  ChevronLeft,
   Clock,
   File,
+  FileArchive,
   FileAudio,
+  FileCode,
   FileText,
   Film,
-  Info,
-  Paperclip,
-  Send,
+  MoreHorizontal,
+  Plus,
   ShieldAlert,
   X,
 } from 'lucide-react';
 import {
-  ALLOWED_CHAT_FILE_ACCEPT,
   formatFileSize,
+  isSafePreviewableImageAttachment,
   prepareLocalAttachment,
+  validateRemoteChatFile,
 } from '../../chat/chatAttachmentUtils';
-import { ChatAttachment, ChatReplyPreview } from '../../chat/chatTypes';
+import { formatParticipantRoleLabel } from '../../chat/chatRules';
 import {
-  CHAT_DIRECT_UPLOAD_DISABLED_MESSAGE,
+  ChatAttachment,
+  ChatAttachmentUploadProgress,
+  ChatReplyPreview,
+  ChatStagedUploadResumeEntry,
+  SendMessageInput,
+} from '../../chat/chatTypes';
+import {
   createClientRequestId,
   getSuspensionRemainingMs,
   SungaGuardBlockInfo,
@@ -35,7 +43,12 @@ import {
 } from '../../chat/sungaGuardCopy';
 import { useSungaI18n } from '../../i18n';
 import { MessageTranslationMap } from '../../chat/sungaLingua';
-import { ChatMessage, DemoConversation, DemoProvider } from '../../data/sungaMockData';
+import {
+  ChatMessage,
+  DEMO_PROVIDERS,
+  DemoConversation,
+  DemoProvider,
+} from '../../data/sungaMockData';
 import {
   canSendMessageDraft,
   computeComposerTextareaHeight,
@@ -43,10 +56,25 @@ import {
   resolveConversationAvailability,
 } from '../../utils/sungaLogic';
 import { UserDisplayName } from '../UserDisplayName';
+import { ChatClientProfileModal } from './ChatClientProfileModal';
 import { ChatCorrespondentPanel } from './ChatCorrespondentPanel';
 import { WebMessageBubble } from './WebMessageBubble';
 import { SungaLoader } from '../SungaLoader';
 import { classifySystemError, useSystemState } from '../../systemStates';
+
+interface LocalOutboundMessage {
+  id: string;
+  clientRequestId: string;
+  text: string;
+  attachments: readonly ChatAttachment[];
+  rawFiles: readonly File[];
+  replyTo: ChatReplyPreview | null;
+  createdAt: string;
+  timestamp: string;
+  deliveryStatus: 'sending' | 'failed';
+  errorMessage?: string;
+  resumeUploads?: Record<number, ChatStagedUploadResumeEntry>;
+}
 
 interface WebChatConversationViewProps {
   conversation: DemoConversation;
@@ -65,6 +93,10 @@ interface WebChatConversationViewProps {
     replyTo?: ChatReplyPreview | null,
     rawFiles?: readonly File[],
     clientRequestId?: string,
+    sendOptions?: Pick<
+      SendMessageInput,
+      'signal' | 'onUploadProgress' | 'resumeUploads' | 'onUploadCheckpoint'
+    >,
   ) => Promise<SungaGuardSendOutcome | void> | SungaGuardSendOutcome | void;
   onMarkAsRead: (conversationId: string) => void;
   onToggleArchive: (conversationId: string, archived: boolean) => void;
@@ -73,6 +105,70 @@ interface WebChatConversationViewProps {
   onOpenMissionDetail?: (missionId: string) => void;
   onRequestMissionQuote?: (provider: DemoProvider) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
+}
+
+function revokeAttachmentBlobUrl(url?: string): void {
+  if (
+    url &&
+    url.startsWith('blob:') &&
+    typeof URL !== 'undefined' &&
+    typeof URL.revokeObjectURL === 'function'
+  ) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore cleanup failures
+    }
+  }
+}
+
+function buildCorrespondentProviderPayload(conversation: DemoConversation): DemoProvider {
+  const isRemote = conversation.dataSource === 'supabase_remote';
+  if (!isRemote) {
+    if (conversation.providerId) {
+      const found = DEMO_PROVIDERS.find((p) => p.id === conversation.providerId);
+      if (found) return found;
+    }
+    const byName = DEMO_PROVIDERS.find(
+      (p) => p.fullName.toLowerCase() === conversation.participantName.toLowerCase(),
+    );
+    if (byName) return byName;
+  }
+
+  return {
+    id: conversation.participantUserId || conversation.providerId || conversation.id,
+    fullName: conversation.participantName,
+    initials: conversation.initials,
+    accentShade: '#151515',
+    profession: conversation.participantRole || 'Prestataire SUNGA',
+    categoryId: 'autres',
+    commune: conversation.locationLabel?.split(',')[0]?.trim() || 'Kinshasa',
+    quartier: conversation.locationLabel?.split(',')[1]?.trim() || '',
+    rating: 0,
+    reviewCount: 0,
+    basePriceFc: 0,
+    priceLabel: 'Sur devis',
+    isVerified: conversation.isVerified === true,
+    isAvailableNow: Boolean(conversation.isOnline),
+    isRecommended: false,
+    yearsExperience: 0,
+    skills: [],
+    bio: '',
+    shortDescription: conversation.participantRole,
+    portfolioPlaceholders: [],
+    videoDemoTitle: '',
+    avatarMediaUrl: conversation.avatarUrl || '',
+    realisationGallery: [],
+    interventionZone: conversation.locationLabel || 'Kinshasa',
+    availabilitySchedule: '',
+    demoReviews: [],
+    isDemo: Boolean(conversation.isDemo),
+    hasRating: false,
+    hasBasePrice: false,
+    availabilityKnown: Boolean(conversation.availabilityKnown),
+    yearsExperienceKnown: false,
+    categoryKnown: false,
+  };
 }
 
 export const WebChatConversationView: React.FC<WebChatConversationViewProps> = ({
@@ -100,11 +196,11 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   const [pendingAttachments, setPendingAttachments] = useState<readonly ChatAttachment[]>([]);
   const [replyTarget, setReplyTarget] = useState<ChatReplyPreview | null>(null);
   const [showInfoPanel, setShowInfoPanel] = useState(false);
+  const [showClientProfileModal, setShowClientProfileModal] = useState(false);
   const [previewImage, setPreviewImage] = useState<ChatAttachment | null>(null);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
   const [guardWarning, setGuardWarning] = useState<SungaGuardBlockInfo | null>(null);
-  const [technicalError, setTechnicalError] = useState<string | null>(null);
-  const [isSending, setIsSending] = useState(false);
+  const [localOutbound, setLocalOutbound] = useState<readonly LocalOutboundMessage[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [mobileViewportBox, setMobileViewportBox] = useState<{
@@ -115,11 +211,27 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const isSendingRef = useRef(false);
-  const pendingAttemptRef = useRef<{ signature: string; requestId: string } | null>(null);
+  const pendingRawFilesRef = useRef<Map<string, File>>(new Map());
+  const inFlightIdsRef = useRef<Set<string>>(new Set());
+  const abortControllersRef = useRef<Map<string, AbortController>>(new Map());
   const expiryNotifiedForRef = useRef<string | null>(null);
 
-  const messageCount = conversation.messages.length;
+  const combinedMessages = useMemo<readonly ChatMessage[]>(() => {
+    if (localOutbound.length === 0) return conversation.messages;
+    const optimisticAsChat: ChatMessage[] = localOutbound.map((item) => ({
+      id: item.id,
+      sender: 'me',
+      text: item.text,
+      timestamp: item.timestamp,
+      createdAt: item.createdAt,
+      deliveryStatus: item.deliveryStatus,
+      attachments: item.attachments.length > 0 ? item.attachments : undefined,
+      replyPreview: item.replyTo ?? undefined,
+    }));
+    return [...conversation.messages, ...optimisticAsChat];
+  }, [conversation.messages, localOutbound]);
+
+  const messageCount = combinedMessages.length;
 
   const scrollMessagesToBottom = useCallback(() => {
     const el = messagesScrollRef.current;
@@ -132,11 +244,25 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   }, [conversation.id, conversation.avatarUrl]);
 
   useEffect(() => {
-    setPendingAttachments([]);
+    // Annuler tout envoi en cours de la conversation précédente et libérer les URLs blob
+    abortControllersRef.current.forEach((ctrl) => ctrl.abort());
+    abortControllersRef.current.clear();
+    setPendingAttachments((prev) => {
+      prev.forEach((att) => revokeAttachmentBlobUrl(att.previewUrl));
+      return [];
+    });
+    pendingRawFilesRef.current.clear();
     setReplyTarget(null);
     setGuardWarning(null);
-    setTechnicalError(null);
-    pendingAttemptRef.current = null;
+    setShowInfoPanel(false);
+    setShowClientProfileModal(false);
+    setLocalOutbound((prev) => {
+      prev.forEach((item) =>
+        item.attachments.forEach((att) => revokeAttachmentBlobUrl(att.previewUrl)),
+      );
+      return [];
+    });
+    inFlightIdsRef.current.clear();
   }, [conversation.id]);
 
   // Décompte fiable basé sur `suspended_until` renvoyé par le backend SUNGA GUARD.
@@ -183,7 +309,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
     return () => window.clearTimeout(timer);
   }, [inlineNotice]);
 
-  // Synchronise précisément la hauteur plein écran avec le clavier mobile (Android/iOS visualViewport)
+  // Synchronise la hauteur plein écran avec le clavier mobile (Android/iOS visualViewport)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const vv = window.visualViewport;
@@ -191,10 +317,6 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
 
     let prevHeight = vv.height;
     const syncViewport = () => {
-      if (window.innerWidth >= 1024) {
-        setMobileViewportBox(null);
-        return;
-      }
       const nextHeight = Math.round(vv.height);
       const nextTop = Math.round(vv.offsetTop);
       setMobileViewportBox({ height: nextHeight, top: nextTop });
@@ -220,8 +342,8 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   useLayoutEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = '40px';
-    const nextHeight = computeComposerTextareaHeight(el.scrollHeight, 40, 112);
+    el.style.height = '44px';
+    const nextHeight = computeComposerTextareaHeight(el.scrollHeight, 44, 120);
     el.style.height = `${nextHeight}px`;
   }, [draftMessage]);
 
@@ -251,32 +373,50 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
 
-    // Interdiction absolue d'upload direct vers `sunga-chat-files` en mode distant.
-    if (isRemote) {
-      setInlineNotice(CHAT_DIRECT_UPLOAD_DISABLED_MESSAGE);
-      e.target.value = '';
-      return;
-    }
-
     const nextItems: ChatAttachment[] = [];
     for (const file of Array.from(fileList)) {
+      if (isRemote) {
+        const remoteCheck = validateRemoteChatFile(file);
+        if (!remoteCheck.valid) {
+          const msg = remoteCheck.error || `Fichier non valide : ${file.name}`;
+          setInlineNotice(msg);
+          reportFileValidationState(file.name, msg);
+          continue;
+        }
+      }
+
       const res = await prepareLocalAttachment(file);
       if (res.error) {
         setInlineNotice(res.error);
         reportFileValidationState(file.name, res.error);
       } else if (res.attachment) {
-        nextItems.push(res.attachment);
+        const normalizedAttachment: ChatAttachment = isRemote
+          ? { ...res.attachment, uploadStatus: 'pending_upload', uploadProgress: 0 }
+          : res.attachment;
+        pendingRawFilesRef.current.set(normalizedAttachment.id, file);
+        nextItems.push(normalizedAttachment);
       }
     }
 
     if (nextItems.length > 0) {
-      setPendingAttachments((prev) => [...prev, ...nextItems]);
+      setPendingAttachments((prev) => {
+        const seenKeys = new Set(prev.map((a) => `${a.name}:${a.size}:${a.mimeType}`));
+        const unique = nextItems.filter((a) => !seenKeys.has(`${a.name}:${a.size}:${a.mimeType}`));
+        return [...prev, ...unique].slice(0, 10);
+      });
     }
     e.target.value = '';
   };
 
   const handleRemovePendingAttachment = (attId: string) => {
-    setPendingAttachments((prev) => prev.filter((item) => item.id !== attId));
+    pendingRawFilesRef.current.delete(attId);
+    setPendingAttachments((prev) => {
+      const removed = prev.find((item) => item.id === attId);
+      if (removed) {
+        revokeAttachmentBlobUrl(removed.previewUrl);
+      }
+      return prev.filter((item) => item.id !== attId);
+    });
   };
 
   const handleReplySelect = (msg: ChatMessage) => {
@@ -290,114 +430,287 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
     textareaRef.current?.focus();
   };
 
-  const handleSend = async (e: React.FormEvent) => {
+  const executeOutboundSend = useCallback(
+    async (outbound: LocalOutboundMessage, isRetry: boolean) => {
+      if (inFlightIdsRef.current.has(outbound.id) || isSuspendedNow) return;
+      inFlightIdsRef.current.add(outbound.id);
+
+      const controller = new AbortController();
+      abortControllersRef.current.set(outbound.id, controller);
+
+      setLocalOutbound((prev) =>
+        isRetry
+          ? prev.map((item) =>
+              item.id === outbound.id
+                ? {
+                    ...item,
+                    deliveryStatus: 'sending',
+                    errorMessage: undefined,
+                    attachments: item.attachments.map((att) => ({
+                      ...att,
+                      uploadStatus:
+                        att.uploadStatus === 'failed' || att.uploadStatus === 'cancelled'
+                          ? 'pending_upload'
+                          : att.uploadStatus,
+                    })),
+                  }
+                : item,
+            )
+          : [...prev, outbound],
+      );
+      window.requestAnimationFrame(scrollMessagesToBottom);
+
+      const handleProgress = (progress: ChatAttachmentUploadProgress) => {
+        setLocalOutbound((prev) =>
+          prev.map((item) => {
+            if (item.id !== outbound.id) return item;
+            const nextAtts = item.attachments.map((att, idx) =>
+              idx === progress.fileIndex
+                ? {
+                    ...att,
+                    uploadStatus: progress.status,
+                    uploadProgress: progress.percent,
+                    uploadedBytes: progress.loadedBytes,
+                    errorMessage: progress.errorMessage,
+                    tusUploadUrl: progress.tusUploadUrl ?? att.tusUploadUrl,
+                    objectPath: progress.objectPath ?? att.objectPath,
+                  }
+                : att,
+            );
+            return { ...item, attachments: nextAtts };
+          }),
+        );
+      };
+
+      const handleCheckpoint = (fileIndex: number, entry: ChatStagedUploadResumeEntry) => {
+        setLocalOutbound((prev) =>
+          prev.map((item) => {
+            if (item.id !== outbound.id) return item;
+            return {
+              ...item,
+              resumeUploads: {
+                ...(item.resumeUploads ?? {}),
+                [fileIndex]: entry,
+              },
+            };
+          }),
+        );
+      };
+
+      try {
+        const outcome = await onSendMessage(
+          conversation.id,
+          outbound.text,
+          isRemote ? undefined : outbound.attachments,
+          outbound.replyTo,
+          isRemote && outbound.rawFiles.length > 0 ? outbound.rawFiles : undefined,
+          outbound.clientRequestId,
+          {
+            signal: controller.signal,
+            resumeUploads: outbound.resumeUploads,
+            onUploadProgress: handleProgress,
+            onUploadCheckpoint: handleCheckpoint,
+          },
+        );
+
+        // En mode local (sans retour structuré), retirer le message optimiste.
+        if (!outcome) {
+          setLocalOutbound((prev) => {
+            const doneItem = prev.find((item) => item.id === outbound.id);
+            doneItem?.attachments.forEach((att) => revokeAttachmentBlobUrl(att.previewUrl));
+            return prev.filter((item) => item.id !== outbound.id);
+          });
+          window.requestAnimationFrame(scrollMessagesToBottom);
+          return;
+        }
+
+        if (outcome.status === 'sent') {
+          setLocalOutbound((prev) => {
+            const doneItem = prev.find((item) => item.id === outbound.id);
+            doneItem?.attachments.forEach((att) => revokeAttachmentBlobUrl(att.previewUrl));
+            return prev.filter((item) => item.id !== outbound.id);
+          });
+          setGuardWarning(null);
+          window.requestAnimationFrame(scrollMessagesToBottom);
+          return;
+        }
+
+        if (outcome.status === 'blocked_by_guard') {
+          setLocalOutbound((prev) => {
+            const doneItem = prev.find((item) => item.id === outbound.id);
+            doneItem?.attachments.forEach((att) => revokeAttachmentBlobUrl(att.previewUrl));
+            return prev.filter((item) => item.id !== outbound.id);
+          });
+          setDraftMessage(outbound.text);
+          setReplyTarget(outbound.replyTo);
+          setGuardWarning({
+            status: 'blocked_by_guard',
+            ruleCodes: outcome.ruleCodes,
+            violations30d: outcome.violations30d,
+            message: outcome.message,
+          });
+          return;
+        }
+
+        if (outcome.status === 'messaging_suspended') {
+          setLocalOutbound((prev) => {
+            const doneItem = prev.find((item) => item.id === outbound.id);
+            doneItem?.attachments.forEach((att) => revokeAttachmentBlobUrl(att.previewUrl));
+            return prev.filter((item) => item.id !== outbound.id);
+          });
+          setDraftMessage(outbound.text);
+          setReplyTarget(outbound.replyTo);
+          setGuardWarning(null);
+          return;
+        }
+
+        if (outcome.errorCode === 'CANCELLED' || controller.signal.aborted) {
+          setLocalOutbound((prev) => {
+            const cancelledItem = prev.find((item) => item.id === outbound.id);
+            cancelledItem?.attachments.forEach((att) => revokeAttachmentBlobUrl(att.previewUrl));
+            return prev.filter((item) => item.id !== outbound.id);
+          });
+          return;
+        }
+
+        // Échec technique / réseau : la bulle reste dans la discussion avec « Échec · Réessayer »
+        // et conserve le même `clientRequestId` + fichiers + session TUS pour reprise résumable.
+        const errMsg =
+          outcome.errorCode === 'NETWORK_ERROR'
+            ? getGuardNetworkErrorMessage(language)
+            : outcome.error;
+        setLocalOutbound((prev) =>
+          prev.map((item) =>
+            item.id === outbound.id
+              ? { ...item, deliveryStatus: 'failed', errorMessage: errMsg }
+              : item,
+          ),
+        );
+      } catch {
+        if (controller.signal.aborted) {
+          setLocalOutbound((prev) => {
+            const cancelledItem = prev.find((item) => item.id === outbound.id);
+            cancelledItem?.attachments.forEach((att) => revokeAttachmentBlobUrl(att.previewUrl));
+            return prev.filter((item) => item.id !== outbound.id);
+          });
+          return;
+        }
+        setLocalOutbound((prev) =>
+          prev.map((item) =>
+            item.id === outbound.id
+              ? {
+                  ...item,
+                  deliveryStatus: 'failed',
+                  errorMessage: getGuardNetworkErrorMessage(language),
+                }
+              : item,
+          ),
+        );
+      } finally {
+        abortControllersRef.current.delete(outbound.id);
+        inFlightIdsRef.current.delete(outbound.id);
+      }
+    },
+    [conversation.id, isRemote, isSuspendedNow, language, onSendMessage, scrollMessagesToBottom],
+  );
+
+  const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSendingRef.current || isSuspendedNow) return;
+    if (isSuspendedNow) return;
 
     const trimmed = draftMessage.trim();
     if (!trimmed && pendingAttachments.length === 0) return;
 
-    // En mode distant, aucun envoi direct de fichiers tant que le pipeline OCR n'est pas actif.
-    if (isRemote && pendingAttachments.length > 0) {
-      setInlineNotice(CHAT_DIRECT_UPLOAD_DISABLED_MESSAGE);
-      return;
-    }
+    const attachmentsToSend = [...pendingAttachments];
+    const rawFilesToSend: File[] = attachmentsToSend
+      .map((att) => pendingRawFilesRef.current.get(att.id))
+      .filter((file): file is File => Boolean(file));
+    const replyToSend = replyTarget;
 
-    // Identifiant UUID stable pour les nouvelles tentatives techniques du même envoi.
-    const signature = `${conversation.id}::${replyTarget?.id ?? ''}::${trimmed}`;
-    if (!pendingAttemptRef.current || pendingAttemptRef.current.signature !== signature) {
-      pendingAttemptRef.current = {
-        signature,
-        requestId: createClientRequestId(),
-      };
-    }
-    const clientRequestId = pendingAttemptRef.current.requestId;
+    const now = new Date();
+    const clientRequestId = createClientRequestId();
+    const outbound: LocalOutboundMessage = {
+      id: `local-${clientRequestId}`,
+      clientRequestId,
+      text: trimmed,
+      attachments: attachmentsToSend,
+      rawFiles: rawFilesToSend,
+      replyTo: replyToSend,
+      createdAt: now.toISOString(),
+      timestamp: now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+      deliveryStatus: 'sending',
+    };
 
-    isSendingRef.current = true;
-    setIsSending(true);
-    setTechnicalError(null);
+    // Le compositeur est libéré immédiatement : envoyer des textes reste instantané pendant un upload.
+    setDraftMessage('');
+    setPendingAttachments([]);
+    pendingRawFilesRef.current.clear();
+    setReplyTarget(null);
+    setGuardWarning(null);
 
-    try {
-      const outcome = await onSendMessage(
-        conversation.id,
-        trimmed,
-        isRemote ? undefined : pendingAttachments,
-        replyTarget,
-        undefined,
-        clientRequestId,
-      );
-
-      // En mode local (sans retour structuré), conserver le comportement démo historique.
-      if (!outcome) {
-        if (!isRemote) {
-          setDraftMessage('');
-          setPendingAttachments([]);
-          setReplyTarget(null);
-          pendingAttemptRef.current = null;
-          window.requestAnimationFrame(scrollMessagesToBottom);
-        }
-        return;
-      }
-
-      if (outcome.status === 'sent') {
-        setDraftMessage('');
-        setPendingAttachments([]);
-        setReplyTarget(null);
-        setGuardWarning(null);
-        setTechnicalError(null);
-        pendingAttemptRef.current = null;
-        window.requestAnimationFrame(scrollMessagesToBottom);
-        return;
-      }
-
-      if (outcome.status === 'blocked_by_guard') {
-        // Ne JAMAIS effacer le texte saisi afin de permettre la correction.
-        // Générer un nouvel identifiant pour la tentative modifiée suivante.
-        pendingAttemptRef.current = null;
-        setGuardWarning({
-          status: 'blocked_by_guard',
-          ruleCodes: outcome.ruleCodes,
-          violations30d: outcome.violations30d,
-          message: outcome.message,
-        });
-        setTechnicalError(null);
-        return;
-      }
-
-      if (outcome.status === 'messaging_suspended') {
-        pendingAttemptRef.current = null;
-        setGuardWarning(null);
-        setTechnicalError(null);
-        return;
-      }
-
-      // Erreur technique / réseau : distincte d'une sanction de messagerie.
-      // On conserve le texte ET `clientRequestId` pour une reprise idempotente.
-      setTechnicalError(
-        outcome.errorCode === 'NETWORK_ERROR'
-          ? getGuardNetworkErrorMessage(language)
-          : outcome.error,
-      );
-    } catch {
-      setTechnicalError(getGuardNetworkErrorMessage(language));
-    } finally {
-      isSendingRef.current = false;
-      setIsSending(false);
-    }
+    void executeOutboundSend(outbound, false);
   };
+
+  const handleRetryMessage = useCallback(
+    (msg: ChatMessage) => {
+      const target = localOutbound.find((item) => item.id === msg.id && item.deliveryStatus === 'failed');
+      if (!target) return;
+      void executeOutboundSend(target, true);
+    },
+    [executeOutboundSend, localOutbound],
+  );
+
+  const handleCancelUpload = useCallback((msg: ChatMessage) => {
+    const controller = abortControllersRef.current.get(msg.id);
+    if (controller) {
+      controller.abort();
+    } else {
+      setLocalOutbound((prev) => {
+        const cancelledItem = prev.find((item) => item.id === msg.id);
+        cancelledItem?.attachments.forEach((att) => revokeAttachmentBlobUrl(att.previewUrl));
+        return prev.filter((item) => item.id !== msg.id);
+      });
+    }
+  }, []);
 
   const availabilityLabel = resolveConversationAvailability(conversation);
   const isAvailable = availabilityLabel === 'Disponible';
+  const roleLabel = formatParticipantRoleLabel(conversation.participantRole);
+  const accountTypeTag =
+    conversation.participantAccountType === 'provider'
+      ? 'Prestataire'
+      : conversation.participantAccountType === 'client'
+        ? 'Client'
+        : '';
+  const baseSubtitle =
+    roleLabel || accountTypeTag;
+  const subtitleLabel = baseSubtitle
+    ? isAvailable
+      ? `${baseSubtitle} · Disponible`
+      : baseSubtitle
+    : availabilityLabel ?? '';
+
+  const isClientCorrespondent =
+    conversation.participantAccountType === 'client' ||
+    (!conversation.participantAccountType && roleLabel.toLowerCase() === 'client');
+
+  const handleOpenCorrespondentPublicProfile = useCallback(() => {
+    if (!isClientCorrespondent && onOpenProviderProfile) {
+      onOpenProviderProfile(buildCorrespondentProviderPayload(conversation));
+      return;
+    }
+    setShowClientProfileModal(true);
+  }, [conversation, isClientCorrespondent, onOpenProviderProfile]);
+
   const canSend =
-    !isSuspendedNow &&
-    !isSending &&
-    canSendMessageDraft(draftMessage, isRemote ? 0 : pendingAttachments.length);
+    !isSuspendedNow && canSendMessageDraft(draftMessage, pendingAttachments.length);
   const guardNoticeLines = guardWarning
     ? getGuardNoticeLines(language, guardWarning.violations30d)
     : null;
-  const suspendedLines = isSuspendedNow && activeSuspension
-    ? getGuardSuspendedLines(activeSuspension.suspendedUntil, language, nowMs)
-    : null;
+  const suspendedLines =
+    isSuspendedNow && activeSuspension
+      ? getGuardSuspendedLines(activeSuspension.suspendedUntil, language, nowMs)
+      : null;
 
   return (
     <div
@@ -412,26 +725,27 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
             }
           : undefined
       }
-      className="fixed inset-x-0 top-0 bottom-0 z-40 flex flex-col overflow-hidden bg-[#FFFFFF] dark:bg-[#151515] text-[#151515] dark:text-[#FFFFFF] lg:static lg:mx-auto lg:h-[calc(100dvh-2rem)] lg:max-w-4xl lg:border-x lg:border-[#EFEFEF] dark:lg:border-[#2A2A2A]"
+      className="sunga-discussion-shell fixed inset-0 z-40 flex h-[100dvh] flex-col overflow-hidden text-[16px] leading-[1.4] text-[#151210] dark:text-[#FFFFFF]"
     >
-      {/* En-tête épuré et compact */}
-      <header className="flex min-h-[56px] shrink-0 items-center justify-between gap-2 border-b border-[#EFEFEF] dark:border-[#2A2A2A] bg-[#FFFFFF] dark:bg-[#151515] px-2 py-1.5 sm:px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      {/* En-tête pilule flottant : l'en-tête complet ouvre directement le profil public */}
+      <div className="mx-auto w-full max-w-[760px] shrink-0">
+        <header className="mx-[10px] mt-[max(10px,env(safe-area-inset-top))] flex items-center gap-[10px] rounded-full bg-[#fffffff2] px-[10px] py-[9px] shadow-[0_4px_18px_#5a2d0a1f] dark:bg-[#151515f2] dark:shadow-[0_4px_18px_rgba(0,0,0,0.45)]">
           <button
             type="button"
             onClick={onBack}
-            aria-label="Retour aux conversations"
-            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] dark:text-[#FFFFFF] transition-colors hover:bg-[#F4F4F5] dark:hover:bg-[#242424] focus-visible:outline-2 focus-visible:outline-[#FF7A00]"
+            aria-label="Retour"
+            className="flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151210] transition-transform hover:bg-[#5a2d0a0f] active:scale-90 focus-visible:outline-[3px] focus-visible:outline-[#b85c17] motion-reduce:transition-none dark:text-[#FFFFFF] dark:hover:bg-[#FFFFFF]/10"
           >
-            <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
+            <ChevronLeft className="h-[23px] w-[23px] rtl:rotate-180" strokeWidth={1.8} aria-hidden="true" />
           </button>
 
           <button
             type="button"
-            onClick={() => setShowInfoPanel(true)}
-            className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-xl px-1 py-1 text-start transition-opacity hover:opacity-80"
+            onClick={handleOpenCorrespondentPublicProfile}
+            aria-label={`Voir le profil public de ${conversation.participantName}`}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-[10px] rounded-full py-0.5 text-start transition-colors hover:bg-[#5a2d0a08] focus-visible:outline-[3px] focus-visible:outline-[#b85c17] dark:hover:bg-[#FFFFFF]/5"
           >
-            <div className="relative flex h-[44px] w-[44px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#151515] dark:bg-[#2A2A2A] text-[0.875rem] font-bold text-[#FFFFFF]">
+            <div className="relative flex h-[46px] w-[46px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#171514] text-[16px] font-bold text-[#FFFFFF] dark:bg-[#2A2623]">
               {conversation.avatarUrl && !avatarFailed ? (
                 <img
                   src={conversation.avatarUrl}
@@ -446,7 +760,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
               {isAvailable ? (
                 <span
                   aria-label="Disponible"
-                  className="absolute end-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-[#FFFFFF] dark:border-[#151515] bg-[#FF7A00]"
+                  className="absolute end-0.5 bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#FFFFFF] bg-[#f5780a] dark:border-[#151515]"
                 />
               ) : null}
             </div>
@@ -456,61 +770,51 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                 name={conversation.participantName}
                 isVerified={conversation.isVerified === true}
                 size="md"
-                nameClassName="text-[0.9375rem] leading-tight font-bold text-[#151515] dark:text-[#FFFFFF]"
+                nameClassName="block truncate text-[19px] font-bold leading-[1.2] text-[#151210] dark:text-[#FFFFFF]"
               />
-              {availabilityLabel ? (
-                <p
-                  className={`mt-0.5 truncate text-[0.75rem] leading-tight font-medium ${
-                    isAvailable
-                      ? 'text-[#FF7A00]'
-                      : 'text-[#6E6E6E] dark:text-[#A3A3A3]'
-                  }`}
-                >
-                  {availabilityLabel}
-                </p>
+              {subtitleLabel ? (
+                <small className="block truncate text-[14px] leading-[1.25] text-[#5f554d] dark:text-[#BDB5AE]">
+                  {subtitleLabel}
+                </small>
               ) : null}
             </div>
           </button>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => setShowInfoPanel(true)}
-          aria-label="Informations du correspondant"
-          aria-expanded={showInfoPanel}
-          className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] dark:text-[#FFFFFF] transition-colors hover:bg-[#F4F4F5] dark:hover:bg-[#242424] hover:text-[#FF7A00] focus-visible:outline-2 focus-visible:outline-[#FF7A00]"
-        >
-          <Info className="h-5 w-5" aria-hidden="true" />
-        </button>
-      </header>
+          <button
+            type="button"
+            onClick={() => setShowInfoPanel(true)}
+            aria-label="Options de la discussion"
+            aria-expanded={showInfoPanel}
+            className="flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151210] transition-transform hover:bg-[#5a2d0a0f] active:scale-90 focus-visible:outline-[3px] focus-visible:outline-[#b85c17] motion-reduce:transition-none dark:text-[#FFFFFF] dark:hover:bg-[#FFFFFF]/10"
+          >
+            <MoreHorizontal className="h-[23px] w-[23px]" strokeWidth={2.6} aria-hidden="true" />
+          </button>
+        </header>
+      </div>
 
       {inlineNotice ? (
         <div
           role="status"
-          className="shrink-0 border-b border-[#FF7A00]/30 bg-[#FFF4EB] dark:bg-[#241B14] px-4 py-1.5 text-center text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
+          className="mx-auto mt-2 w-full max-w-[740px] shrink-0 px-[10px]"
         >
-          {inlineNotice}
+          <div className="rounded-full bg-[#fffaf5]/95 px-4 py-1.5 text-center text-[13px] font-semibold text-[#151210] shadow-[0_2px_10px_#5a2d0a1a] dark:bg-[#241B14]/95 dark:text-[#FFFFFF]">
+            {inlineNotice}
+          </div>
         </div>
       ) : null}
 
-      {/* Zone de discussion fluide */}
-      <div
+      {/* Flux des messages sur le fond Okapi voilé */}
+      <main
         ref={messagesScrollRef}
-        style={{
-          backgroundImage: `url('/assets/aistudio/fond-okapi-sunga-clair.png')`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'bottom right',
-          backgroundRepeat: 'no-repeat',
-        }}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 sm:px-5 dark:[background-image:url('/assets/aistudio/fond-okapi-sunga-sombre.png')]"
+        className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-[4px] overflow-y-auto overscroll-contain px-[12px] py-[14px]"
       >
         {hasMoreMessages && onLoadOlderMessages ? (
-          <div className="mb-3 flex justify-center">
+          <div className="mb-2 flex justify-center">
             <button
               type="button"
               disabled={isLoadingOlder}
               onClick={onLoadOlderMessages}
-              className="inline-flex min-h-[32px] cursor-pointer items-center justify-center gap-2 rounded-full bg-[#F3F3F3] px-3.5 py-1 text-[0.75rem] font-semibold text-[#151515] hover:bg-[#E5E5E5] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#242424] dark:text-[#FFFFFF]"
+              className="inline-flex min-h-[32px] cursor-pointer items-center justify-center gap-2 rounded-full bg-[#fffd] px-3.5 py-1 text-[13px] font-medium text-[#4a413a] shadow-[0_1px_4px_#5a2d0a1a] hover:bg-[#FFFFFF] focus-visible:outline-[3px] focus-visible:outline-[#b85c17] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#242424dd] dark:text-[#E5E0DA]"
             >
               {isLoadingOlder ? (
                 <SungaLoader variant="inline" label="Chargement des messages précédents" />
@@ -521,59 +825,58 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
           </div>
         ) : null}
 
-        {conversation.messages.length === 0 ? (
-          <div className="py-12 text-center text-[0.875rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-            Aucun message pour le moment.
+        {combinedMessages.length === 0 ? (
+          <div className="my-auto flex justify-center py-12">
+            <span className="rounded-full bg-[#fffd] px-4 py-2 text-[14px] font-medium text-[#4a413a] shadow-[0_1px_4px_#5a2d0a1a] dark:bg-[#242424dd] dark:text-[#E5E0DA]">
+              Aucun message pour le moment.
+            </span>
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
-            {conversation.messages.map((msg, idx) => {
-              const currentDateLabel = getMessageDateLabel(msg);
-              const prevDateLabel =
-                idx > 0 ? getMessageDateLabel(conversation.messages[idx - 1]) : null;
-              const showDateSeparator = currentDateLabel !== prevDateLabel;
+          combinedMessages.map((msg, idx) => {
+            const prevMsg = idx > 0 ? combinedMessages[idx - 1] : null;
+            const currentDateLabel = getMessageDateLabel(msg);
+            const prevDateLabel = prevMsg ? getMessageDateLabel(prevMsg) : null;
+            const showDateSeparator = currentDateLabel !== prevDateLabel;
+            const isSenderSwitch = Boolean(prevMsg && !showDateSeparator && prevMsg.sender !== msg.sender);
 
-              return (
-                <React.Fragment key={msg.id}>
-                  {showDateSeparator ? (
-                    <div className="my-1.5 flex items-center justify-center">
-                      <span className="rounded-full bg-[#F3F3F3] dark:bg-[#242424] px-2.5 py-0.5 text-[0.6875rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
-                        {currentDateLabel}
-                      </span>
-                    </div>
-                  ) : null}
-                  <WebMessageBubble
-                    message={msg}
-                    translation={translationsByMessageId?.[msg.id] ?? null}
-                    onPreviewImage={(att) => setPreviewImage(att)}
-                    onReply={handleReplySelect}
-                    onRequestSignedUrl={onRequestSignedUrl}
-                  />
-                </React.Fragment>
-              );
-            })}
-          </div>
+            return (
+              <React.Fragment key={msg.id}>
+                {showDateSeparator ? (
+                  <div className="my-[10px] self-center rounded-full bg-[#fffd] px-[12px] py-[4px] text-[13px] font-medium text-[#4a413a] shadow-[0_1px_2px_#5a2d0a14] dark:bg-[#242424dd] dark:text-[#E5E0DA]">
+                    {currentDateLabel}
+                  </div>
+                ) : null}
+                <WebMessageBubble
+                  message={msg}
+                  translation={translationsByMessageId?.[msg.id] ?? null}
+                  isSenderSwitch={isSenderSwitch}
+                  onPreviewImage={(att) => {
+                    if (isSafePreviewableImageAttachment(att) && (att.signedUrl ?? att.previewUrl)) {
+                      setPreviewImage(att);
+                    }
+                  }}
+                  onReply={handleReplySelect}
+                  onRequestSignedUrl={onRequestSignedUrl}
+                  onRetryMessage={handleRetryMessage}
+                  onCancelUpload={handleCancelUpload}
+                />
+              </React.Fragment>
+            );
+          })
         )}
-      </div>
+      </main>
 
-      {/* Zone de rédaction compacte + états SUNGA GUARD */}
-      <div className="shrink-0 border-t border-[#EFEFEF] dark:border-[#2A2A2A] bg-[#FFFFFF] dark:bg-[#151515] pb-[env(safe-area-inset-bottom)]">
+      {/* Compositeur pilule flottant transparent + états SUNGA GUARD */}
+      <div className="mx-auto w-full max-w-[760px] shrink-0">
         {suspendedLines ? (
           <div
             role="alert"
-            className="mx-2.5 mt-2 mb-1 flex items-start gap-2.5 rounded-2xl border border-[#FF7A00]/30 bg-[#FFF8F2] px-3.5 py-2.5 text-[#151515] sm:mx-4 dark:border-[#FF7A00]/35 dark:bg-[#241B14] dark:text-[#FFFFFF]"
+            className="mx-[10px] mb-1.5 flex items-start gap-2.5 rounded-2xl border border-[#f5780a]/30 bg-[#fffaf5]/95 px-3.5 py-2.5 text-[#151210] shadow-[0_2px_12px_#5a2d0a1f] dark:border-[#f5780a]/35 dark:bg-[#241B14]/95 dark:text-[#FFFFFF]"
           >
-            <Clock
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7A00]"
-              aria-hidden="true"
-            />
-            <div className="min-w-0 flex-1 space-y-0.5 text-[0.8125rem] leading-relaxed">
-              <p className="font-medium text-[#151515] dark:text-[#FFFFFF]">
-                {suspendedLines[0]}
-              </p>
-              <p className="text-[#525252] dark:text-[#D4D4D4]">
-                {suspendedLines[1]}
-              </p>
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#f5780a]" aria-hidden="true" />
+            <div className="min-w-0 flex-1 space-y-0.5 text-[13px] leading-relaxed">
+              <p className="font-semibold">{suspendedLines[0]}</p>
+              <p className="text-[#5f554d] dark:text-[#D4D4D4]">{suspendedLines[1]}</p>
             </div>
           </div>
         ) : null}
@@ -581,22 +884,15 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         {!isSuspendedNow && guardNoticeLines ? (
           <div
             role="alert"
-            className="mx-2.5 mt-2 mb-1 flex items-start justify-between gap-2.5 rounded-2xl border border-[#FF7A00]/30 bg-[#FFF8F2] px-3.5 py-2.5 text-[#151515] sm:mx-4 dark:border-[#FF7A00]/35 dark:bg-[#241B14] dark:text-[#FFFFFF]"
+            className="mx-[10px] mb-1.5 flex items-start justify-between gap-2.5 rounded-2xl border border-[#f5780a]/30 bg-[#fffaf5]/95 px-3.5 py-2.5 text-[#151210] shadow-[0_2px_12px_#5a2d0a1f] dark:border-[#f5780a]/35 dark:bg-[#241B14]/95 dark:text-[#FFFFFF]"
           >
             <div className="flex min-w-0 items-start gap-2.5">
-              <ShieldAlert
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7A00]"
-                aria-hidden="true"
-              />
-              <div className="min-w-0 space-y-0.5 text-[0.8125rem] leading-relaxed">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#f5780a]" aria-hidden="true" />
+              <div className="min-w-0 space-y-0.5 text-[13px] leading-relaxed">
                 {guardNoticeLines.map((line, index) => (
                   <p
                     key={index}
-                    className={
-                      index === 0
-                        ? 'font-medium text-[#151515] dark:text-[#FFFFFF]'
-                        : 'text-[#525252] dark:text-[#D4D4D4]'
-                    }
+                    className={index === 0 ? 'font-semibold' : 'text-[#5f554d] dark:text-[#D4D4D4]'}
                   >
                     {line}
                   </p>
@@ -607,32 +903,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
               type="button"
               onClick={() => setGuardWarning(null)}
               aria-label={guardCopy.closeNoticeLabel}
-              className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6E6E6E] hover:bg-[#FF7A00]/15 hover:text-[#151515] dark:text-[#A3A3A3] dark:hover:text-[#FFFFFF]"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        ) : null}
-
-        {!isSuspendedNow && technicalError ? (
-          <div
-            role="alert"
-            className="mx-2.5 mt-2 mb-1 flex items-start justify-between gap-2.5 rounded-2xl border border-[#E5E5E5] bg-[#F8F8F7] px-3.5 py-2.5 text-[#151515] sm:mx-4 dark:border-[#2E2E2E] dark:bg-[#1E1E1E] dark:text-[#FFFFFF]"
-          >
-            <div className="flex min-w-0 items-start gap-2.5">
-              <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#6E6E6E] dark:text-[#A3A3A3]"
-                aria-hidden="true"
-              />
-              <p className="min-w-0 break-words text-[0.8125rem] leading-relaxed text-[#4A4A4A] dark:text-[#D4D4D4]">
-                {technicalError}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTechnicalError(null)}
-              aria-label={guardCopy.closeNoticeLabel}
-              className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6E6E6E] hover:bg-[#E5E5E5] dark:text-[#A3A3A3] dark:hover:bg-[#333333]"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#5f554d] hover:bg-[#f5780a]/15 focus-visible:outline-[3px] focus-visible:outline-[#b85c17] dark:text-[#BDB5AE]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -640,12 +911,12 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         ) : null}
 
         {replyTarget ? (
-          <div className="flex items-center justify-between gap-2 border-b border-[#EFEFEF] bg-[#FFF4EB]/60 px-3 py-1.5 sm:px-4 dark:border-[#2A2A2A] dark:bg-[#241B14]">
-            <div className="min-w-0 flex-1 border-s-2 border-[#FF7A00] ps-2.5">
-              <p className="truncate text-[0.75rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+          <div className="mx-[10px] mb-1 flex items-center justify-between gap-2 rounded-2xl bg-[#fffffff2] px-3.5 py-2 shadow-[0_2px_10px_#5a2d0a1a] dark:bg-[#1E1E1Ef2]">
+            <div className="min-w-0 flex-1 border-s-2 border-[#f5780a] ps-2.5">
+              <p className="truncate text-[13px] font-bold text-[#151210] dark:text-[#FFFFFF]">
                 Réponse à {replyTarget.senderLabel}
               </p>
-              <p className="truncate text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+              <p className="truncate text-[13px] text-[#5f554d] dark:text-[#BDB5AE]">
                 {replyTarget.text}
               </p>
             </div>
@@ -653,7 +924,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
               type="button"
               onClick={() => setReplyTarget(null)}
               aria-label="Annuler la réponse"
-              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] hover:bg-[#E5E5E5] dark:text-[#FFFFFF] dark:hover:bg-[#333333]"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151210] hover:bg-[#5a2d0a12] focus-visible:outline-[3px] focus-visible:outline-[#b85c17] dark:text-[#FFFFFF]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -663,27 +934,31 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         {pendingAttachments.length > 0 ? (
           <div
             aria-label="Pièces jointes prêtes à l'envoi"
-            className="flex gap-2 overflow-x-auto border-b border-[#EFEFEF] dark:border-[#2A2A2A] bg-[#F8F8F8] dark:bg-[#1B1B1B] px-3 py-2 sm:px-4"
+            className="mx-[10px] mb-1 flex gap-2 overflow-x-auto rounded-2xl bg-[#fffffff2] p-2 shadow-[0_2px_10px_#5a2d0a1a] dark:bg-[#1E1E1Ef2]"
           >
             {pendingAttachments.map((att) => (
               <div
                 key={att.id}
-                className="flex max-w-[220px] shrink-0 items-center gap-2 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] p-1.5"
+                className="flex max-w-[230px] shrink-0 items-center gap-2 rounded-xl border border-[#ecd9c6] bg-[#fffaf5] p-1.5 dark:border-[#333333] dark:bg-[#242424]"
               >
-                {att.kind === 'image' && att.previewUrl ? (
+                {isSafePreviewableImageAttachment(att) && att.previewUrl ? (
                   <img
                     src={att.previewUrl}
                     alt={att.name}
                     className="h-9 w-9 shrink-0 rounded-lg object-cover"
                   />
                 ) : (
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FFF4EB] dark:bg-[#2B1D12] text-[#FF7A00]">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FFF4EB] text-[#f5780a] dark:bg-[#2B1D12]">
                     {att.kind === 'video' ? (
                       <Film className="h-4 w-4" aria-hidden="true" />
                     ) : att.kind === 'audio' ? (
                       <FileAudio className="h-4 w-4" aria-hidden="true" />
                     ) : att.kind === 'pdf' || att.kind === 'word' ? (
                       <FileText className="h-4 w-4" aria-hidden="true" />
+                    ) : att.kind === 'archive' ? (
+                      <FileArchive className="h-4 w-4" aria-hidden="true" />
+                    ) : att.kind === 'code' ? (
+                      <FileCode className="h-4 w-4" aria-hidden="true" />
                     ) : (
                       <File className="h-4 w-4" aria-hidden="true" />
                     )}
@@ -691,12 +966,11 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                 )}
 
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[0.75rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+                  <p className="truncate text-[12px] font-semibold text-[#151210] dark:text-[#FFFFFF]">
                     {att.name}
                   </p>
-                  <p className="text-[0.6875rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                  <p className="text-[11px] text-[#6f655d] dark:text-[#A3A3A3]">
                     {formatFileSize(att.size)}
-                    {!att.persistedLocally ? ' · Session' : ''}
                   </p>
                 </div>
 
@@ -704,7 +978,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                   type="button"
                   onClick={() => handleRemovePendingAttachment(att.id)}
                   aria-label={`Retirer ${att.name}`}
-                  className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#F4F4F5] dark:bg-[#333333] text-[#151515] dark:text-[#FFFFFF] hover:bg-[#151515] hover:text-[#FFFFFF]"
+                  className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#ecd9c6]/60 text-[#151210] hover:bg-[#171514] hover:text-[#FFFFFF] focus-visible:outline-[3px] focus-visible:outline-[#b85c17] dark:bg-[#333333] dark:text-[#FFFFFF]"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -714,95 +988,78 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         ) : null}
 
         <form
-          onSubmit={(e) => void handleSend(e)}
-          className="flex min-h-[56px] items-end gap-1.5 px-2.5 py-2 sm:gap-2 sm:px-4"
+          onSubmit={handleSend}
+          className="flex items-end gap-[8px] px-[10px] pt-[8px] pb-[calc(10px+env(safe-area-inset-bottom))]"
         >
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept={ALLOWED_CHAT_FILE_ACCEPT}
-            onChange={(e) => void handleFileChange(e)}
-            disabled={isRemote || isSuspendedNow}
-            className="hidden"
-            aria-label="Sélectionner un fichier à joindre"
-          />
+          <div className="flex min-w-0 flex-1 items-end rounded-[26px] bg-[#FFFFFF] px-[6px] py-[4px] shadow-[0_4px_18px_#5a2d0a1f] dark:bg-[#1E1E1E] dark:shadow-[0_4px_18px_rgba(0,0,0,0.45)]">
+            <label
+              aria-label="Joindre"
+              title="Joindre des photos, vidéos ou fichiers (max 250 Mo)"
+              className={`grid shrink-0 place-items-center rounded-full p-[8px] focus-within:outline-[3px] focus-within:outline-[#b85c17] ${
+                isSuspendedNow
+                  ? 'cursor-not-allowed text-[#9E9E9E]'
+                  : 'cursor-pointer text-[#151210] hover:bg-[#5a2d0a0f] dark:text-[#FFFFFF] dark:hover:bg-[#FFFFFF]/10'
+              }`}
+            >
+              <Plus className="h-[23px] w-[23px]" strokeWidth={1.8} aria-hidden="true" />
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => void handleFileChange(e)}
+                disabled={isSuspendedNow}
+                aria-label="Sélectionner un fichier à joindre"
+              />
+            </label>
 
-          <button
-            type="button"
-            disabled={isSuspendedNow}
-            onClick={() => {
-              if (isRemote) {
-                setInlineNotice(CHAT_DIRECT_UPLOAD_DISABLED_MESSAGE);
-                return;
+            <textarea
+              ref={textareaRef}
+              value={draftMessage}
+              disabled={isSuspendedNow}
+              onChange={(e) => {
+                setDraftMessage(e.target.value);
+                if (guardWarning) setGuardWarning(null);
+              }}
+              onFocus={() => window.setTimeout(scrollMessagesToBottom, 120)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend(e);
+                }
+              }}
+              placeholder={
+                isSuspendedNow ? guardCopy.composerSuspendedPlaceholder : 'Message'
               }
-              fileInputRef.current?.click();
-            }}
-            aria-label={
-              isRemote
-                ? 'Envoi de fichiers temporairement indisponible'
-                : 'Joindre un fichier'
-            }
-            title={
-              isRemote
-                ? CHAT_DIRECT_UPLOAD_DISABLED_MESSAGE
-                : 'Joindre un fichier'
-            }
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#FF7A00] ${
-              isRemote || isSuspendedNow
-                ? 'cursor-not-allowed text-[#9E9E9E] dark:text-[#666666]'
-                : 'cursor-pointer text-[#151515] hover:bg-[#F4F4F5] hover:text-[#FF7A00] dark:text-[#FFFFFF] dark:hover:bg-[#242424]'
-            }`}
-          >
-            <Paperclip className="h-5 w-5" aria-hidden="true" />
-          </button>
-
-          <textarea
-            ref={textareaRef}
-            value={draftMessage}
-            disabled={isSuspendedNow || isSending}
-            onChange={(e) => {
-              setDraftMessage(e.target.value);
-              if (guardWarning) setGuardWarning(null);
-            }}
-            onFocus={() => window.setTimeout(scrollMessagesToBottom, 120)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                void handleSend(e);
-              }
-            }}
-            placeholder={
-              isSuspendedNow
-                ? guardCopy.composerSuspendedPlaceholder
-                : 'Écrire un message...'
-            }
-            aria-label="Écrire un message"
-            rows={1}
-            className="min-h-[40px] max-h-[112px] min-w-0 flex-1 resize-none rounded-[20px] bg-[#F4F4F5] dark:bg-[#242424] px-3.5 py-2 text-[0.9375rem] leading-[1.35] text-[#151515] dark:text-[#FFFFFF] placeholder:text-[#6E6E6E] dark:placeholder:text-[#A3A3A3] focus:bg-[#FFFFFF] dark:focus:bg-[#1E1E1E] focus:ring-1 focus:ring-[#FF7A00] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-          />
+              aria-label="Message"
+              rows={1}
+              autoComplete="off"
+              className="min-h-[44px] max-h-[120px] min-w-0 flex-1 resize-none border-0 bg-transparent px-[8px] py-[10px] text-[17px] leading-[1.4] text-[#151210] placeholder:text-[#6f655d] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
+            />
+          </div>
 
           <button
             type="submit"
             disabled={!canSend}
-            aria-label={isSending ? 'Envoi en cours' : 'Envoyer le message'}
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#FF7A00] ${
+            aria-label="Envoyer"
+            className={`grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full bg-[#f5780a] text-[#FFFFFF] shadow-[0_4px_18px_#5a2d0a1f] transition-transform active:scale-90 focus-visible:outline-[3px] focus-visible:outline-[#b85c17] motion-reduce:transition-none ${
               canSend
-                ? 'cursor-pointer bg-[#FF7A00] text-[#FFFFFF] hover:bg-[#E56D00]'
-                : 'cursor-default bg-[#F4F4F5] dark:bg-[#242424] text-[#B8B8B8] dark:text-[#555555]'
+                ? 'cursor-pointer hover:bg-[#e56d00]'
+                : 'cursor-default opacity-90'
             }`}
           >
-            <Send className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+            <ArrowUp className="h-[23px] w-[23px]" strokeWidth={2.2} aria-hidden="true" />
           </button>
         </form>
       </div>
 
-      {/* Panneau d'informations du correspondant + missions associées */}
+      {/* Panneau d'options & missions associées */}
       <ChatCorrespondentPanel
         isOpen={showInfoPanel}
         conversation={conversation}
         onClose={() => setShowInfoPanel(false)}
         onOpenProviderProfile={onOpenProviderProfile}
+        onOpenClientProfile={() => setShowClientProfileModal(true)}
         onOpenMissionDetail={onOpenMissionDetail}
         onRequestMissionQuote={onRequestMissionQuote}
         onToggleArchive={onToggleArchive}
@@ -810,24 +1067,33 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         onMarkAsRead={onMarkAsRead}
       />
 
-      {/* Aperçu photo agrandie */}
-      {previewImage?.previewUrl ? (
+      {/* Profil public d'un correspondant client (ou fallback public sans email ni téléphone) */}
+      <ChatClientProfileModal
+        isOpen={showClientProfileModal}
+        conversation={conversation}
+        onClose={() => setShowClientProfileModal(false)}
+        onToggleMute={onToggleMute}
+        onMarkAsRead={onMarkAsRead}
+      />
+
+      {/* Aperçu photo raster sûre agrandie */}
+      {previewImage && isSafePreviewableImageAttachment(previewImage) && previewImage.previewUrl ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={`Aperçu de ${previewImage.name}`}
           onClick={() => setPreviewImage(null)}
-          className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-[#151515]/85 p-4"
+          className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-[#171514]/88 p-4"
         >
           <div
-            className="relative max-h-[85dvh] max-w-2xl overflow-hidden rounded-2xl border border-[#FFFFFF]/20 bg-[#151515]"
+            className="relative max-h-[85dvh] max-w-2xl overflow-hidden rounded-2xl border border-[#FFFFFF]/20 bg-[#171514]"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setPreviewImage(null)}
               aria-label="Fermer l'aperçu"
-              className="absolute top-3 end-3 z-10 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#151515]/80 text-[#FFFFFF] hover:bg-[#FF7A00]"
+              className="absolute top-3 end-3 z-10 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#171514]/80 text-[#FFFFFF] hover:bg-[#f5780a] focus-visible:outline-[3px] focus-visible:outline-[#b85c17]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -836,9 +1102,9 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
               alt={previewImage.name}
               className="max-h-[76dvh] w-auto object-contain"
             />
-            <div className="flex items-center justify-between gap-3 bg-[#151515] px-4 py-2.5 text-[0.8125rem] text-[#FFFFFF]">
+            <div className="flex items-center justify-between gap-3 bg-[#171514] px-4 py-2.5 text-[13px] text-[#FFFFFF]">
               <span className="truncate font-semibold">{previewImage.name}</span>
-              <span className="shrink-0 text-[#B5B5B5]">{formatFileSize(previewImage.size)}</span>
+              <span className="shrink-0 text-[#d9cfc7]">{formatFileSize(previewImage.size)}</span>
             </div>
           </div>
         </div>

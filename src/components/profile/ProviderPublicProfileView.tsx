@@ -510,36 +510,52 @@ export const ProviderPublicProfileView: React.FC<
 
         {/* Lieu */}
         {data.locationLabel ? (
-          <p className="mt-1.5 inline-flex items-center justify-center gap-1.5 text-[0.875rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
+          <button
+            type="button"
+            onClick={() => setActionFeedback(`Zone d’intervention : ${data.locationLabel}`)}
+            className="mt-1.5 inline-flex cursor-pointer items-center justify-center gap-1.5 text-[0.875rem] font-medium text-[#6E6E6E] hover:text-[#FF7A00] dark:text-[#A3A3A3]"
+          >
             <MapPin
               className="h-3.5 w-3.5 shrink-0 text-[#FF7A00]"
               aria-hidden="true"
             />
             <span>{data.locationLabel}</span>
-          </p>
+          </button>
         ) : null}
 
         {/* 3. Abonnés, J’aime et Note avec espace généreux et sans lignes inutiles */}
         <div className="mt-7 grid w-full max-w-sm grid-cols-3 gap-3">
-          <div className="flex flex-col items-center">
+          <button
+            type="button"
+            onClick={() => setActionFeedback(`Abonnés : ${subscriberStatText}`)}
+            className="flex flex-col items-center cursor-pointer hover:opacity-80 transition-opacity"
+          >
             <span className="text-[1.25rem] font-extrabold leading-none tabular-nums text-[#151515] dark:text-[#FFFFFF]">
               {subscriberStatText}
             </span>
             <span className="mt-1.5 text-[0.75rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
               Abonnés
             </span>
-          </div>
+          </button>
 
-          <div className="flex flex-col items-center">
+          <button
+            type="button"
+            onClick={() => setActionFeedback(`Total J’aime : ${likesStatText}`)}
+            className="flex flex-col items-center cursor-pointer hover:opacity-80 transition-opacity"
+          >
             <span className="text-[1.25rem] font-extrabold leading-none tabular-nums text-[#151515] dark:text-[#FFFFFF]">
               {likesStatText}
             </span>
             <span className="mt-1.5 text-[0.75rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
               J’aime
             </span>
-          </div>
+          </button>
 
-          <div className="flex flex-col items-center">
+          <button
+            type="button"
+            onClick={() => setActionFeedback(`Note moyenne : ${noteStatText}`)}
+            className="flex flex-col items-center cursor-pointer hover:opacity-80 transition-opacity"
+          >
             <span className="inline-flex items-center gap-1 text-[1.25rem] font-extrabold leading-none tabular-nums text-[#151515] dark:text-[#FFFFFF]">
               {data.noteSummary.hasRating ? (
                 <Star
@@ -552,7 +568,7 @@ export const ProviderPublicProfileView: React.FC<
             <span className="mt-1.5 text-[0.75rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
               Note
             </span>
-          </div>
+          </button>
         </div>
 
         {/* Description et ancienneté discrète */}
@@ -563,9 +579,13 @@ export const ProviderPublicProfileView: React.FC<
         ) : null}
 
         {data.seniorityLabel ? (
-          <p className="mt-2.5 text-[0.75rem] font-medium text-[#8A8A88] dark:text-[#8E8E8C]">
+          <button
+            type="button"
+            onClick={() => setActionFeedback(data.seniorityLabel || '')}
+            className="mt-2.5 cursor-pointer text-[0.75rem] font-medium text-[#8A8A88] hover:text-[#FF7A00] dark:text-[#8E8E8C]"
+          >
             {data.seniorityLabel}
-          </p>
+          </button>
         ) : null}
 
         {data.isOwner ? (

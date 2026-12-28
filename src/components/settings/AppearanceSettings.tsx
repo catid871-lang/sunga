@@ -85,14 +85,21 @@ const PhonePreview: React.FC<PhonePreviewProps> = ({ variant }) => {
   );
 };
 
-export const AppearanceSettings: React.FC = () => {
-  const { isDark, setThemeMode } = useSungaTheme();
+export const AppearanceSettings: React.FC<{
+  onFeedback?: (message: string) => void;
+}> = ({ onFeedback }) => {
+  const { themeMode, isDark, setThemeMode } = useSungaTheme();
   const { t } = useSungaI18n();
 
   const options: ReadonlyArray<{ id: ThemeChoice; label: string }> = [
     { id: 'light', label: t.ui.lightShort },
     { id: 'dark', label: t.ui.darkShort },
   ];
+
+  const handleSelectTheme = async (mode: 'light' | 'dark' | 'system') => {
+    await setThemeMode(mode);
+    onFeedback?.('Appliqué sur cet appareil (non synchronisé au serveur)');
+  };
 
   return (
     <div className="mx-auto w-full max-w-[360px] pt-4">
@@ -102,15 +109,17 @@ export const AppearanceSettings: React.FC = () => {
         aria-label={t.appearance.title}
       >
         {options.map((option) => {
-          const isSelected = option.id === 'dark' ? isDark : !isDark;
+          const isSelected =
+            themeMode === option.id ||
+            (themeMode === 'system' && (option.id === 'dark' ? isDark : !isDark));
 
           return (
             <button
               key={option.id}
               type="button"
               role="radio"
-              aria-checked={isSelected}
-              onClick={() => void setThemeMode(option.id)}
+              aria-checked={themeMode === option.id}
+              onClick={() => void handleSelectTheme(option.id)}
               className="group flex cursor-pointer flex-col items-center focus:outline-none"
             >
               <div
@@ -134,7 +143,7 @@ export const AppearanceSettings: React.FC = () => {
               </span>
 
               <span className="mt-1 flex h-5 items-center justify-center">
-                {isSelected ? (
+                {themeMode === option.id ? (
                   <Check
                     className="h-4 w-4 text-[#FF7A00]"
                     strokeWidth={2.75}
@@ -145,6 +154,30 @@ export const AppearanceSettings: React.FC = () => {
             </button>
           );
         })}
+      </div>
+
+      <div className="mt-5">
+        <button
+          type="button"
+          role="radio"
+          aria-checked={themeMode === 'system'}
+          onClick={() => void handleSelectTheme('system')}
+          className={`flex min-h-[52px] w-full cursor-pointer items-center justify-between rounded-2xl px-4 py-3 text-start transition-colors ${
+            themeMode === 'system'
+              ? 'border-2 border-[#f5780a] bg-[#f6f2ee] text-[#171514] dark:bg-[#231e1b] dark:text-[#f8f1ea]'
+              : 'border border-[#e6e0da] bg-transparent text-[#171514] hover:bg-[#f6f2ee] dark:border-[#2e2824] dark:text-[#f8f1ea] dark:hover:bg-[#231e1b]'
+          }`}
+        >
+          <div>
+            <p className="text-[15px] font-semibold">{t.appearance.systemMode}</p>
+            <p className="text-[13px] text-[#766c64] dark:text-[#a89e95]">
+              {t.appearance.systemDesc}
+            </p>
+          </div>
+          {themeMode === 'system' ? (
+            <Check className="h-4 w-4 shrink-0 text-[#f5780a]" strokeWidth={2.75} aria-hidden="true" />
+          ) : null}
+        </button>
       </div>
     </div>
   );

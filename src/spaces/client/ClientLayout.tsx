@@ -9,6 +9,7 @@ import {
   ChatAttachment,
   ChatReplyPreview,
   MessageTranslationMap,
+  SendMessageInput,
   SungaGuardSendOutcome,
   SungaGuardSuspensionInfo,
 } from '../../chat';
@@ -29,11 +30,9 @@ import { WebProfileScreen } from '../../components/main/WebProfileScreen';
 import { WebProviderDetailModal } from '../../components/main/WebProviderDetailModal';
 import { WebSearchScreen } from '../../components/main/WebSearchScreen';
 import { WebSettingsScreen } from '../../components/main/WebSettingsScreen';
-import { NewMissionRequestModal } from '../../components/missions/MissionModals';
 import { WebBackgroundEffects } from '../../components/WebBackgroundEffects';
 import {
   AuthoritativeSpaceRole,
-  canCreateClientRequest,
   guardSpaceAccess,
 } from '../shared/roleAccess';
 import { ClientDashboard } from './ClientDashboard';
@@ -76,6 +75,10 @@ export interface ClientLayoutProps {
     replyTo?: ChatReplyPreview | null,
     rawFiles?: readonly File[],
     clientRequestId?: string,
+    sendOptions?: Pick<
+      SendMessageInput,
+      'signal' | 'onUploadProgress' | 'resumeUploads' | 'onUploadCheckpoint'
+    >,
   ) => Promise<SungaGuardSendOutcome | void> | SungaGuardSendOutcome | void;
   onMarkChatAsRead: (id: string) => void;
   onToggleArchive: (id: string, archived: boolean) => void;
@@ -86,7 +89,7 @@ export interface ClientLayoutProps {
   unreadChatCount: number;
   // Profile & Client reviews/favorites
   onUpdateProfile: (next: UserProfileState) => void;
-  onSignOut: () => void;
+  onSignOut: () => Promise<void> | void;
   onNavigateToLogin: () => void;
   onNavigateToRegister: () => void;
   favoriteProviderIds: readonly string[];
@@ -163,24 +166,15 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
   clientReviews,
   onAddClientReview,
   onStartDirectChatFromQr,
-  isMissionsOpen,
-  pendingOpenMissionId,
-  onOpenMissions,
   onCloseMissions,
-  onClearInitialMission,
-  clientParticipant,
-  pendingMissionsCount,
   selectedProvider,
   onSelectProvider,
-  missionRequestProvider,
-  onOpenMissionRequest,
-  onCreateMissionSubmit,
-  toastMessage,
-  onClearToast,
 }) => {
   const [clientSubView, setClientSubView] = useState<'none' | 'discover' | 'top_rated'>('none');
   const [discoverInitialMediaId, setDiscoverInitialMediaId] = useState<string | null>(null);
+  const [discoverInitialHashtag, setDiscoverInitialHashtag] = useState<string | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
+  const [pendingEditProfile, setPendingEditProfile] = useState(false);
 
   // Après connexion d'un visiteur depuis une vidéo, rouvrir automatiquement la même vidéo
   useEffect(() => {
@@ -223,7 +217,9 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
   const resolved = resolveClientRoute(activeRoute, role);
   const safeRoute = resolved.route;
   const isInActiveConversation = safeRoute === 'chat' && Boolean(activeConversationId);
-  const canCreateRequest = canCreateClientRequest(role);
+  const isChatList = safeRoute === 'chat' && !activeConversationId;
+  const isEdgeToEdgeProfile = safeRoute === 'profile' && role !== 'visitor';
+  const isEdgeToEdgeSettings = safeRoute === 'settings';
   const currentUserDisplayName =
     [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim() || 'Client SUNGA';
 
@@ -234,13 +230,17 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
       } text-[#151515] dark:text-[#FFFFFF] transition-colors`}
       dir={isRTL ? 'rtl' : 'ltr'}
     >
-      <WebBackgroundEffects />
+      {!isEdgeToEdgeSettings ? <WebBackgroundEffects /> : null}
 
       <main
         className={
           isInActiveConversation
             ? 'relative mx-auto w-full lg:py-4'
-            : 'relative mx-auto w-full max-w-5xl px-4 pt-3.5 sm:px-6 sm:pt-5'
+            : isEdgeToEdgeProfile || isEdgeToEdgeSettings
+              ? 'relative mx-auto w-full'
+              : isChatList
+                ? 'relative mx-auto w-full max-w-4xl pt-2 sm:px-6 sm:pt-5'
+                : 'relative mx-auto w-full max-w-5xl px-4 pt-3.5 sm:px-6 sm:pt-5'
         }
       >
         {lookupError ? (
@@ -259,14 +259,17 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
           </div>
         ) : null}
 
-        {safeRoute === 'home' && clientSubView === 'discover' ? (
+        {clientSubView === 'discover' ? (
           <DiscoverVideoFeed
             currentUserId={role === 'visitor' ? null : (profile.authUserId ?? null)}
             currentUserName={currentUserDisplayName}
             currentUserAvatarUrl={profile.avatarPublicUrl ?? null}
             initialMediaId={discoverInitialMediaId}
+            initialHashtag={discoverInitialHashtag}
+            mediaTypes={['video', 'photo']}
             onBack={() => {
               setDiscoverInitialMediaId(null);
+              setDiscoverInitialHashtag(null);
               setClientSubView('none');
             }}
             onOpenTopRated={() => setClientSubView('top_rated')}
@@ -275,14 +278,6 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             }
             onContactProvider={(providerId) =>
               void resolveAndRunProviderAction(providerId, (prov) => onStartChatWithProvider(prov))
-            }
-            onRequestService={
-              canCreateRequest
-                ? (providerId) =>
-                    void resolveAndRunProviderAction(providerId, (prov) =>
-                      onOpenMissionRequest(prov),
-                    )
-                : undefined
             }
             onRequireLogin={onNavigateToLogin}
           />
@@ -304,23 +299,31 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             userQuartier={profile.quartier}
             currentUserId={role === 'visitor' ? null : (profile.authUserId ?? null)}
             isVisitor={role === 'visitor'}
-            pendingRequestsCount={pendingMissionsCount}
             onSearchSubmit={onHomeSearch}
             onSelectProvider={(prov) => onSelectProvider(prov)}
             onContactProvider={(prov) => onStartChatWithProvider(prov)}
             onRequireLogin={onNavigateToLogin}
             onOpenSearch={() => onSelectRoute('search')}
-            onOpenMissions={() => onOpenMissions()}
-            onOpenDiscover={() => setClientSubView('discover')}
-            onOpenTopRated={() => setClientSubView('top_rated')}
+            onOpenDiscoveryMedia={(mediaId) => {
+              setDiscoverInitialHashtag(null);
+              setDiscoverInitialMediaId(mediaId);
+              setClientSubView('discover');
+            }}
           />
         ) : null}
 
-        {safeRoute === 'search' ? (
+        {safeRoute === 'search' && clientSubView !== 'discover' ? (
           <WebSearchScreen
             filters={searchFilters}
+            currentUserId={role === 'visitor' ? null : (profile.authUserId ?? null)}
             onChangeFilters={onChangeSearchFilters}
             onSelectProvider={(prov) => onSelectProvider(prov)}
+            onOpenDiscoveryMedia={(mediaId, hashtag) => {
+              setDiscoverInitialMediaId(mediaId);
+              setDiscoverInitialHashtag(hashtag ?? null);
+              setClientSubView('discover');
+            }}
+            onBack={() => onSelectRoute('home')}
           />
         ) : null}
 
@@ -366,11 +369,8 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             onDeleteConversation={onDeleteConversation}
             onToggleMute={onToggleMute}
             onStartChatWithProvider={onStartChatWithProvider}
+            onFindProvider={() => onSelectRoute('search')}
             onOpenProviderProfile={(prov) => onSelectProvider(prov)}
-            onOpenMissionDetail={(missionId) => onOpenMissions(missionId)}
-            onRequestMissionQuote={
-              canCreateRequest ? (prov) => onOpenMissionRequest(prov) : undefined
-            }
             onRequestSignedUrl={onRequestSignedUrl}
           />
         ) : null}
@@ -387,9 +387,10 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             onSignOutToLogin={onSignOut}
             onNavigateToLogin={onNavigateToLogin}
             onNavigateToRegister={onNavigateToRegister}
-            pendingMissionsCount={pendingMissionsCount}
-            onOpenMissions={() => onOpenMissions()}
-            onOpenMissionDetail={(missionId) => onOpenMissions(missionId)}
+            onBack={() => onSelectRoute('home')}
+            onOpenSettings={() => onSelectRoute('settings')}
+            initialEditOpen={pendingEditProfile}
+            onInitialEditConsumed={() => setPendingEditProfile(false)}
             favoriteProviderIds={favoriteProviderIds}
             onToggleFavoriteProvider={onToggleFavoriteProvider}
             onSelectProvider={(prov) => onSelectProvider(prov)}
@@ -403,39 +404,26 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
         {safeRoute === 'settings' ? (
           <WebSettingsScreen
             onBackToLogin={onSignOut}
-            isMissionsOpen={isMissionsOpen}
-            onOpenMissions={() => onOpenMissions()}
-            onCloseMissions={onCloseMissions}
-            initialMissionId={pendingOpenMissionId}
-            onClearInitialMission={onClearInitialMission}
-            clientParticipant={clientParticipant}
-            pendingMissionsCount={pendingMissionsCount}
+            profile={
+              role === 'visitor'
+                ? undefined
+                : { ...profile, isVisitor: false, accountType: 'client' }
+            }
+            onUpdateProfile={onUpdateProfile}
+            onOpenProfile={() => {
+              setPendingEditProfile(true);
+              onSelectRoute('profile');
+            }}
+            onOpenLogin={onNavigateToLogin}
+            onOpenRegister={onNavigateToRegister}
             lockedRole="client"
           />
         ) : null}
       </main>
 
-      {toastMessage ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed top-4 right-4 z-[70] flex max-w-sm items-center gap-2.5 rounded-2xl border border-[#FF7A00] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-4 py-3 text-[0.875rem] font-bold text-[#151515] dark:text-[#FFFFFF] shadow-xl"
-        >
-          <span className="flex-1">{toastMessage}</span>
-          <button
-            type="button"
-            onClick={onClearToast}
-            aria-label="Fermer la notification"
-            className="cursor-pointer rounded-lg px-2 py-0.5 text-[0.75rem] font-bold text-[#151515] dark:text-[#FFFFFF] hover:bg-[#FFF4EB] dark:hover:bg-[#241B14]"
-          >
-            OK
-          </button>
-        </div>
-      ) : null}
-
-      {!isInActiveConversation ? (
+      {!isInActiveConversation && clientSubView !== 'discover' ? (
         <ClientNavigation
-          activeRoute={safeRoute === 'settings' && isMissionsOpen ? null : safeRoute}
+          activeRoute={safeRoute}
           onSelectRoute={(next) => {
             if (next !== 'home') {
               setClientSubView('none');
@@ -446,9 +434,7 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             if (next !== 'chat') {
               onCloseConversation();
             }
-            if (next !== 'settings' || (safeRoute === 'settings' && isMissionsOpen)) {
-              onCloseMissions();
-            }
+            onCloseMissions();
             onSelectRoute(next);
           }}
           unreadChatCount={unreadChatCount}
@@ -461,14 +447,6 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
         onRequireLogin={onNavigateToLogin}
         onClose={() => onSelectProvider(null)}
         onStartChat={onStartChatWithProvider}
-        onRequestMission={
-          canCreateRequest
-            ? (provider) => {
-                onSelectProvider(null);
-                onOpenMissionRequest(provider);
-              }
-            : undefined
-        }
         isFavorite={
           selectedProvider
             ? favoriteProviderIds.includes(selectedProvider.id)
@@ -476,23 +454,6 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
         }
         onToggleFavorite={onToggleFavoriteProvider}
       />
-
-      {missionRequestProvider && canCreateRequest ? (
-        <NewMissionRequestModal
-          isOpen={true}
-          client={clientParticipant}
-          provider={{
-            id: missionRequestProvider.id,
-            fullName: missionRequestProvider.fullName,
-            initials: missionRequestProvider.initials,
-            commune: missionRequestProvider.commune,
-            quartier: missionRequestProvider.quartier,
-            profession: missionRequestProvider.profession,
-          }}
-          onClose={() => onOpenMissionRequest(null)}
-          onSubmit={onCreateMissionSubmit}
-        />
-      ) : null}
     </div>
   );
 };

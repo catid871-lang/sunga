@@ -1,88 +1,180 @@
 import { ChatAttachment, ChatAttachmentKind } from './chatTypes';
 
 export const CHAT_STORAGE_BUCKET = 'sunga-chat-files';
-export const MAX_CHAT_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 Mo en session locale
-export const MAX_REMOTE_CHAT_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 Mo (limite bucket privé sunga-chat-files)
+export const MAX_CHAT_FILE_SIZE_BYTES = 250 * 1024 * 1024; // 250 Mo
+export const MAX_REMOTE_CHAT_FILE_SIZE_BYTES = 250 * 1024 * 1024; // 250 Mo (limite bucket privé sunga-chat-files)
+export const CHAT_TUS_UPLOAD_THRESHOLD_BYTES = 6 * 1024 * 1024; // > 6 Mo : upload résumable TUS
+export const CHAT_TUS_CHUNK_SIZE_BYTES = 6 * 1024 * 1024; // Chunks 6 Mo conformes Supabase Storage TUS
 export const MAX_PERSISTED_DATA_URL_BYTES = 350 * 1024; // 350 Ko pour préserver le quota localStorage
 export const CHAT_SIGNED_URL_TTL_SECONDS = 3600; // 1 heure
 
-export const ALLOWED_CHAT_FILE_ACCEPT =
-  'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm,.pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.odt,.rtf';
-
 /**
- * Liste blanche stricte des types MIME acceptés pour l'upload distant
- * vers le bucket privé `sunga-chat-files` (exclut HTML, SVG, scripts et exécutables).
+ * Le bucket `sunga-chat-files` a `allowed_mime_types: null`.
+ * Aucune liste MIME restrictive n'est imposée côté frontend.
  */
-export const ALLOWED_REMOTE_CHAT_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'video/mp4',
-  'video/webm',
-  'video/quicktime',
-  'audio/mpeg',
-  'audio/mp3',
-  'audio/mp4',
-  'audio/x-m4a',
-  'audio/ogg',
-  'audio/wav',
-  'audio/webm',
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.oasis.opendocument.text',
-  'application/rtf',
-  'text/plain',
-  'text/csv',
+export const ALLOWED_CHAT_FILE_ACCEPT = '*/*';
+
+const RASTER_IMAGE_EXTENSIONS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'bmp',
+  'avif',
 ]);
 
-const FORBIDDEN_EXTENSIONS = new Set([
-  'exe',
-  'bat',
-  'cmd',
-  'sh',
-  'msi',
-  'dll',
-  'scr',
-  'vbs',
+const RASTER_IMAGE_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'image/gif',
+  'image/bmp',
+  'image/avif',
+]);
+
+const VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'm4v']);
+const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac']);
+const ARCHIVE_EXTENSIONS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'tgz']);
+const CODE_EXTENSIONS = new Set([
+  'html',
+  'htm',
+  'xhtml',
+  'svg',
+  'css',
+  'scss',
+  'less',
   'js',
   'mjs',
   'cjs',
+  'jsx',
   'ts',
+  'tsx',
+  'sql',
+  'json',
+  'xml',
+  'yaml',
+  'yml',
+  'sh',
+  'py',
+  'php',
+  'md',
+]);
+
+const ACTIVE_WEB_EXTENSIONS = new Set([
   'html',
   'htm',
+  'xhtml',
   'svg',
-  'php',
-  'py',
-  'ps1',
-  'jar',
+  'js',
+  'mjs',
+  'cjs',
 ]);
+
+const ACTIVE_WEB_MIME_TYPES = new Set([
+  'text/html',
+  'application/xhtml+xml',
+  'image/svg+xml',
+  'application/javascript',
+  'text/javascript',
+  'application/x-javascript',
+  'application/ecmascript',
+]);
+
+const EXTENSION_TO_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+  m4v: 'video/mp4',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  m4a: 'audio/mp4',
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  zip: 'application/zip',
+  rar: 'application/vnd.rar',
+  '7z': 'application/x-7z-compressed',
+  tar: 'application/x-tar',
+  gz: 'application/gzip',
+  html: 'text/html',
+  htm: 'text/html',
+  svg: 'image/svg+xml',
+  css: 'text/css',
+  js: 'application/javascript',
+  mjs: 'application/javascript',
+  cjs: 'application/javascript',
+  ts: 'text/typescript',
+  tsx: 'text/tsx',
+  sql: 'application/sql',
+  json: 'application/json',
+  xml: 'application/xml',
+  txt: 'text/plain',
+  csv: 'text/csv',
+};
 
 const SAFE_SEGMENT_PATTERN = /^[a-zA-Z0-9_-]{8,128}$/;
 
-function getFileExtension(fileName: string): string {
-  const parts = fileName.trim().toLowerCase().split('.');
-  return parts.length > 1 ? parts[parts.length - 1] : '';
+export function getFileExtension(fileName: string): string {
+  const cleanBase = fileName.trim().split(/[/\\]/).pop() ?? '';
+  const dotIdx = cleanBase.lastIndexOf('.');
+  if (dotIdx <= 0 || dotIdx === cleanBase.length - 1) return '';
+  return cleanBase.slice(dotIdx + 1).toLowerCase();
+}
+
+export function isExecutableOrActiveWebFile(mimeType: string, fileName: string): boolean {
+  const mime = mimeType.trim().toLowerCase().split(';')[0].trim();
+  const ext = getFileExtension(fileName);
+  return ACTIVE_WEB_EXTENSIONS.has(ext) || ACTIVE_WEB_MIME_TYPES.has(mime);
+}
+
+/**
+ * Pour l'upload vers Supabase Storage, les formats web actifs (.html, .svg, .js...)
+ * sont envoyés avec `Content-Type: application/octet-stream` afin qu'aucun navigateur
+ * ne les exécute s'ils sont consultés via URL signée, tout en conservant les octets
+ * strictement identiques (SHA-256 inchangé) et le nom original en métadonnées.
+ */
+export function resolveStorageUploadContentType(mimeType: string, fileName: string): string {
+  const cleanMime = mimeType.trim().toLowerCase().split(';')[0].trim();
+  if (isExecutableOrActiveWebFile(cleanMime, fileName)) {
+    return 'application/octet-stream';
+  }
+  if (cleanMime) return cleanMime;
+  const ext = getFileExtension(fileName);
+  const inferred = ext ? EXTENSION_TO_MIME[ext] : undefined;
+  if (inferred && !ACTIVE_WEB_MIME_TYPES.has(inferred)) {
+    return inferred;
+  }
+  return 'application/octet-stream';
 }
 
 export function classifyAttachmentKind(
   mimeType: string,
   fileName: string,
 ): ChatAttachmentKind {
-  const mime = mimeType.trim().toLowerCase();
+  const mime = mimeType.trim().toLowerCase().split(';')[0].trim();
   const ext = getFileExtension(fileName);
 
-  if (mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
+  // Sécurité : ne jamais traiter SVG ou HTML/JS comme image inline exécutable
+  if (isExecutableOrActiveWebFile(mime, fileName)) {
+    return 'code';
+  }
+  if (RASTER_IMAGE_EXTENSIONS.has(ext) || (RASTER_IMAGE_MIME_TYPES.has(mime) && !ext)) {
     return 'image';
   }
-  if (mime.startsWith('video/') || ['mp4', 'webm', 'mov', 'm4v'].includes(ext)) {
+  if (VIDEO_EXTENSIONS.has(ext) || mime.startsWith('video/')) {
     return 'video';
   }
-  if (mime.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'aac'].includes(ext)) {
+  if (AUDIO_EXTENSIONS.has(ext) || mime.startsWith('audio/')) {
     return 'audio';
   }
   if (mime === 'application/pdf' || ext === 'pdf') {
@@ -96,7 +188,54 @@ export function classifyAttachmentKind(
   ) {
     return 'word';
   }
+  if (
+    ARCHIVE_EXTENSIONS.has(ext) ||
+    mime === 'application/zip' ||
+    mime === 'application/x-zip-compressed' ||
+    mime === 'application/x-rar-compressed' ||
+    mime === 'application/vnd.rar' ||
+    mime === 'application/x-7z-compressed' ||
+    mime === 'application/gzip'
+  ) {
+    return 'archive';
+  }
+  if (
+    CODE_EXTENSIONS.has(ext) ||
+    mime === 'text/css' ||
+    mime === 'application/sql' ||
+    mime === 'application/x-sql' ||
+    mime === 'text/x-sql' ||
+    mime === 'application/json'
+  ) {
+    return 'code';
+  }
   return 'file';
+}
+
+export function isSafePreviewableImageAttachment(
+  attachment: Pick<ChatAttachment, 'kind' | 'mimeType' | 'name'>,
+): boolean {
+  if (attachment.kind !== 'image') return false;
+  if (isExecutableOrActiveWebFile(attachment.mimeType, attachment.name)) {
+    return false;
+  }
+  const ext = getFileExtension(attachment.name);
+  const mime = attachment.mimeType.trim().toLowerCase().split(';')[0].trim();
+  if (ext && !RASTER_IMAGE_EXTENSIONS.has(ext)) return false;
+  if (mime && mime.startsWith('image/') && !RASTER_IMAGE_MIME_TYPES.has(mime)) return false;
+  return true;
+}
+
+export function isSafePreviewableVideoAttachment(
+  attachment: Pick<ChatAttachment, 'kind' | 'mimeType' | 'name'>,
+): boolean {
+  if (attachment.kind !== 'video') return false;
+  if (isExecutableOrActiveWebFile(attachment.mimeType, attachment.name)) {
+    return false;
+  }
+  const ext = getFileExtension(attachment.name);
+  const mime = attachment.mimeType.trim().toLowerCase().split(';')[0].trim();
+  return VIDEO_EXTENSIONS.has(ext) || mime.startsWith('video/');
 }
 
 export function validateChatFileSelection(file: {
@@ -104,46 +243,47 @@ export function validateChatFileSelection(file: {
   size: number;
   type: string;
 }): { valid: boolean; error?: string } {
-  const ext = getFileExtension(file.name);
-  if (FORBIDDEN_EXTENSIONS.has(ext)) {
+  const trimmedName = file.name.trim();
+  if (!trimmedName || file.name.includes('\0')) {
     return {
       valid: false,
-      error: `Format non autorisé pour « ${file.name} ».`,
+      error: 'Nom de fichier invalide.',
     };
   }
-  if (file.size <= 0) {
+  if (!Number.isFinite(file.size) || file.size <= 0) {
     return {
       valid: false,
-      error: `Le fichier « ${file.name} » est vide.`,
+      error: `Le fichier « ${trimmedName} » est vide.`,
     };
   }
   if (file.size > MAX_CHAT_FILE_SIZE_BYTES) {
     return {
       valid: false,
-      error: `Le fichier « ${file.name} » dépasse 25 Mo.`,
+      error: `Le fichier « ${trimmedName} » dépasse la limite de 250 Mo.`,
     };
   }
   return { valid: true };
 }
 
 /**
- * Validation stricte avant upload vers le bucket privé `sunga-chat-files` (limite 50 Mo).
+ * Validation avant upload vers le bucket privé `sunga-chat-files` :
+ * - Bucket configuré avec `allowed_mime_types: null` (aucune liste MIME restrictive)
+ * - Taille max : 250 Mo
+ * - Formats courants, professionnels, archives, code et fichiers inconnus acceptés.
  */
 export function validateRemoteChatFile(file: {
   name: string;
   size: number;
   type: string;
-}): { valid: boolean; normalizedMimeType?: string; error?: string } {
+}): {
+  valid: boolean;
+  normalizedMimeType?: string;
+  uploadContentType?: string;
+  error?: string;
+} {
   const trimmedName = file.name.trim();
-  if (!trimmedName) {
-    return { valid: false, error: 'Nom de fichier manquant.' };
-  }
-  const ext = getFileExtension(trimmedName);
-  if (FORBIDDEN_EXTENSIONS.has(ext)) {
-    return {
-      valid: false,
-      error: `Format interdit pour « ${trimmedName} ».`,
-    };
+  if (!trimmedName || file.name.includes('\0')) {
+    return { valid: false, error: 'Nom de fichier invalide ou manquant.' };
   }
   if (!Number.isFinite(file.size) || file.size <= 0) {
     return {
@@ -154,19 +294,26 @@ export function validateRemoteChatFile(file: {
   if (file.size > MAX_REMOTE_CHAT_FILE_SIZE_BYTES) {
     return {
       valid: false,
-      error: `Le fichier « ${trimmedName} » dépasse la limite de 50 Mo.`,
+      error: `Le fichier « ${trimmedName} » dépasse la limite de 250 Mo.`,
     };
   }
-  const mime = file.type.trim().toLowerCase();
-  if (!mime || !ALLOWED_REMOTE_CHAT_MIME_TYPES.has(mime)) {
-    return {
-      valid: false,
-      error: `Type MIME non autorisé (${mime || 'inconnu'}) pour « ${trimmedName} ».`,
-    };
-  }
-  return { valid: true, normalizedMimeType: mime };
+  const rawMime = file.type.trim().toLowerCase().split(';')[0].trim();
+  const ext = getFileExtension(trimmedName);
+  const normalizedMimeType =
+    rawMime || (ext ? EXTENSION_TO_MIME[ext] : undefined) || 'application/octet-stream';
+  const uploadContentType = resolveStorageUploadContentType(normalizedMimeType, trimmedName);
+
+  return {
+    valid: true,
+    normalizedMimeType,
+    uploadContentType,
+  };
 }
 
+/**
+ * Génère un nom de stockage sûr ASCII sans traversée de répertoire
+ * tout en conservant le nom exact d'origine dans `message_attachments.file_name`.
+ */
 export function sanitizeChatStorageFileName(fileName: string): string {
   const base = fileName.trim().split(/[/\\]/).pop() ?? 'fichier';
   const dotIdx = base.lastIndexOf('.');
@@ -186,9 +333,6 @@ export function sanitizeChatStorageFileName(fileName: string): string {
     .replace(/[^a-z0-9]/g, '')
     .slice(0, 12);
 
-  if (cleanExt && FORBIDDEN_EXTENSIONS.has(cleanExt)) {
-    return `${cleanStem}.bin`;
-  }
   return cleanExt ? `${cleanStem}.${cleanExt}` : cleanStem;
 }
 
@@ -224,7 +368,8 @@ export function isForbiddenChatPublicUrl(value: string): boolean {
   return (
     lower.includes(`/storage/v1/object/public/${CHAT_STORAGE_BUCKET}`) ||
     lower.includes('javascript:') ||
-    lower.includes('data:text/html')
+    lower.includes('data:text/html') ||
+    lower.includes('data:image/svg+xml')
   );
 }
 
@@ -279,9 +424,13 @@ export function getAttachmentKindLabel(kind: ChatAttachmentKind): string {
     case 'pdf':
       return 'PDF';
     case 'word':
-      return 'Document Word';
+      return 'Document';
     case 'audio':
       return 'Audio';
+    case 'archive':
+      return 'Archive';
+    case 'code':
+      return 'Code';
     case 'file':
     default:
       return 'Fichier';
@@ -305,8 +454,9 @@ function readFileAsDataUrl(file: File): Promise<string | undefined> {
 
 /**
  * Prépare localement une pièce jointe sélectionnée par l'utilisateur :
- * - Lecture en Data URL persistable si <= 350 Ko
- * - Sinon URL locale de session via URL.createObjectURL (sans prétendre à une sauvegarde distante)
+ * - Aucun aperçu exécutable pour HTML, SVG, JS, ZIP ou fichiers binaires inconnus
+ * - Aperçu sûr uniquement pour photos raster, vidéos et audios compatibles
+ * - Data URL persistable <= 350 Ko ou URL locale légère sans charger 250 Mo en RAM.
  */
 export async function prepareLocalAttachment(
   file: File,
@@ -316,18 +466,26 @@ export async function prepareLocalAttachment(
     return { error: check.error };
   }
 
-  const kind = classifyAttachmentKind(file.type, file.name);
+  const normalizedMime = file.type.trim().toLowerCase() || 'application/octet-stream';
+  const kind = classifyAttachmentKind(normalizedMime, file.name);
+  const canGenerateSafeMediaPreview =
+    (kind === 'image' && !isExecutableOrActiveWebFile(normalizedMime, file.name)) ||
+    kind === 'video' ||
+    kind === 'audio';
+
   let previewUrl: string | undefined;
   let persistedLocally = false;
 
-  if (file.size <= MAX_PERSISTED_DATA_URL_BYTES) {
-    previewUrl = await readFileAsDataUrl(file);
-    persistedLocally = Boolean(previewUrl);
-  }
+  if (canGenerateSafeMediaPreview) {
+    if (file.size <= MAX_PERSISTED_DATA_URL_BYTES) {
+      previewUrl = await readFileAsDataUrl(file);
+      persistedLocally = Boolean(previewUrl);
+    }
 
-  if (!previewUrl && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-    previewUrl = URL.createObjectURL(file);
-    persistedLocally = false;
+    if (!previewUrl && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      previewUrl = URL.createObjectURL(file);
+      persistedLocally = false;
+    }
   }
 
   return {
@@ -335,7 +493,7 @@ export async function prepareLocalAttachment(
       id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       name: file.name,
       size: file.size,
-      mimeType: file.type || 'application/octet-stream',
+      mimeType: normalizedMime,
       kind,
       previewUrl,
       persistedLocally,

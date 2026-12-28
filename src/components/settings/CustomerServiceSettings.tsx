@@ -395,14 +395,14 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
       </section>
 
       {/* Bouton orange fixe « Nous contacter » au-dessus de la navigation */}
-      <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 bg-[#FFFFFF]/95 px-4 pt-2 pb-3 font-['Manrope',sans-serif] backdrop-blur-sm dark:bg-[#151515]/95">
-        <div className="mx-auto max-w-4xl">
+      <div className="fixed inset-x-0 bottom-[calc(4.4rem+env(safe-area-inset-bottom))] z-30 bg-[#FFFFFF]/95 px-4 pt-2 pb-2.5 font-['Figtree',sans-serif] backdrop-blur-sm dark:bg-[#141110]/95">
+        <div className="mx-auto max-w-[480px]">
           <button
             type="button"
             onClick={() => setShowContactScreen(true)}
-            className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-[#FF7A00] px-4 text-[15px] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] active:bg-[#D96500] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+            className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-[#f5780a] px-4 text-[15px] font-extrabold text-[#171514] transition-opacity hover:opacity-95 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5780a]"
           >
-            <SupportHeadsetIcon className="h-5 w-5 shrink-0 text-[#FFFFFF]" />
+            <SupportHeadsetIcon className="h-5 w-5 shrink-0 text-[#171514]" />
             <span>{t.ui.supportContactUs}</span>
           </button>
         </div>

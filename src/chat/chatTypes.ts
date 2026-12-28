@@ -1,10 +1,20 @@
-export type ChatAttachmentKind = 'image' | 'video' | 'pdf' | 'word' | 'audio' | 'file';
+export type ChatAttachmentKind =
+  | 'image'
+  | 'video'
+  | 'pdf'
+  | 'word'
+  | 'audio'
+  | 'archive'
+  | 'code'
+  | 'file';
 
 export type ChatAttachmentUploadStatus =
   | 'local_only'
   | 'pending_upload'
+  | 'uploading'
   | 'uploaded'
-  | 'failed';
+  | 'failed'
+  | 'cancelled';
 
 export type ChatAttachmentValidationStatus =
   | 'pending_scan'
@@ -28,6 +38,10 @@ export interface ChatAttachment {
   signedUrl?: string;
   signedUrlExpiresAt?: string;
   uploadStatus?: ChatAttachmentUploadStatus;
+  uploadProgress?: number;
+  uploadedBytes?: number;
+  errorMessage?: string;
+  tusUploadUrl?: string | null;
   /** Préparation future pour le pipeline OCR/modération backend (non actif côté client). */
   validationStatus?: ChatAttachmentValidationStatus;
   createdAt?: string;
@@ -141,6 +155,7 @@ export interface SupabaseChatUserSummary {
   fullName: string;
   initials: string;
   roleLabel: string;
+  accountType?: 'client' | 'provider' | null;
   locationLabel?: string;
   avatarUrl?: string;
   isVerified: boolean;
@@ -155,6 +170,7 @@ export type ChatOperationErrorCode =
   | 'NOT_FOUND'
   | 'MODE_MISMATCH'
   | 'UPLOAD_FAILED'
+  | 'CANCELLED'
   | 'ATTACHMENT_METADATA_FAILED'
   | 'ATTACHMENTS_TEMPORARILY_DISABLED'
   | 'GUARD_BLOCKED'
@@ -209,6 +225,30 @@ export interface CreateDirectConversationInput {
   otherUserId: string;
 }
 
+export interface ChatAttachmentUploadProgress {
+  clientRequestId: string;
+  fileIndex: number;
+  fileName: string;
+  totalFiles: number;
+  loadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  status: 'uploading' | 'uploaded' | 'failed' | 'cancelled';
+  objectPath?: string;
+  tusUploadUrl?: string | null;
+  errorMessage?: string;
+}
+
+export interface ChatStagedUploadResumeEntry {
+  objectPath: string;
+  tusUploadUrl?: string | null;
+  uploaded: boolean;
+  fileName: string;
+  mimeType: string;
+  uploadContentType?: string;
+  sizeBytes: number;
+}
+
 export interface SendMessageInput {
   conversationId: string;
   senderId: string;
@@ -219,6 +259,10 @@ export interface SendMessageInput {
   replyPreview?: ChatReplyPreview | null;
   files?: readonly File[];
   localAttachments?: readonly ChatAttachment[];
+  signal?: AbortSignal;
+  onUploadProgress?: (progress: ChatAttachmentUploadProgress) => void;
+  resumeUploads?: Record<number, ChatStagedUploadResumeEntry>;
+  onUploadCheckpoint?: (fileIndex: number, entry: ChatStagedUploadResumeEntry) => void;
 }
 
 export interface LoadMessageTranslationsInput {

@@ -32,6 +32,7 @@ export interface ProviderMediaRecord {
   /** Colonne réelle confirmée `is_approved` dans `public.provider_media`. */
   isApproved: boolean;
   moderationStatus: MediaModerationStatus;
+  hashtags?: string[];
   createdAt: string;
   updatedAt: string;
   stats: ProviderMediaEngagementStats;

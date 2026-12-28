@@ -451,15 +451,15 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
       </form>
 
       {/* Bouton principal unique fixé au-dessus de la navigation */}
-      <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 bg-[#FFFFFF]/95 px-4 pt-2 pb-3 font-['Manrope',sans-serif] backdrop-blur-sm dark:bg-[#151515]/95">
-        <div className="mx-auto max-w-4xl">
-          <p className="mb-2 text-center text-[12px] text-[#7A7A7A] dark:text-[#9A9A9A]">
+      <div className="fixed inset-x-0 bottom-[calc(4.4rem+env(safe-area-inset-bottom))] z-30 bg-[#FFFFFF]/95 px-4 pt-2 pb-2.5 font-['Figtree',sans-serif] backdrop-blur-sm dark:bg-[#141110]/95">
+        <div className="mx-auto max-w-[480px]">
+          <p className="mb-2 text-center text-[12px] text-[#766c64] dark:text-[#a89e95]">
             {t.ui.savedLocallyNotice}
           </p>
           <button
             type="submit"
             form="sunga-report-form"
-            className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl bg-[#FF7A00] px-4 text-[15px] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00] active:bg-[#D96500] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+            className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl bg-[#f5780a] px-4 text-[15px] font-extrabold text-[#171514] transition-opacity hover:opacity-95 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5780a]"
           >
             {t.common.save}
           </button>

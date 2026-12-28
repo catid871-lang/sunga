@@ -218,7 +218,7 @@ export function formatIsoToShortTime(iso: string | null | undefined): string {
 export function formatDeliveryStatusLabel(status?: ChatDeliveryStatus): string {
   switch (status) {
     case 'sending':
-      return 'Envoi en cours…';
+      return 'Envoi…';
     case 'sent_local':
       return 'Envoyé (local)';
     case 'read_local':
@@ -228,10 +228,77 @@ export function formatDeliveryStatusLabel(status?: ChatDeliveryStatus): string {
     case 'read_by_peer':
       return 'Lu';
     case 'failed':
-      return 'Échec d’envoi';
+      return 'Échec · Réessayer';
     default:
       return '';
   }
+}
+
+/**
+ * Retourne true UNIQUEMENT quand le serveur a confirmé la lecture par l'interlocuteur
+ * via `conversation_members.last_read_at >= message.created_at`.
+ */
+export function shouldShowConfirmedReadReceipt(status?: ChatDeliveryStatus): boolean {
+  return status === 'read_by_peer';
+}
+
+export interface ConversationListOutboundStatus {
+  label: string;
+  tone: 'muted' | 'read' | 'failed';
+}
+
+/**
+ * Retourne le statut d'envoi concis à afficher avant l'aperçu du dernier message
+ * lorsque le dernier message de la conversation a été envoyé par l'utilisateur courant.
+ */
+export function getConversationListOutboundStatus(
+  conversation: Pick<DemoConversation, 'messages'>,
+): ConversationListOutboundStatus | null {
+  const lastMsg = conversation.messages[conversation.messages.length - 1];
+  if (!lastMsg || lastMsg.sender !== 'me') {
+    return null;
+  }
+  switch (lastMsg.deliveryStatus) {
+    case 'sending':
+      return { label: 'Envoi…', tone: 'muted' };
+    case 'read_by_peer':
+      return { label: 'Lu', tone: 'read' };
+    case 'failed':
+      return { label: 'Échec', tone: 'failed' };
+    case 'sent_server':
+    case 'sent_local':
+    case 'read_local':
+    default:
+      return { label: 'Envoyé', tone: 'muted' };
+  }
+}
+
+/**
+ * Formate proprement le rôle affiché dans l'en-tête et la liste des discussions
+ * (ex. "Prestataire SUNGA" -> "Prestataire", "Client SUNGA" -> "Client").
+ */
+export function formatParticipantRoleLabel(role?: string | null): string {
+  const trimmed = (role ?? '').trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  if (lower === 'prestataire sunga' || lower === 'provider') return 'Prestataire';
+  if (lower === 'client sunga' || lower === 'client') return 'Client';
+  return trimmed;
+}
+
+/**
+ * Formate l'heure concise affichée dans la ligne <time> d'une bulle.
+ */
+export function formatMessageBubbleTime(
+  message: Pick<ChatMessage, 'timestamp' | 'createdAt'>,
+): string {
+  if (message.createdAt) {
+    const date = new Date(message.createdAt);
+    if (!Number.isNaN(date.getTime())) {
+      return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+    }
+  }
+  return message.timestamp ?? '';
 }
 
 export function normalizeChatPageLimit(limit?: number): number {
@@ -240,3 +307,15 @@ export function normalizeChatPageLimit(limit?: number): number {
   }
   return Math.min(Math.floor(limit), MAX_CHAT_PAGE_SIZE);
 }
+
+export function isUnresolvedParticipantPlaceholder(name?: string | null): boolean {
+  const trimmed = (name ?? '').trim().toLowerCase();
+  return (
+    !trimmed ||
+    trimmed === 'utilisateur sunga' ||
+    trimmed === 'contact' ||
+    trimmed === 'client' ||
+    trimmed === 'prestataire'
+  );
+}
+
