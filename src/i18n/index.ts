@@ -9,77 +9,28 @@ import React, {
 } from 'react';
 import { loadSavedLanguageRaw, saveLanguage } from '../utils/settingsPreferences';
 import {
+  SUNGA_TRANSLATION_RESOURCES,
+  getActiveSungaLanguage,
+  setActiveSungaLanguage,
+  getSungaTranslations,
+  translateSunga,
+} from './i18nClient';
+import { SUNGA_LANGUAGES, LanguageMeta, getLanguageMeta, normalizeLanguageCode } from './languages';
+import { SungaTranslations } from './types';
+import {
   formatCurrencyCDF,
   formatDateLocale,
   formatNumberLocale,
   formatRelativeTimeLocale,
   formatTimeLocale,
 } from './formatters';
-import {
-  getLanguageMeta,
-  LanguageMeta,
-  normalizeLanguageCode,
-  SUNGA_LANGUAGES,
-} from './languages';
-import { fr } from './locales/fr';
-import { kg } from './locales/kg';
-import { ln } from './locales/ln';
-import { lua } from './locales/lua';
-import { sw } from './locales/sw';
-import { en } from './locales/en';
-import { de, es, it, nl, pt } from './locales/intlEuropeA';
-import { bn, hi, ja, ko, zhHans } from './locales/intlAsia';
-import { ar, id, ru, tr, ur } from './locales/intlRtlAndEast';
-import { el, fil, pl, ro } from './locales/intlEuropeB';
-import { enExt, frExt, kgExt, lnExt, luaExt, swExt } from './locales/extCongoleseEn';
-import { deExt, esExt, itExt, nlExt, ptExt, trExt } from './locales/extIntlA';
-import { bnExt, filExt, hiExt, idExt, jaExt, koExt, zhHansExt } from './locales/extIntlB';
-import { arExt, elExt, plExt, roExt, ruExt, urExt } from './locales/extIntlC';
-import { SungaBaseTranslations, SungaTranslations, SungaUiExtension } from './types';
 
+export * from './i18nClient';
 export * from './languages';
 export * from './types';
 export * from './formatters';
 
-function composeLocale(
-  base: SungaBaseTranslations,
-  ext: SungaUiExtension,
-): SungaTranslations {
-  return { ...base, ...ext };
-}
-
-export const SUNGA_TRANSLATION_RESOURCES: Record<string, SungaTranslations> = {
-  fr: composeLocale(fr, frExt),
-  ln: composeLocale(ln, lnExt),
-  kg: composeLocale(kg, kgExt),
-  sw: composeLocale(sw, swExt),
-  lua: composeLocale(lua, luaExt),
-  en: composeLocale(en, enExt),
-  es: composeLocale(es, esExt),
-  de: composeLocale(de, deExt),
-  pt: composeLocale(pt, ptExt),
-  it: composeLocale(it, itExt),
-  nl: composeLocale(nl, nlExt),
-  'zh-Hans': composeLocale(zhHans, zhHansExt),
-  ja: composeLocale(ja, jaExt),
-  ko: composeLocale(ko, koExt),
-  hi: composeLocale(hi, hiExt),
-  bn: composeLocale(bn, bnExt),
-  ur: composeLocale(ur, urExt),
-  ar: composeLocale(ar, arExt),
-  tr: composeLocale(tr, trExt),
-  ru: composeLocale(ru, ruExt),
-  id: composeLocale(id, idExt),
-  fil: composeLocale(fil, filExt),
-  ro: composeLocale(ro, roExt),
-  pl: composeLocale(pl, plExt),
-  el: composeLocale(el, elExt),
-};
-
 export interface SetLanguageOptions {
-  /**
-   * Utilisé lors de l'hydratation depuis Supabase afin d'éviter un UPDATE redondant.
-   */
   skipRemoteSync?: boolean;
 }
 
@@ -128,31 +79,19 @@ const I18nContext = createContext<I18nContextValue>({
   formatRelativeTime: (input, nowMs) => formatRelativeTimeLocale(input, 'fr', nowMs),
 });
 
-function detectInitialLanguage(): string {
-  if (typeof navigator !== 'undefined' && navigator.language) {
-    const normalized = normalizeLanguageCode(navigator.language);
-    if (SUNGA_TRANSLATION_RESOURCES[normalized]) {
-      return normalized;
-    }
-  }
-  return 'fr';
-}
-
 export const SungaI18nProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [language, setLanguageState] = useState<string>('fr');
+  const [language, setLanguageState] = useState<string>(() => getActiveSungaLanguage());
   const remoteSyncRef = useRef<RemoteLanguageSyncHandler | null>(null);
 
   useEffect(() => {
     let mounted = true;
     loadSavedLanguageRaw().then((saved) => {
       if (!mounted) return;
-      if (saved && SUNGA_TRANSLATION_RESOURCES[saved]) {
-        setLanguageState(saved);
-      } else {
-        const detected = detectInitialLanguage();
-        setLanguageState(detected);
+      if (saved) {
+        const resolved = setActiveSungaLanguage(saved);
+        setLanguageState(resolved);
       }
     });
     return () => {
@@ -161,10 +100,7 @@ export const SungaI18nProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const meta = useMemo(() => getLanguageMeta(language), [language]);
-
-  const t = useMemo(() => {
-    return SUNGA_TRANSLATION_RESOURCES[language] || DEFAULT_FR;
-  }, [language]);
+  const t = useMemo(() => getSungaTranslations(language), [language]);
 
   const registerRemoteSyncHandler = useCallback(
     (handler: RemoteLanguageSyncHandler | null) => {
@@ -178,22 +114,12 @@ export const SungaI18nProvider: React.FC<{ children: React.ReactNode }> = ({
       nextCode: string,
       options?: SetLanguageOptions,
     ): Promise<LanguageSyncOutcome> => {
-      const normalized = SUNGA_TRANSLATION_RESOURCES[nextCode]
-        ? nextCode
-        : normalizeLanguageCode(nextCode);
-      if (!SUNGA_TRANSLATION_RESOURCES[normalized]) {
-        console.warn(`[i18n] Langue non supportée: ${nextCode}`);
-        return {
-          savedLocally: false,
-          syncedToServer: false,
-          error: 'unsupported_language',
-        };
-      }
-      setLanguageState(normalized);
-      await saveLanguage(normalized);
+      const resolved = setActiveSungaLanguage(nextCode);
+      setLanguageState(resolved);
+      await saveLanguage(resolved);
       if (!options?.skipRemoteSync && remoteSyncRef.current) {
         try {
-          const remoteResult = await remoteSyncRef.current(normalized);
+          const remoteResult = await remoteSyncRef.current(resolved);
           if (remoteResult && typeof remoteResult === 'object') {
             return {
               savedLocally: true,
@@ -216,7 +142,6 @@ export const SungaI18nProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const isRTL = meta.isRTL;
 
-  // Appliquer immédiatement la direction et la langue sur la racine HTML
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.dir = isRTL ? 'rtl' : 'ltr';

@@ -7,17 +7,18 @@ import {
   ProviderPromotion,
   ServiceCategoryId,
 } from '../../data/sungaMockData';
-import { fetchActiveProvidersResult } from '../../services/providerService';
-import { fetchActivePromotionsResult } from '../../services/promotionService';
+import {
+  fetchActiveProvidersWithCache,
+  fetchActivePromotionsWithCache,
+  fetchDiscoverVideoFeedWithCache,
+  readCachedDiscoverFeed,
+} from '../../offline/offlineReadCache';
 import { getActivePromotedShowcase } from '../../utils/sungaLogic';
 import {
   getDiscoveryTileAspectClass,
   splitIntoDiscoveryColumns,
 } from '../../utils/discoverySearchUtils';
-import {
-  DiscoverFeedItem,
-  fetchDiscoverVideoFeed,
-} from '../../video';
+import { DiscoverFeedItem } from '../../video';
 import {
   FullscreenVideoTarget,
   WebFullscreenVideoModal,
@@ -26,6 +27,7 @@ import { WebShowcaseCard } from './WebShowcaseCard';
 import { SungaLoadBoundary } from '../SungaLoader';
 import { EditorialHomeZone } from '../editorial/EditorialHomeZone';
 import { EditorialItem } from '../../services/editorialService';
+import { NotificationBellButton } from '../../notifications';
 
 interface WebHomeScreenProps {
   firstName?: string;
@@ -35,6 +37,8 @@ interface WebHomeScreenProps {
   onSearchSubmit?: (query: string, categoryId?: ServiceCategoryId) => void;
   onExploreSearch?: () => void;
   onOpenDiscoveryMedia?: (mediaId: string) => void;
+  onOpenNotifications?: () => void;
+  unreadNotificationsCount?: number;
   onSelectProvider: (provider: DemoProvider) => void;
   onContactProvider?: (provider: DemoProvider) => void;
   onRequireLogin?: () => void;
@@ -139,6 +143,8 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
   onSearchSubmit,
   onExploreSearch,
   onOpenDiscoveryMedia,
+  onOpenNotifications,
+  unreadNotificationsCount = 0,
   onSelectProvider,
   onContactProvider,
   onRequireLogin,
@@ -162,35 +168,59 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const loadInitialHomeData = useCallback(async () => {
-    setIsLoadingDiscovery(true);
+    const cachedFeed = await readCachedDiscoverFeed({
+      offset: 0,
+      limit: DISCOVERY_PAGE_SIZE,
+      currentUserId,
+      mediaTypes: ['video', 'photo'],
+    });
+    if (cachedFeed && cachedFeed.items.length > 0) {
+      setDiscoveryItems(cachedFeed.items);
+      setHasMoreDiscovery(cachedFeed.hasMore);
+      setIsLoadingDiscovery(false);
+    } else {
+      setIsLoadingDiscovery(true);
+    }
     setDiscoveryError(null);
     try {
       const [feedRes, provRes, promoRes] = await Promise.all([
-        fetchDiscoverVideoFeed({
+        fetchDiscoverVideoFeedWithCache({
           offset: 0,
           limit: DISCOVERY_PAGE_SIZE,
           currentUserId,
           mediaTypes: ['video', 'photo'],
         }),
-        fetchActiveProvidersResult().catch(() => ({ providers: [] as DemoProvider[], error: null })),
-        fetchActivePromotionsResult().catch(() => ({ promotions: [] as ProviderPromotion[], error: null })),
+        fetchActiveProvidersWithCache(currentUserId).catch(() => ({
+          providers: [] as DemoProvider[],
+          error: null,
+          fromCache: false,
+        })),
+        fetchActivePromotionsWithCache(currentUserId).catch(() => ({
+          promotions: [] as ProviderPromotion[],
+          error: null,
+          fromCache: false,
+        })),
       ]);
 
       setProviders(provRes.providers);
       setPromotions(promoRes.promotions);
 
       if (!feedRes.success || !feedRes.data) {
-        setDiscoveryItems([]);
-        setHasMoreDiscovery(false);
-        setDiscoveryError(feedRes.error || t.ui.homeLoadError);
+        if (!cachedFeed || cachedFeed.items.length === 0) {
+          setDiscoveryItems([]);
+          setHasMoreDiscovery(false);
+          setDiscoveryError(feedRes.error || t.ui.homeLoadError);
+        }
       } else {
         setDiscoveryItems(feedRes.data.items);
         setHasMoreDiscovery(feedRes.data.hasMore);
       }
     } catch {
-      setDiscoveryItems([]);
-      setHasMoreDiscovery(false);
-      setDiscoveryError(t.ui.homeLoadError);
+      if (!cachedFeed || cachedFeed.items.length === 0) {
+        setDiscoveryItems([]);
+        setHasMoreDiscovery(false);
+        setDiscoveryError(t.ui.homeLoadError);
+      }
     } finally {
       setIsLoadingDiscovery(false);
     }
@@ -199,35 +229,60 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
   useEffect(() => {
     let active = true;
     const run = async () => {
-      setIsLoadingDiscovery(true);
+      const cachedFeed = await readCachedDiscoverFeed({
+        offset: 0,
+        limit: DISCOVERY_PAGE_SIZE,
+        currentUserId,
+        mediaTypes: ['video', 'photo'],
+      });
+      if (!active) return;
+      if (cachedFeed && cachedFeed.items.length > 0) {
+        setDiscoveryItems(cachedFeed.items);
+        setHasMoreDiscovery(cachedFeed.hasMore);
+        setIsLoadingDiscovery(false);
+      } else {
+        setIsLoadingDiscovery(true);
+      }
       setDiscoveryError(null);
       try {
         const [feedRes, provRes, promoRes] = await Promise.all([
-          fetchDiscoverVideoFeed({
+          fetchDiscoverVideoFeedWithCache({
             offset: 0,
             limit: DISCOVERY_PAGE_SIZE,
             currentUserId,
             mediaTypes: ['video', 'photo'],
           }),
-          fetchActiveProvidersResult().catch(() => ({ providers: [] as DemoProvider[], error: null })),
-          fetchActivePromotionsResult().catch(() => ({ promotions: [] as ProviderPromotion[], error: null })),
+          fetchActiveProvidersWithCache(currentUserId).catch(() => ({
+            providers: [] as DemoProvider[],
+            error: null,
+            fromCache: false,
+          })),
+          fetchActivePromotionsWithCache(currentUserId).catch(() => ({
+            promotions: [] as ProviderPromotion[],
+            error: null,
+            fromCache: false,
+          })),
         ]);
         if (!active) return;
         setProviders(provRes.providers);
         setPromotions(promoRes.promotions);
         if (!feedRes.success || !feedRes.data) {
-          setDiscoveryItems([]);
-          setHasMoreDiscovery(false);
-          setDiscoveryError(feedRes.error || t.ui.homeLoadError);
+          if (!cachedFeed || cachedFeed.items.length === 0) {
+            setDiscoveryItems([]);
+            setHasMoreDiscovery(false);
+            setDiscoveryError(feedRes.error || t.ui.homeLoadError);
+          }
         } else {
           setDiscoveryItems(feedRes.data.items);
           setHasMoreDiscovery(feedRes.data.hasMore);
         }
       } catch {
         if (!active) return;
-        setDiscoveryItems([]);
-        setHasMoreDiscovery(false);
-        setDiscoveryError(t.ui.homeLoadError);
+        if (!cachedFeed || cachedFeed.items.length === 0) {
+          setDiscoveryItems([]);
+          setHasMoreDiscovery(false);
+          setDiscoveryError(t.ui.homeLoadError);
+        }
       } finally {
         if (active) setIsLoadingDiscovery(false);
       }
@@ -242,7 +297,7 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
     if (isLoadingMore || !hasMoreDiscovery) return;
     setIsLoadingMore(true);
     try {
-      const feedRes = await fetchDiscoverVideoFeed({
+      const feedRes = await fetchDiscoverVideoFeedWithCache({
         offset: discoveryItems.length,
         limit: DISCOVERY_PAGE_SIZE,
         currentUserId,
@@ -327,15 +382,24 @@ export const WebHomeScreen: React.FC<WebHomeScreenProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenSearch}
-          aria-label="Rechercher"
-          data-testid="home-search-icon-btn"
-          className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00] hover:text-[#FF7A00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
-        >
-          <Search className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden="true" />
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {onOpenNotifications ? (
+            <NotificationBellButton
+              unreadCount={unreadNotificationsCount}
+              onClick={onOpenNotifications}
+              testId="home-notifications-bell-btn"
+            />
+          ) : null}
+          <button
+            type="button"
+            onClick={handleOpenSearch}
+            aria-label="Rechercher"
+            data-testid="home-search-icon-btn"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00] hover:text-[#FF7A00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
+          >
+            <Search className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
       {/* Carte éditoriale rectangulaire prioritaire + rangée des cercles juste en dessous */}

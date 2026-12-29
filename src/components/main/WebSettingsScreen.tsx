@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ChevronRight,
   ClipboardList,
   CreditCard,
   Film,
@@ -25,6 +26,7 @@ import { CustomerServiceSettings } from '../settings/CustomerServiceSettings';
 import { LanguageSettings } from '../settings/LanguageSettings';
 import { NotificationsSettings } from '../settings/NotificationsSettings';
 import { ReportProblemSettings } from '../settings/ReportProblemSettings';
+import { SungaOneBrand } from '../SungaOneBrand';
 import { S1ScreenId, WebS1CenterScreen } from './S1CenterComponents';
 import {
   ClientHistorySubPage,
@@ -124,7 +126,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
   onOpenLogin,
   onOpenRegister,
 }) => {
-  const { t, meta } = useSungaI18n();
+  const { t, meta, language } = useSungaI18n();
   const { themeMode } = useSungaTheme();
   const { missions } = useMissions();
 
@@ -268,14 +270,14 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
     }
 
     if (result.syncedToServer) {
-      setPersonalInfoStatus({ kind: 'confirmed', text: 'Enregistré' });
-      showToast('Enregistré');
+      setPersonalInfoStatus({ kind: 'confirmed', text: result.feedbackMessage });
+      showToast(result.feedbackMessage);
     } else if (result.reason === 'server_error') {
       setPersonalInfoStatus({ kind: 'error', text: result.feedbackMessage });
-      showToast('Échec de synchro serveur');
+      showToast(t.settings.syncErrorPrefix);
     } else {
       setPersonalInfoStatus({ kind: 'local', text: result.feedbackMessage });
-      showToast('Modifié sur cet appareil (hors serveur)');
+      showToast(t.settings.localPreferenceSaved);
     }
 
     setIsSavingPersonalInfo(false);
@@ -290,10 +292,10 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
     } catch (err) {
       const msg =
         err instanceof Error && err.message
-          ? `Échec de déconnexion : ${err.message}`
-          : 'Échec de déconnexion, réessayez.';
+          ? `${t.errors.unexpectedError}: ${err.message}`
+          : t.errors.unexpectedError;
       setSignOutError(msg);
-      showToast('Échec, réessayez');
+      showToast(t.common.retry);
       setIsSigningOut(false);
     }
   };
@@ -331,17 +333,15 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
         <div className="sunga-settings-pg space-y-5">
           <div>
             {renderBackButton()}
-            <h1 className="mt-4 text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
-              Informations personnelles
+            <h1 className="mt-4 font-heading text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
+              {t.settings.personalInfoTitle}
             </h1>
           </div>
 
           {!profile ? (
             <div className="space-y-4">
               <p className="text-[15px] leading-relaxed text-[var(--sunga-set-mute)]">
-                Vous naviguez actuellement en mode visiteur. Connectez-vous pour
-                consulter et enregistrer vos informations personnelles sur votre
-                compte SUNGA.
+                {t.settingsExtra.visitorSettingsPrompt}
               </p>
               <div className="space-y-2.5 pt-2">
                 {onOpenLogin ? (
@@ -359,7 +359,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                     onClick={onOpenRegister}
                     className="w-full cursor-pointer rounded-2xl bg-[var(--sunga-set-soft)] px-4 py-3.5 text-[15px] font-bold text-[var(--sunga-set-ink)]"
                   >
-                    Créer un compte
+                    {t.authExtra.createAccountCta}
                   </button>
                 ) : null}
               </div>
@@ -369,16 +369,16 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
               <div className="rounded-2xl bg-[var(--sunga-set-soft)] px-4 py-3 text-[13px] text-[var(--sunga-set-mute)]">
                 <p>
                   <span className="font-semibold text-[var(--sunga-set-ink)]">
-                    E-mail :
+                    {t.settingsExtra.accountEmailLabel}:
                   </span>{' '}
-                  {profile.email || 'Non connectée'}
+                  {profile.email || t.common.none}
                 </p>
                 <p className="mt-0.5">
                   <span className="font-semibold text-[var(--sunga-set-ink)]">
-                    Compte :
+                    {t.settingsExtra.accountTypeLabel}:
                   </span>{' '}
-                  {isProvider ? 'Prestataire' : 'Client'}
-                  {profile.joinedDemoDate ? ` · Membre depuis ${profile.joinedDemoDate}` : ''}
+                  {isProvider ? t.auth.providerRole : t.auth.clientRole}
+                  {profile.joinedDemoDate ? ` · ${profile.joinedDemoDate}` : ''}
                 </p>
               </div>
 
@@ -402,7 +402,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   htmlFor="settings-firstname"
                   className="mb-1 block text-[13px] font-semibold text-[var(--sunga-set-mute)]"
                 >
-                  Prénom
+                  {t.auth.firstNameLabel}
                 </label>
                 <input
                   id="settings-firstname"
@@ -410,7 +410,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   autoComplete="given-name"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="Prénom"
+                  placeholder={t.auth.firstNameLabel}
                   className="sunga-settings-input"
                 />
               </div>
@@ -420,7 +420,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   htmlFor="settings-lastname"
                   className="mb-1 block text-[13px] font-semibold text-[var(--sunga-set-mute)]"
                 >
-                  Nom
+                  {t.auth.lastNameLabel}
                 </label>
                 <input
                   id="settings-lastname"
@@ -428,7 +428,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   autoComplete="family-name"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
-                  placeholder="Nom de famille"
+                  placeholder={t.auth.lastNameLabel}
                   className="sunga-settings-input"
                 />
               </div>
@@ -438,7 +438,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   htmlFor="settings-middlename"
                   className="mb-1 block text-[13px] font-semibold text-[var(--sunga-set-mute)]"
                 >
-                  Postnom (optionnel)
+                  {t.auth.middleNameLabel} ({t.common.optional})
                 </label>
                 <input
                   id="settings-middlename"
@@ -446,7 +446,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   autoComplete="additional-name"
                   value={middleName}
                   onChange={(e) => setMiddleName(e.target.value)}
-                  placeholder="Postnom"
+                  placeholder={t.auth.middleNameLabel}
                   className="sunga-settings-input"
                 />
               </div>
@@ -456,7 +456,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   htmlFor="settings-phone"
                   className="mb-1 block text-[13px] font-semibold text-[var(--sunga-set-mute)]"
                 >
-                  Téléphone ({profile.dialCode || '+243'})
+                  {t.auth.phoneLabel} ({profile.dialCode || '+243'})
                 </label>
                 <input
                   id="settings-phone"
@@ -464,7 +464,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   autoComplete="tel-national"
                   value={phoneDigits}
                   onChange={(e) => setPhoneDigits(sanitizePhoneDigits(e.target.value))}
-                  placeholder="812 345 678"
+                  placeholder={t.auth.phonePlaceholder}
                   className="sunga-settings-input"
                 />
               </div>
@@ -475,7 +475,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                     htmlFor="settings-commune"
                     className="mb-1 block text-[13px] font-semibold text-[var(--sunga-set-mute)]"
                   >
-                    Commune
+                    {t.auth.communeLabel}
                   </label>
                   <select
                     id="settings-commune"
@@ -496,14 +496,14 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                     htmlFor="settings-quartier"
                     className="mb-1 block text-[13px] font-semibold text-[var(--sunga-set-mute)]"
                   >
-                    Quartier
+                    {t.auth.quartierLabel}
                   </label>
                   <input
                     id="settings-quartier"
                     type="text"
                     value={quartier}
                     onChange={(e) => setQuartier(e.target.value)}
-                    placeholder="Quartier"
+                    placeholder={t.auth.quartierLabel}
                     className="sunga-settings-input"
                   />
                 </div>
@@ -515,7 +515,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   disabled={isSavingPersonalInfo}
                   className="sunga-settings-go"
                 >
-                  {isSavingPersonalInfo ? 'Enregistrement…' : t.common.save}
+                  {isSavingPersonalInfo ? t.settingsExtra.savingChanges : t.common.save}
                 </button>
               </div>
             </form>
@@ -534,14 +534,21 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
           />
           <div className="border-t border-[var(--sunga-set-soft)] pt-4">
             <p className="mb-3 text-[13px] text-[var(--sunga-set-mute)]">
-              Pour consulter les offres ou régler un service SUNGA ONE (Mobile Money / Visa) :
+              {t.payments.subtitle}
             </p>
             <button
               type="button"
               onClick={() => openSungaOneHub('payments_hub')}
-              className="sunga-settings-go"
+              className="sunga-settings-go inline-flex items-center justify-center gap-2.5"
             >
-              Ouvrir SUNGA ONE · Paiements
+              <SungaOneBrand
+                size="xs"
+                variant="symbol"
+                surface="dark"
+                className="!gap-0 shrink-0"
+                iconClassName="h-6 w-6"
+              />
+              <span>{t.s1.name} · {t.payments.title}</span>
             </button>
           </div>
         </div>
@@ -610,12 +617,12 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
         <div className="sunga-settings-pg space-y-4">
           <div className="flex items-center gap-3">
             {renderBackButton()}
-            <h1 className="text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
+            <h1 className="font-heading text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
               {t.settings.notifications}
             </h1>
           </div>
           <p className="rounded-2xl bg-[var(--sunga-set-soft)] px-4 py-2.5 text-[13px] text-[var(--sunga-set-mute)]">
-            Enregistré sur cet appareil (aucune table de synchronisation serveur pour les notifications).
+            {t.notificationsExtra.remoteAccountSubtitle}. {t.notifications.localOnlyNote}
           </p>
           <NotificationsSettings lockedRole={lockedRole} />
         </div>
@@ -627,12 +634,12 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
         <div className="sunga-settings-pg space-y-4">
           <div>
             {renderBackButton()}
-            <h1 className="mt-4 text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
+            <h1 className="mt-4 font-heading text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
               {t.settings.appearance}
             </h1>
           </div>
           <p className="rounded-2xl bg-[var(--sunga-set-soft)] px-4 py-2.5 text-[13px] text-[var(--sunga-set-mute)]">
-            Le thème sélectionné est appliqué immédiatement partout dans l’application (enregistré sur cet appareil).
+            {t.settings.localPreferenceSaved}
           </p>
           <AppearanceSettings onFeedback={showToast} />
         </div>
@@ -644,7 +651,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
         <div className="sunga-settings-pg space-y-4">
           <div>
             {renderBackButton()}
-            <h1 className="mt-4 text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
+            <h1 className="mt-4 font-heading text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
               {t.ui.languageShortTitle}
             </h1>
           </div>
@@ -674,7 +681,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
         <div className="sunga-settings-pg space-y-5">
           <div>
             {renderBackButton()}
-            <h1 className="mt-4 text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
+            <h1 className="mt-4 font-heading text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
               {t.settings.about}
             </h1>
           </div>
@@ -688,12 +695,12 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
         <div className="sunga-settings-pg space-y-5">
           <div>
             {renderBackButton()}
-            <h1 className="mt-4 text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
+            <h1 className="mt-4 font-heading text-[28px] font-extrabold leading-tight tracking-[-0.5px]">
               {t.profile.logoutButton}
             </h1>
           </div>
           <p className="text-[16px] leading-relaxed text-[var(--sunga-set-ink)]">
-            {t.ui.signOutDesc || 'Voulez-vous vraiment vous déconnecter ?'}
+            {t.ui.signOutDesc}
           </p>
           {signOutError ? (
             <p
@@ -710,7 +717,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
               onClick={() => void handleConfirmSignOut()}
               className="sunga-settings-go"
             >
-              {isSigningOut ? 'Déconnexion…' : t.profile.logoutButton}
+              {isSigningOut ? t.common.loading : t.profile.logoutButton}
             </button>
             <button
               type="button"
@@ -745,12 +752,11 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                 <path key={index} d={d} />
               ))}
             </svg>
-            <h1>{t.settings.title}</h1>
-            <p>Votre SUNGA, à votre façon.</p>
+            <h1 className="font-heading">{t.settings.title}</h1>
+            <p>{t.settings.subtitle}</p>
           </header>
 
-          {/* Groupe 1 : Compte */}
-          <h2 className="sunga-settings-group-title">Compte</h2>
+          <h2 className="sunga-settings-group-title">{t.settingsExtra.accountGroup}</h2>
 
           <button
             type="button"
@@ -759,13 +765,13 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
             className="sunga-settings-row"
           >
             <SettingsLineIcon path={ICON_PATHS.user} />
-            <span className="flex-1 truncate">Informations personnelles</span>
+            <span className="flex-1 truncate">{t.settings.personalInfoTitle}</span>
             {fullNameSummary ? (
               <em className="sunga-settings-row-value max-w-[120px] truncate">
                 {fullNameSummary}
               </em>
             ) : null}
-            <span aria-hidden="true">›</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
 
           <button
@@ -775,8 +781,8 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
             className="sunga-settings-row"
           >
             <SettingsLineIcon path={ICON_PATHS.card} />
-            <span className="flex-1 truncate">Paiements</span>
-            <span aria-hidden="true">›</span>
+            <span className="flex-1 truncate">{t.payments.title}</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
 
           <button
@@ -786,8 +792,8 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
             className="sunga-settings-row"
           >
             <SettingsLineIcon path={ICON_PATHS.clock} />
-            <span className="flex-1 truncate">Historique utile</span>
-            <span aria-hidden="true">›</span>
+            <span className="flex-1 truncate">{t.settings.historyTitle}</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
 
           <button
@@ -796,14 +802,18 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
             style={{ animationDelay: nextDelay() }}
             className="sunga-settings-row"
           >
-            <SettingsLineIcon path={ICON_PATHS.one} />
-            <span className="flex-1 truncate">SUNGA ONE</span>
-            <span aria-hidden="true">›</span>
+            <SungaOneBrand
+              size="xs"
+              variant="symbol"
+              className="!gap-0 shrink-0"
+              iconClassName="h-[26px] w-[26px]"
+            />
+            <span className="flex-1 truncate">{t.s1.name}</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
 
-          {/* Groupe Prestataire (strictement réservé aux prestataires) */}
           {isProvider ? (
-            <h2 className="sunga-settings-group-title">Espace prestataire</h2>
+            <h2 className="sunga-settings-group-title">{t.settingsExtra.providerSpaceGroup}</h2>
           ) : null}
 
           {isProvider ? (
@@ -824,7 +834,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   {pendingMissionsCount}
                 </em>
               ) : null}
-              <span aria-hidden="true">›</span>
+              <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
             </button>
           ) : null}
 
@@ -842,11 +852,11 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                     strokeWidth={1.6}
                     aria-hidden="true"
                   />
-                  <span className="flex-1 truncate">Vérification</span>
+                  <span className="flex-1 truncate">{t.settingsExtra.verificationRowTitle}</span>
                   <em className="sunga-settings-row-value">
-                    {isVerified ? 'Vérifié' : 'Standard'}
+                    {isVerified ? t.common.verified : t.profile.standardBadge}
                   </em>
-                  <span aria-hidden="true">›</span>
+                  <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
                 </button>
               ) : null}
 
@@ -862,15 +872,15 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                     strokeWidth={1.6}
                     aria-hidden="true"
                   />
-                  <span className="flex-1 truncate">Activité professionnelle</span>
+                  <span className="flex-1 truncate">{t.settingsExtra.activityRowTitle}</span>
                   <em className="sunga-settings-row-value">
                     {details?.promotionStatus === 'active'
-                      ? 'Active'
+                      ? t.common.active
                       : details?.promotionStatus === 'expired'
-                        ? 'Expirée'
-                        : 'Gratuite'}
+                        ? t.s1.inactive
+                        : t.sunga_one.freePlanLabel}
                   </em>
-                  <span aria-hidden="true">›</span>
+                  <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
                 </button>
               ) : null}
 
@@ -892,13 +902,13 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                     strokeWidth={1.6}
                     aria-hidden="true"
                   />
-                  <span className="flex-1 truncate">Mes prestations</span>
+                  <span className="flex-1 truncate">{t.settingsExtra.myServicesRowTitle}</span>
                   {publishedCount > 0 ? (
                     <em className="sunga-settings-row-value tabular-nums">
                       {publishedCount}
                     </em>
                   ) : null}
-                  <span aria-hidden="true">›</span>
+                  <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
                 </button>
               ) : null}
 
@@ -914,8 +924,8 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                     strokeWidth={1.6}
                     aria-hidden="true"
                   />
-                  <span className="flex-1 truncate">Mes réalisations</span>
-                  <span aria-hidden="true">›</span>
+                  <span className="flex-1 truncate">{t.settingsExtra.myRealisationsRowTitle}</span>
+                  <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
                 </button>
               ) : null}
 
@@ -930,14 +940,13 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
                   strokeWidth={1.6}
                   aria-hidden="true"
                 />
-                <span className="flex-1 truncate">Abonnement</span>
-                <span aria-hidden="true">›</span>
+                <span className="flex-1 truncate">{t.settingsExtra.subscriptionRowTitle}</span>
+                <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
               </button>
             </>
           ) : null}
 
-          {/* Groupe 2 : Préférences */}
-          <h2 className="sunga-settings-group-title">Préférences</h2>
+          <h2 className="sunga-settings-group-title">{t.settingsExtra.preferencesGroup}</h2>
 
           <button
             type="button"
@@ -947,7 +956,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
           >
             <SettingsLineIcon path={ICON_PATHS.bell} />
             <span className="flex-1 truncate">{t.settings.notifications}</span>
-            <span aria-hidden="true">›</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
 
           <button
@@ -959,7 +968,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
             <SettingsLineIcon path={ICON_PATHS.eye} />
             <span className="flex-1 truncate">{t.settings.appearance}</span>
             <em className="sunga-settings-row-value">{themeLabel}</em>
-            <span aria-hidden="true">›</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
 
           <button
@@ -971,11 +980,10 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
             <SettingsLineIcon path={ICON_PATHS.globe} />
             <span className="flex-1 truncate">{t.settings.language}</span>
             <em className="sunga-settings-row-value">{meta.nativeName}</em>
-            <span aria-hidden="true">›</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
 
-          {/* Groupe 3 : Aide */}
-          <h2 className="sunga-settings-group-title">Aide</h2>
+          <h2 className="sunga-settings-group-title">{t.settingsExtra.helpGroup}</h2>
 
           <button
             type="button"
@@ -985,7 +993,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
           >
             <SettingsLineIcon path={ICON_PATHS.head} />
             <span className="flex-1 truncate">{t.settings.customerService}</span>
-            <span aria-hidden="true">›</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
 
           <button
@@ -996,7 +1004,7 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
           >
             <SettingsLineIcon path={ICON_PATHS.warn} />
             <span className="flex-1 truncate">{t.settings.reportProblem}</span>
-            <span aria-hidden="true">›</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
 
           <button
@@ -1008,10 +1016,9 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
             <SettingsLineIcon path={ICON_PATHS.info} />
             <span className="flex-1 truncate">{t.settings.about}</span>
             <em className="sunga-settings-row-value">v1.2.0</em>
-            <span aria-hidden="true">›</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
 
-          {/* Groupe 4 : Déconnexion */}
           <h2 className="sunga-settings-group-title" aria-hidden="true" />
 
           <button
@@ -1025,12 +1032,11 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
           >
             <SettingsLineIcon path={ICON_PATHS.out} />
             <span className="flex-1 truncate">{t.profile.logoutButton}</span>
-            <span aria-hidden="true">›</span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[var(--sunga-set-mute)] rtl:rotate-180" aria-hidden="true" />
           </button>
         </main>
       )}
 
-      {/* Modal local SUNGA ONE si ouvert depuis le côté client */}
       {localS1Screen && profile ? (
         <WebS1CenterScreen
           profile={profile}
@@ -1040,7 +1046,6 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
         />
       ) : null}
 
-      {/* Fallback visiteur si clic sur SUNGA ONE sans profil connecté */}
       {localS1Screen && !profile ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#151515]/60 p-4"
@@ -1053,11 +1058,18 @@ export const WebSettingsScreen: React.FC<WebSettingsScreenProps> = ({
             className="w-full max-w-sm rounded-3xl bg-[#ffffff] p-6 text-[#171514] shadow-2xl dark:bg-[#231e1b] dark:text-[#f8f1ea]"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 id="s1-visitor-title" className="text-[18px] font-extrabold">
-              SUNGA ONE
-            </h3>
+            <div className="flex items-center gap-3">
+              <SungaOneBrand
+                size="md"
+                variant="symbol"
+                className="!gap-0 shrink-0"
+              />
+              <h3 id="s1-visitor-title" className="font-heading text-[18px] font-extrabold">
+                {t.s1.name}
+              </h3>
+            </div>
             <p className="mt-2 text-[14px] text-[#766c64] dark:text-[#a89e95]">
-              Connectez-vous avec un compte SUNGA pour accéder à l’espace SUNGA ONE.
+              {t.settingsExtra.s1VisitorModalBody}
             </p>
             <div className="mt-5 flex gap-2.5">
               <button

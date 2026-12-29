@@ -77,7 +77,7 @@ export const EDITORIAL_PREVIEW_ITEMS: readonly EditorialItem[] = [
     title: 'SUNGA ONE',
     description: 'Mettez vos services en avant et activez votre badge vérifié pour recevoir plus de demandes.',
     mediaType: 'image',
-    mediaPath: '/editorial/pro.jpg',
+    mediaPath: '/assets/aistudio/file_000000003f44920899a0b1d875146bc9_080070c5.png',
     isBanner: false,
     isPriority: false,
     audience: 'provider',

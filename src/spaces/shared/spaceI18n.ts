@@ -22,5 +22,5 @@ export function getSpaceUiLabels(languageCode: string): SpaceUiLabels {
   return (
     SUNGA_TRANSLATION_RESOURCES[normalized]?.spaces ??
     SUNGA_TRANSLATION_RESOURCES.fr.spaces
-  );
+  ) as unknown as SpaceUiLabels;
 }

@@ -61,6 +61,12 @@ import { ChatCorrespondentPanel } from './ChatCorrespondentPanel';
 import { WebMessageBubble } from './WebMessageBubble';
 import { SungaLoader } from '../SungaLoader';
 import { classifySystemError, useSystemState } from '../../systemStates';
+import {
+  CayoAiChatBar,
+  CayoAiChatIntegration,
+  CayoAiFeedbackRating,
+  CayoAiFeedbackSheet,
+} from '../../cayoAi';
 
 interface LocalOutboundMessage {
   id: string;
@@ -105,6 +111,7 @@ interface WebChatConversationViewProps {
   onOpenMissionDetail?: (missionId: string) => void;
   onRequestMissionQuote?: (provider: DemoProvider) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
+  cayoAi?: CayoAiChatIntegration;
 }
 
 function revokeAttachmentBlobUrl(url?: string): void {
@@ -189,6 +196,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   onOpenMissionDetail,
   onRequestMissionQuote,
   onRequestSignedUrl,
+  cayoAi,
 }) => {
   const { language } = useSungaI18n();
   const guardCopy = getGuardCopy(language);
@@ -200,6 +208,10 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   const [previewImage, setPreviewImage] = useState<ChatAttachment | null>(null);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
   const [guardWarning, setGuardWarning] = useState<SungaGuardBlockInfo | null>(null);
+  const [feedbackTarget, setFeedbackTarget] = useState<{
+    message: ChatMessage;
+    rating: CayoAiFeedbackRating;
+  } | null>(null);
   const [localOutbound, setLocalOutbound] = useState<readonly LocalOutboundMessage[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -256,6 +268,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
     setGuardWarning(null);
     setShowInfoPanel(false);
     setShowClientProfileModal(false);
+    setFeedbackTarget(null);
     setLocalOutbound((prev) => {
       prev.forEach((item) =>
         item.attachments.forEach((att) => revokeAttachmentBlobUrl(att.previewUrl)),
@@ -792,6 +805,10 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         </header>
       </div>
 
+      {cayoAi ? (
+        <CayoAiChatBar conversationId={conversation.id} integration={cayoAi} />
+      ) : null}
+
       {inlineNotice ? (
         <div
           role="status"
@@ -850,6 +867,18 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                   message={msg}
                   translation={translationsByMessageId?.[msg.id] ?? null}
                   isSenderSwitch={isSenderSwitch}
+                  isCayoAiMessage={Boolean(
+                    cayoAi &&
+                      msg.sender === 'me' &&
+                      (cayoAi.runsByMessageId[msg.id] || msg.messageType === 'cayo_ai'),
+                  )}
+                  cayoAiFeedbackRating={cayoAi?.feedbackByMessageId[msg.id]?.rating ?? null}
+                  onEvaluateCayoAi={
+                    cayoAi
+                      ? (targetMsg, rating) =>
+                          setFeedbackTarget({ message: targetMsg, rating })
+                      : undefined
+                  }
                   onPreviewImage={(att) => {
                     if (isSafePreviewableImageAttachment(att) && (att.signedUrl ?? att.previewUrl)) {
                       setPreviewImage(att);
@@ -1075,6 +1104,19 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         onToggleMute={onToggleMute}
         onMarkAsRead={onMarkAsRead}
       />
+
+      {cayoAi && feedbackTarget ? (
+        <CayoAiFeedbackSheet
+          isOpen
+          originalResponse={feedbackTarget.message.text}
+          conversationId={conversation.id}
+          messageId={feedbackTarget.message.id}
+          runId={cayoAi.runsByMessageId[feedbackTarget.message.id]?.id ?? null}
+          initialRating={feedbackTarget.rating}
+          onClose={() => setFeedbackTarget(null)}
+          onSubmit={cayoAi.onSubmitFeedback}
+        />
+      ) : null}
 
       {/* Aperçu photo raster sûre agrandie */}
       {previewImage && isSafePreviewableImageAttachment(previewImage) && previewImage.previewUrl ? (

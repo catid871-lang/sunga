@@ -33,9 +33,9 @@
   --sunga-ink: #151515;
   --sunga-muted: #666664;
   --sunga-accent: #FF7A00;
-  --sunga-duration-micro: 150ms;
-  --sunga-duration-component: 220ms;
-  --sunga-duration-panel: 280ms;
+  --sunga-duration-micro: 160ms;
+  --sunga-duration-component: 200ms;
+  --sunga-duration-panel: 220ms;
   --sunga-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --sunga-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -71,7 +71,7 @@ html.dark {
 @keyframes sungaScreenEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
@@ -82,7 +82,7 @@ html.dark {
 @keyframes sungaListItemEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 7px, 0);
+    transform: translate3d(0, 5px, 0);
   }
   to {
     opacity: 1;
@@ -93,22 +93,33 @@ html.dark {
 @keyframes sungaPanelEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, -6px, 0) scale(0.99);
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes sungaSheetEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 20px, 0);
+    transform: translate3d(0, 14px, 0);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sungaSheetExit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
   }
 }
 
@@ -118,6 +129,15 @@ html.dark {
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes sungaBackdropExit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -134,41 +154,49 @@ html.dark {
 
 .sunga-fade-in {
   opacity: 0;
-  animation: sungaFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sungaFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .sunga-fade-in-150 {
   opacity: 0;
-  animation: sungaFadeIn 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sungaFadeIn 150ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .sunga-fade-up {
   opacity: 0;
-  animation: sungaFadeUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sungaFadeUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .sunga-screen-enter {
-  animation: sungaScreenEnter 260ms var(--sunga-ease-out) both;
+  animation: sungaScreenEnter 200ms var(--sunga-ease-out) both;
 }
 
 .sunga-list-item-enter {
-  animation: sungaListItemEnter 220ms var(--sunga-ease-out) both;
+  animation: sungaListItemEnter 180ms var(--sunga-ease-out) both;
 }
 
 .sunga-panel-enter {
-  animation: sungaPanelEnter 240ms var(--sunga-ease-out) both;
+  animation: sungaPanelEnter 200ms var(--sunga-ease-out) both;
 }
 
 .sunga-sheet-enter {
-  animation: sungaSheetEnter 280ms var(--sunga-ease-out) both;
+  animation: sungaSheetEnter 210ms var(--sunga-ease-out) both;
+}
+
+.sunga-sheet-exit {
+  animation: sungaSheetExit 160ms var(--sunga-ease-standard) both;
 }
 
 .sunga-backdrop-enter {
-  animation: sungaBackdropEnter 200ms var(--sunga-ease-standard) both;
+  animation: sungaBackdropEnter 180ms var(--sunga-ease-standard) both;
+}
+
+.sunga-backdrop-exit {
+  animation: sungaBackdropExit 160ms var(--sunga-ease-standard) both;
 }
 
 .sunga-feedback-enter {
-  animation: sungaFeedbackEnter 220ms var(--sunga-ease-out) both;
+  animation: sungaFeedbackEnter 200ms var(--sunga-ease-out) both;
 }
 
 .sunga-pressable {
@@ -181,6 +209,17 @@ html.dark {
 
 .sunga-pressable:active:not(:disabled) {
   transform: scale(0.985);
+}
+
+.sunga-shortcut-press {
+  transition:
+    transform var(--sunga-duration-micro) var(--sunga-ease-out),
+    background-color var(--sunga-duration-micro) var(--sunga-ease-standard),
+    color var(--sunga-duration-micro) var(--sunga-ease-standard);
+}
+
+.sunga-shortcut-press:active:not(:disabled) {
+  transform: scale(0.965);
 }
 
 .sunga-orb-top,
@@ -329,7 +368,9 @@ html.dark {
   .sunga-list-item-enter,
   .sunga-panel-enter,
   .sunga-sheet-enter,
+  .sunga-sheet-exit,
   .sunga-backdrop-enter,
+  .sunga-backdrop-exit,
   .sunga-feedback-enter,
   .sunga-state-waves-drift,
   .sunga-state-emblem-enter,
@@ -349,7 +390,9 @@ html.dark {
   }
 
   .sunga-pressable,
-  .sunga-pressable:active:not(:disabled) {
+  .sunga-pressable:active:not(:disabled),
+  .sunga-shortcut-press,
+  .sunga-shortcut-press:active:not(:disabled) {
     transform: none !important;
     transition: none !important;
   }

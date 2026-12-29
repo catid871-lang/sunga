@@ -66,6 +66,7 @@ export interface ProviderRealisationsScreenProps {
   providerName: string;
   providerAvatarUrl?: string | null;
   availableServices?: readonly { id: string; title: string }[];
+  initialAction?: 'list' | 'publish';
   onBack?: () => void;
   onRequireLogin?: () => void;
 }
@@ -174,10 +175,13 @@ export const ProviderRealisationsScreen: React.FC<
   providerRole,
   providerName,
   providerAvatarUrl,
+  initialAction = 'list',
   onBack,
   onRequireLogin,
 }) => {
-  const [stage, setStage] = useState<Stage>('home');
+  const canPublish = providerRole === 'provider' && Boolean(providerId);
+  const startInPublishMode = initialAction === 'publish' && canPublish;
+  const [stage, setStage] = useState<Stage>(startInPublishMode ? 'edit' : 'home');
   const [videos, setVideos] = useState<ProviderMediaRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -193,7 +197,7 @@ export const ProviderRealisationsScreen: React.FC<
   const [popularSuggestions, setPopularSuggestions] = useState<string[]>([]);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [editorNeedsLogin, setEditorNeedsLogin] = useState(false);
-  const [editorBlocked, setEditorBlocked] = useState(false);
+  const [editorBlocked, setEditorBlocked] = useState(startInPublishMode);
   const [progressRatio, setProgressRatio] = useState(0);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -234,6 +238,14 @@ export const ProviderRealisationsScreen: React.FC<
       revokePreviews(selectedItemsRef.current);
     };
   }, [revokePreviews]);
+
+  useEffect(() => {
+    if (!startInPublishMode) return;
+    const timer = window.setTimeout(() => {
+      fileInputRef.current?.click();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [startInPublishMode]);
 
   useEffect(() => {
     if (typeof document === 'undefined' || !document.body) return;

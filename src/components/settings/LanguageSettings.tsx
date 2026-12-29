@@ -37,21 +37,21 @@ const LANGUAGE_FLAG_CODE: Record<string, string> = {
 function getNativeFontClass(code: string): string {
   switch (code) {
     case 'zh-Hans':
-      return "font-['Noto_Sans_SC','Figtree',sans-serif]";
+      return "font-['Noto_Sans_SC','Inter',sans-serif]";
     case 'ja':
-      return "font-['Noto_Sans_JP','Figtree',sans-serif]";
+      return "font-['Noto_Sans_JP','Inter',sans-serif]";
     case 'ko':
-      return "font-['Noto_Sans_KR','Figtree',sans-serif]";
+      return "font-['Noto_Sans_KR','Inter',sans-serif]";
     case 'hi':
-      return "font-['Noto_Sans_Devanagari','Figtree',sans-serif]";
+      return "font-['Noto_Sans_Devanagari','Inter',sans-serif]";
     case 'bn':
-      return "font-['Noto_Sans_Bengali','Figtree',sans-serif]";
+      return "font-['Noto_Sans_Bengali','Inter',sans-serif]";
     case 'ar':
-      return "font-['Noto_Sans_Arabic','Figtree',sans-serif]";
+      return "font-['Noto_Sans_Arabic','Inter',sans-serif]";
     case 'ur':
-      return "font-['Noto_Nastaliq_Urdu','Noto_Sans_Arabic','Figtree',sans-serif] leading-[1.8]";
+      return "font-['Noto_Nastaliq_Urdu','Noto_Sans_Arabic','Inter',sans-serif] leading-[1.8]";
     default:
-      return "font-['Figtree',sans-serif]";
+      return 'font-sans';
   }
 }
 
@@ -89,8 +89,7 @@ export const LanguageSettings: React.FC<{
   };
 
   return (
-    <div className="font-['Figtree',sans-serif]">
-      {/* Recherche */}
+    <div className="font-sans">
       <div className="mb-6 flex h-11 items-center gap-2.5 rounded-2xl bg-[#F5F5F5] ps-3.5 pe-2 transition-colors focus-within:ring-1 focus-within:ring-[#FF7A00] dark:bg-[#1E1E1E]">
         <Search className="h-4 w-4 shrink-0 text-[#7A7A7A]" aria-hidden="true" />
         <input
@@ -99,7 +98,7 @@ export const LanguageSettings: React.FC<{
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder={t.common.search}
           aria-label={t.common.search}
-          className="min-w-0 flex-1 bg-transparent font-['Manrope',sans-serif] text-[15px] text-[#151515] placeholder:text-[#7A7A7A] focus:outline-none dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
+          className="min-w-0 flex-1 bg-transparent font-sans text-[15px] text-[#151515] placeholder:text-[#7A7A7A] focus:outline-none dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
         />
         {searchQuery ? (
           <button
@@ -196,7 +195,7 @@ const LanguageRow: React.FC<{
           >
             {lang.nativeName}
           </p>
-          <p className="truncate font-['Manrope',sans-serif] text-[13px] font-normal text-[#6E6E6E] dark:text-[#A3A3A3]">
+          <p className="truncate font-sans text-[13px] font-normal text-[#6E6E6E] dark:text-[#A3A3A3]">
             {lang.frenchName}
           </p>
         </div>

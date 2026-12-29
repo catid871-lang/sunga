@@ -60,7 +60,7 @@ export const AboutSettings: React.FC = () => {
       {/* Entité commerciale S1 */}
       <div className="rounded-2xl border border-[#FF7A00]/40 bg-[#151515] p-5 text-[#FFFFFF] flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <S1Logo size="lg" variant="icon" />
+          <S1Logo size="lg" variant="icon" surface="dark" />
           <div>
             <span className="rounded bg-[#FF7A00] px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wider text-[#FFFFFF]">
               {t.ui.s1EcosystemBadge}
@@ -120,8 +120,8 @@ export const AboutSettings: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#E5E5E5] dark:border-[#2E2E2E] pb-3 mb-4">
-              <h3 className="font-bold text-[1.125rem]">
-                {modalType === 'cgu' ? t.about.cguButton : t.about.privacyButton}
+              <h3 className="font-heading font-bold text-[1.125rem]">
+                {modalType === 'cgu' ? t.aboutExtra.cguFullTitle : t.aboutExtra.privacyFullTitle}
               </h3>
               <button
                 type="button"
@@ -135,33 +135,17 @@ export const AboutSettings: React.FC = () => {
 
             {modalType === 'cgu' ? (
               <div className="space-y-3 text-[0.875rem] leading-relaxed text-[#4A4A4A] dark:text-[#CBD5E1]">
-                <p>
-                  <strong>1. Objet :</strong> L’application SUNGA propose une plateforme de mise en relation entre prestataires indépendants et clients à Kinshasa.
-                </p>
-                <p>
-                  <strong>2. Responsabilité :</strong> Les prestataires agissent sous leur responsabilité professionnelle propre. SUNGA valide les pièces justificatives d’identité pour les profils vérifiés.
-                </p>
-                <p>
-                  <strong>3. Paiements :</strong> Tout paiement de mise en avant ou de services SUNGA ONE est soumis aux règles de facturation en Francs Congolais ou devises applicables.
-                </p>
-                <p>
-                  <strong>4. Intégrité :</strong> Les notes et avis ne peuvent être modifiés contre rémunération.
-                </p>
+                <p>{t.aboutExtra.cguArticle1}</p>
+                <p>{t.aboutExtra.cguArticle2}</p>
+                <p>{t.aboutExtra.cguArticle3}</p>
+                <p>{t.aboutExtra.cguArticle4}</p>
               </div>
             ) : (
               <div className="space-y-3 text-[0.875rem] leading-relaxed text-[#4A4A4A] dark:text-[#CBD5E1]">
-                <p>
-                  <strong>1. Données collectées :</strong> Numéro de téléphone, nom, prénom, commune et quartier de résidence.
-                </p>
-                <p>
-                  <strong>2. Confidentialité des numéros :</strong> Les numéros de téléphone ne sont jamais exposés publiquement sur la vitrine et font l’objet d’un masquage partiel.
-                </p>
-                <p>
-                  <strong>3. Stockage local :</strong> Les préférences de notification, thèmes et langues sont conservées localement dans votre appareil (AsyncStorage).
-                </p>
-                <p>
-                  <strong>4. Vos droits :</strong> Vous pouvez à tout moment modifier vos informations dans la rubrique Profil.
-                </p>
+                <p>{t.aboutExtra.privacyArticle1}</p>
+                <p>{t.aboutExtra.privacyArticle2}</p>
+                <p>{t.aboutExtra.privacyArticle3}</p>
+                <p>{t.aboutExtra.privacyArticle4}</p>
               </div>
             )}
           </div>

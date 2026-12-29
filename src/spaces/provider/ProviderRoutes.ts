@@ -2,11 +2,13 @@ import { AuthoritativeSpaceRole, canAccessProviderSpace } from '../shared/roleAc
 
 export type ProviderRouteId =
   | 'dashboard'
+  | 'notifications'
   | 'services'
   | 'missions'
   | 'chat'
   | 'profile'
-  | 'settings';
+  | 'settings'
+  | 'cayo_ai';
 
 export type ProviderWorkspaceTab =
   | 'services'
@@ -17,11 +19,13 @@ export type ProviderWorkspaceTab =
 
 export const PROVIDER_ROUTES: readonly ProviderRouteId[] = [
   'dashboard',
+  'notifications',
   'services',
   'missions',
   'chat',
   'profile',
   'settings',
+  'cayo_ai',
 ];
 
 const FORBIDDEN_PROVIDER_ROUTES = new Set<string>([

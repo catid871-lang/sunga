@@ -92,6 +92,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   onOpenSettings,
   initialEditOpen = false,
   onInitialEditConsumed,
+  onOpenMissions,
   onOpenProviderWorkspace,
   onOpenRealisations,
   favoriteProviderIds = [],
@@ -398,6 +399,9 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               }
               onOpenMyQr={() => setActiveSubPage('qr_code')}
               onOpenQrScanner={() => setActiveSubPage('qr_scanner')}
+              onOpenSettings={onOpenSettings}
+              onOpenMissions={onOpenMissions ? () => onOpenMissions('provider') : undefined}
+              onSignOut={() => setShowSignOutConfirm(true)}
               onOwnProfileChanged={onRetryLoad}
               onUpdateLocalProfile={onUpdateProfile}
               onEditOwnFallback={openEditor}

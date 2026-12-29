@@ -14,6 +14,8 @@ interface ClientDashboardProps {
   onRequireLogin?: () => void;
   onOpenSearch: () => void;
   onOpenDiscoveryMedia?: (mediaId: string) => void;
+  onOpenNotifications?: () => void;
+  unreadNotificationsCount?: number;
 }
 
 export const ClientDashboard: React.FC<ClientDashboardProps> = ({
@@ -27,6 +29,8 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   onRequireLogin,
   onOpenSearch,
   onOpenDiscoveryMedia,
+  onOpenNotifications,
+  unreadNotificationsCount = 0,
 }) => {
   return (
     <WebHomeScreen
@@ -37,6 +41,8 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
       onSearchSubmit={onSearchSubmit}
       onExploreSearch={onOpenSearch}
       onOpenDiscoveryMedia={onOpenDiscoveryMedia}
+      onOpenNotifications={onOpenNotifications}
+      unreadNotificationsCount={unreadNotificationsCount}
       onSelectProvider={onSelectProvider}
       onContactProvider={onContactProvider}
       onRequireLogin={onRequireLogin}

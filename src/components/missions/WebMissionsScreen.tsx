@@ -726,6 +726,74 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
         />
       ) : null}
 
+      {/* Résumé visuel Prestataire — strictement masqué côté client */}
+      {effectiveRole === 'provider' ? (
+        <section
+          aria-label="Synthèse de vos missions"
+          data-testid="provider-missions-summary"
+          className="overflow-hidden rounded-3xl border border-[#EFEFEB] bg-[#FFFFFF] shadow-[0_6px_24px_rgba(21,21,21,0.05)] dark:border-[#292927] dark:bg-[#1A1A19]"
+        >
+          <div className="grid grid-cols-3 divide-x divide-[#F1F1ED] dark:divide-[#262624]">
+            <button
+              type="button"
+              onClick={() => handleSelectCategoryTab('pending')}
+              className={`sunga-pressable flex min-w-0 cursor-pointer flex-col items-start px-3.5 py-3.5 text-left transition-colors hover:bg-[#FAFAF8] dark:hover:bg-[#222220] sm:px-5 ${
+                !hasPanelFilterActive && categoryTab === 'pending'
+                  ? 'bg-[#FFF9F3] dark:bg-[#231B14]'
+                  : ''
+              }`}
+            >
+              <span className="truncate text-[0.6875rem] font-semibold text-[#6E6E6A] dark:text-[#9E9E9A] sm:text-[0.75rem]">
+                À traiter
+              </span>
+              <span
+                className={`mt-1 text-[1.375rem] font-extrabold leading-none tabular-nums tracking-[-0.025em] sm:text-[1.625rem] ${
+                  metrics.pending > 0
+                    ? 'text-[#FF7A00]'
+                    : 'text-[#151515] dark:text-[#FFFFFF]'
+                }`}
+              >
+                {metrics.pending}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectCategoryTab('in_progress')}
+              className={`sunga-pressable flex min-w-0 cursor-pointer flex-col items-start px-3.5 py-3.5 text-left transition-colors hover:bg-[#FAFAF8] dark:hover:bg-[#222220] sm:px-5 ${
+                !hasPanelFilterActive && categoryTab === 'in_progress'
+                  ? 'bg-[#FFF9F3] dark:bg-[#231B14]'
+                  : ''
+              }`}
+            >
+              <span className="truncate text-[0.6875rem] font-semibold text-[#6E6E6A] dark:text-[#9E9E9A] sm:text-[0.75rem]">
+                En cours
+              </span>
+              <span className="mt-1 text-[1.375rem] font-extrabold leading-none tabular-nums tracking-[-0.025em] text-[#151515] dark:text-[#FFFFFF] sm:text-[1.625rem]">
+                {metrics.inProgress}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectCategoryTab('completed')}
+              className={`sunga-pressable flex min-w-0 cursor-pointer flex-col items-start px-3.5 py-3.5 text-left transition-colors hover:bg-[#FAFAF8] dark:hover:bg-[#222220] sm:px-5 ${
+                !hasPanelFilterActive && categoryTab === 'completed'
+                  ? 'bg-[#FFF9F3] dark:bg-[#231B14]'
+                  : ''
+              }`}
+            >
+              <span className="truncate text-[0.6875rem] font-semibold text-[#6E6E6A] dark:text-[#9E9E9A] sm:text-[0.75rem]">
+                Clôturées
+              </span>
+              <span className="mt-1 text-[1.375rem] font-extrabold leading-none tabular-nums tracking-[-0.025em] text-[#151515] dark:text-[#FFFFFF] sm:text-[1.625rem]">
+                {metrics.completed}
+              </span>
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       {/* Sélecteur de catégories élégant — filets et soulignement animé (sans 3 grosses cartes) */}
       <nav
         aria-label="Filtrer par avancement"
@@ -949,7 +1017,11 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
       ) : (
         <div
           key={`${categoryTab}-${clientFilter ?? ''}-${providerFilter ?? ''}-${stageFilter}`}
-          className="overflow-hidden rounded-2xl border border-[#EAEAE8] bg-[#FFFFFF] dark:border-[#282826] dark:bg-[#181817]"
+          className={
+            effectiveRole === 'provider'
+              ? 'overflow-hidden rounded-3xl border border-[#EFEFEB] bg-[#FFFFFF] shadow-[0_6px_24px_rgba(21,21,21,0.05)] dark:border-[#292927] dark:bg-[#1A1A19]'
+              : 'overflow-hidden rounded-2xl border border-[#EAEAE8] bg-[#FFFFFF] dark:border-[#282826] dark:bg-[#181817]'
+          }
         >
           {visibleMissions.map((mission, index) => (
             <SungaListReveal key={mission.id} index={index}>

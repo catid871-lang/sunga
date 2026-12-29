@@ -2,15 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
+  AlertTriangle,
   Archive,
   ArchiveRestore,
   Bell,
   BellOff,
+  Bot,
   CheckCheck,
   ChevronLeft,
   ChevronRight,
   RefreshCw,
   Search,
+  Settings2,
   Trash2,
   X,
 } from 'lucide-react';
@@ -37,8 +40,9 @@ import {
 } from '../../utils/sungaLogic';
 import { UserDisplayName } from '../UserDisplayName';
 import { WebChatConversationView } from './WebChatConversationView';
-import { WebConversationItem } from './WebConversationItem';
+import { ConversationCayoAiBadge, WebConversationItem } from './WebConversationItem';
 import { SungaLoadBoundary } from '../SungaLoader';
+import { CayoAiChatIntegration } from '../../cayoAi';
 
 interface WebChatScreenProps {
   conversations: readonly DemoConversation[];
@@ -80,6 +84,7 @@ interface WebChatScreenProps {
   onOpenMissionDetail?: (missionId: string) => void;
   onRequestMissionQuote?: (provider: DemoProvider) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
+  cayoAi?: CayoAiChatIntegration;
 }
 
 export const WebChatScreen: React.FC<WebChatScreenProps> = ({
@@ -111,12 +116,14 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
   onOpenMissionDetail,
   onRequestMissionQuote,
   onRequestSignedUrl,
+  cayoAi,
 }) => {
   const { t } = useSungaI18n();
   const pickerContacts = availableContacts ?? (isRemoteMode ? [] : DEMO_PROVIDERS);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTab, setFilterTab] = useState<ChatFilterTab>('all');
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [showNewChatPicker, setShowNewChatPicker] = useState(false);
   const [contextMenuConv, setContextMenuConv] = useState<DemoConversation | null>(null);
   const [pendingDeleteConv, setPendingDeleteConv] = useState<DemoConversation | null>(
@@ -143,15 +150,25 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
     };
   }, [contextMenuConv]);
 
+  useEffect(() => {
+    if (!cayoAi || !selectedGroupId) return;
+    if (!cayoAi.groups.some((g) => g.id === selectedGroupId)) {
+      setSelectedGroupId(null);
+    }
+  }, [cayoAi, selectedGroupId]);
+
   const archivedCount = useMemo(
     () => conversations.filter((c) => Boolean(c.isArchived)).length,
     [conversations],
   );
 
-  const filteredConversations = useMemo(
-    () => filterConversations(conversations, searchQuery, filterTab),
-    [conversations, filterTab, searchQuery],
-  );
+  const filteredConversations = useMemo(() => {
+    const base = filterConversations(conversations, searchQuery, filterTab);
+    if (!cayoAi || !selectedGroupId) return base;
+    return base.filter((conv) =>
+      cayoAi.getConversationState(conv.id).groupIds.includes(selectedGroupId),
+    );
+  }, [cayoAi, conversations, filterTab, searchQuery, selectedGroupId]);
 
   const screenState = resolveMessagesScreenState({
     isLoading,
@@ -199,6 +216,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         onOpenMissionDetail={onOpenMissionDetail}
         onRequestMissionQuote={onRequestMissionQuote}
         onRequestSignedUrl={onRequestSignedUrl}
+        cayoAi={cayoAi}
       />
     );
   }
@@ -317,6 +335,105 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
           ) : null}
         </button>
       </div>
+
+      {cayoAi ? (
+        <div
+          data-testid="provider-chat-cayo-ai-strip"
+          className="border-b border-[#ECECE9] bg-[#FAFAF8] px-4 py-2 sm:px-5 dark:border-[#262624] dark:bg-[#1A1A18]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+              <Bot
+                className={`h-4 w-4 shrink-0 ${
+                  cayoAi.isGlobalActive ? 'text-[#FF7A00]' : 'text-[#737370] dark:text-[#9E9E9B]'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                {cayoAi.agent_name} ·{' '}
+                <span
+                  className={
+                    cayoAi.isGlobalActive
+                      ? 'text-[#D96500] dark:text-[#FF9E42]'
+                      : 'text-[#6E6E6C] dark:text-[#A3A3A0]'
+                  }
+                >
+                  {cayoAi.isGlobalActive ? 'Actif' : 'Inactif'}
+                </span>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {cayoAi.handoffsCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => cayoAi.onOpenControlCenter('handoffs')}
+                  className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-full bg-[#FFF4EB] px-2.5 text-[12px] font-semibold text-[#C95C00] hover:bg-[#FFE8D4] dark:bg-[#2E2012] dark:text-[#FFAB5E]"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {cayoAi.handoffsCount} transfert{cayoAi.handoffsCount > 1 ? 's' : ''}
+                  </span>
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => cayoAi.onOpenControlCenter('overview')}
+                className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-full border border-[#E6E6E2] bg-[#FFFFFF] px-2.5 text-[12px] font-semibold text-[#151515] hover:border-[#FF7A00] hover:text-[#FF7A00] dark:border-[#32322F] dark:bg-[#222220] dark:text-[#FFFFFF]"
+              >
+                <Settings2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Gérer</span>
+              </button>
+            </div>
+          </div>
+
+          {cayoAi.groups.length > 0 ? (
+            <div
+              className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5"
+              role="group"
+              aria-label="Filtrer par groupe Cayo AI"
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedGroupId(null)}
+                aria-pressed={selectedGroupId === null}
+                className={`shrink-0 cursor-pointer rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
+                  selectedGroupId === null
+                    ? 'bg-[#151515] text-[#FFFFFF] dark:bg-[#FF7A00]'
+                    : 'bg-[#FFFFFF] text-[#5E5E5B] border border-[#E6E6E2] hover:border-[#151515] dark:bg-[#232321] dark:text-[#D4D4D0] dark:border-[#32322F]'
+                }`}
+              >
+                Tous les groupes
+              </button>
+              {cayoAi.groups.map((group) => {
+                const isSelected = selectedGroupId === group.id;
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() => setSelectedGroupId(isSelected ? null : group.id)}
+                    aria-pressed={isSelected}
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
+                      isSelected
+                        ? 'bg-[#151515] text-[#FFFFFF] dark:bg-[#FF7A00]'
+                        : 'bg-[#FFFFFF] text-[#5E5E5B] border border-[#E6E6E2] hover:border-[#FF7A00] dark:bg-[#232321] dark:text-[#D4D4D0] dark:border-[#32322F]'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        group.isEnabled ? 'bg-[#FF7A00]' : 'bg-[#A3A3A0]'
+                      }`}
+                    />
+                    <span>{group.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {actionError && screenState !== 'error' ? (
         <div
@@ -471,16 +588,32 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
 
         {screenState === 'list' ? (
           <div>
-            {filteredConversations.map((conv, index) => (
-              <WebConversationItem
-                key={conv.id}
-                conversation={conv}
-                active={conv.id === activeConversationId}
-                showDivider={index < filteredConversations.length - 1}
-                onSelect={(item) => onOpenConversation(item.id)}
-                onOpenContextMenu={(item) => setContextMenuConv(item)}
-              />
-            ))}
+            {filteredConversations.map((conv, index) => {
+              let cayoAiBadge: ConversationCayoAiBadge | null = null;
+              if (cayoAi) {
+                const convState = cayoAi.getConversationState(conv.id);
+                if (convState.effectiveStatus === 'handoff_required') {
+                  cayoAiBadge = { label: 'À reprendre', tone: 'handoff' };
+                } else if (convState.effectiveStatus === 'manual_takeover') {
+                  cayoAiBadge = { label: 'Manuel', tone: 'muted' };
+                } else if (convState.effectiveStatus === 'active') {
+                  cayoAiBadge = { label: 'Cayo AI', tone: 'active' };
+                } else if (convState.effectiveStatus === 'excluded') {
+                  cayoAiBadge = { label: 'Exclu IA', tone: 'muted' };
+                }
+              }
+              return (
+                <WebConversationItem
+                  key={conv.id}
+                  conversation={conv}
+                  active={conv.id === activeConversationId}
+                  showDivider={index < filteredConversations.length - 1}
+                  cayoAiBadge={cayoAiBadge}
+                  onSelect={(item) => onOpenConversation(item.id)}
+                  onOpenContextMenu={(item) => setContextMenuConv(item)}
+                />
+              );
+            })}
           </div>
         ) : null}
       </SungaLoadBoundary>

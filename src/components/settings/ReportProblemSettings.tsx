@@ -8,40 +8,6 @@ import {
   saveProblemReport,
 } from '../../utils/settingsPreferences';
 
-const PROBLEM_CATEGORIES: ReadonlyArray<{
-  id: ProblemCategory;
-  chipLabel: string;
-  fullLabel: string;
-}> = [
-  { id: 'bug_technique', chipLabel: 'Bug', fullLabel: 'Bug technique ou affichage' },
-  {
-    id: 'probleme_connexion',
-    chipLabel: 'Connexion',
-    fullLabel: 'Problème de connexion / compte',
-  },
-  {
-    id: 'probleme_messagerie',
-    chipLabel: 'Messagerie',
-    fullLabel: 'Problème de messagerie / Chat',
-  },
-  {
-    id: 'probleme_prestataire',
-    chipLabel: 'Prestataire',
-    fullLabel: 'Problème avec un prestataire',
-  },
-  {
-    id: 'probleme_paiement',
-    chipLabel: 'Paiement',
-    fullLabel: 'Problème de paiement ou facturation',
-  },
-  {
-    id: 'probleme_securite',
-    chipLabel: 'Sécurité',
-    fullLabel: 'Problème de sécurité ou fraude',
-  },
-  { id: 'autre', chipLabel: 'Autre', fullLabel: 'Autre réclamation' },
-];
-
 interface ReportProblemSettingsProps {
   onBack?: () => void;
 }
@@ -138,7 +104,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
   // Page Historique dédiée
   if (showHistory) {
     return (
-      <div className="mx-auto max-w-4xl pb-24 font-['Manrope',sans-serif]">
+      <div className="mx-auto max-w-4xl pb-24 font-sans">
         <header className="flex items-center gap-1.5 pb-4">
           <button
             type="button"
@@ -151,7 +117,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
           >
             <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
           </button>
-          <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
+          <h1 className="font-heading text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
             {t.ui.reportHistory}
           </h1>
         </header>
@@ -202,7 +168,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
               role="dialog"
               aria-modal="true"
               aria-label={selectedReport.title}
-              className="w-full max-w-md rounded-t-3xl bg-[#FFFFFF] p-5 font-['Manrope',sans-serif] text-[#151515] dark:bg-[#1C1C1C] dark:text-[#FFFFFF] sm:rounded-3xl"
+              className="w-full max-w-md rounded-t-3xl bg-[#FFFFFF] p-5 font-sans text-[#151515] dark:bg-[#1C1C1C] dark:text-[#FFFFFF] sm:rounded-3xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3">
@@ -250,8 +216,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
 
   // Page principale Signaler un problème
   return (
-    <div className="mx-auto max-w-4xl pb-44 font-['Manrope',sans-serif]">
-      {/* En-tête épuré : flèche retour seule, titre à gauche, lien Historique (N) à droite */}
+    <div className="mx-auto max-w-4xl pb-44 font-sans">
       <header className="flex items-center justify-between gap-2 pb-5">
         <div className="flex min-w-0 items-center gap-1">
           {onBack ? (
@@ -264,7 +229,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
               <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
             </button>
           ) : null}
-          <h1 className="truncate text-[17px] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF] sm:text-[1.25rem]">
+          <h1 className="truncate font-heading text-[17px] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF] sm:text-[1.25rem]">
             {t.report.title}
           </h1>
         </div>
@@ -451,7 +416,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
       </form>
 
       {/* Bouton principal unique fixé au-dessus de la navigation */}
-      <div className="fixed inset-x-0 bottom-[calc(4.4rem+env(safe-area-inset-bottom))] z-30 bg-[#FFFFFF]/95 px-4 pt-2 pb-2.5 font-['Figtree',sans-serif] backdrop-blur-sm dark:bg-[#141110]/95">
+      <div className="fixed inset-x-0 bottom-[calc(4.4rem+env(safe-area-inset-bottom))] z-30 bg-[#FFFFFF]/95 px-4 pt-2 pb-2.5 font-sans backdrop-blur-sm dark:bg-[#141110]/95">
         <div className="mx-auto max-w-[480px]">
           <p className="mb-2 text-center text-[12px] text-[#766c64] dark:text-[#a89e95]">
             {t.ui.savedLocallyNotice}
@@ -466,7 +431,6 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
         </div>
       </div>
 
-      {/* Aperçu avant confirmation d'enregistrement */}
       {showPreview ? (
         <div
           className="fixed inset-0 z-[55] flex items-end justify-center bg-[#151515]/50 p-0 sm:items-center sm:p-4"
@@ -476,7 +440,7 @@ export const ReportProblemSettings: React.FC<ReportProblemSettingsProps> = ({ on
             role="dialog"
             aria-modal="true"
             aria-label={t.report.previewTitle}
-            className="w-full max-w-md rounded-t-3xl bg-[#FFFFFF] p-5 font-['Manrope',sans-serif] text-[#151515] dark:bg-[#1C1C1C] dark:text-[#FFFFFF] sm:rounded-3xl"
+            className="w-full max-w-md rounded-t-3xl bg-[#FFFFFF] p-5 font-sans text-[#151515] dark:bg-[#1C1C1C] dark:text-[#FFFFFF] sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">

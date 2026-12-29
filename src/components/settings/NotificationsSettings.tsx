@@ -1,15 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Loader2,
   MoreVertical,
+  RefreshCw,
   RotateCcw,
   SlidersHorizontal,
-  X,
 } from 'lucide-react';
 import { useSungaI18n } from '../../i18n';
+import { SungaOneBrand } from '../SungaOneBrand';
+import {
+  getNotificationPreferenceLabels,
+  KNOWN_NOTIFICATION_PREFERENCE_KEYS,
+  NotificationKnownPreferenceKey,
+  useNotifications,
+} from '../../notifications';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   loadSavedNotificationPreferences,
@@ -68,28 +77,28 @@ const SecurityIcon: React.FC<{ className?: string }> = ({ className = 'h-5 w-5' 
   </svg>
 );
 
-const SungaOneIcon: React.FC<{ className?: string }> = ({ className = 'h-5 w-5' }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-    aria-hidden="true"
-  >
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-  </svg>
+const SungaOneIcon: React.FC = () => (
+  <SungaOneBrand
+    size="sm"
+    variant="symbol"
+    className="!gap-0"
+    iconClassName="h-9 w-9"
+  />
 );
 
 export const NotificationsSettings: React.FC<{
   lockedRole?: 'client' | 'provider';
 }> = ({ lockedRole }) => {
-  const { t } = useSungaI18n();
+  const { t, language } = useSungaI18n();
   const isClient = lockedRole === 'client';
+  const notificationsCtx = useNotifications();
   const [prefs, setPrefs] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const [notice, setNotice] = useState<string | null>(null);
+  const [remoteSavingKey, setRemoteSavingKey] = useState<string | null>(null);
+  const [remoteFeedback, setRemoteFeedback] = useState<{
+    tone: 'ok' | 'error';
+    text: string;
+  } | null>(null);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     messages: true,
     missions: false,
@@ -103,6 +112,41 @@ export const NotificationsSettings: React.FC<{
   useEffect(() => {
     loadSavedNotificationPreferences().then(setPrefs);
   }, []);
+
+  const remoteKeys =
+    notificationsCtx.preferences && notificationsCtx.preferences.availableKeys.length > 0
+      ? notificationsCtx.preferences.availableKeys
+      : KNOWN_NOTIFICATION_PREFERENCE_KEYS;
+
+  const handleToggleRemotePreference = async (key: string, nextValue: boolean) => {
+    if (remoteSavingKey) return;
+    setRemoteSavingKey(key);
+    setRemoteFeedback(null);
+    const res = await notificationsCtx.updatePreference(key, nextValue);
+    setRemoteSavingKey(null);
+    if (res.ok) {
+      setRemoteFeedback({ tone: 'ok', text: t.notificationsExtra.remoteSaved });
+      setTimeout(() => setRemoteFeedback(null), 2500);
+    } else {
+      setRemoteFeedback({
+        tone: 'error',
+        text: res.error ?? t.errors.unexpectedError,
+      });
+    }
+  };
+
+  const remotePrefLabels = getNotificationPreferenceLabels(language);
+
+  const getRemotePreferenceLabel = (key: string): { title: string; description: string } => {
+    if (key in remotePrefLabels) {
+      return remotePrefLabels[key as NotificationKnownPreferenceKey];
+    }
+    const readable = key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return {
+      title: readable,
+      description: t.notificationsExtra.remoteAccountSubtitle,
+    };
+  };
 
   useEffect(() => {
     if (!showManageMenu) return;
@@ -254,7 +298,111 @@ export const NotificationsSettings: React.FC<{
         </div>
       ) : null}
 
-      {/* Liste plate avec séparateurs fins et sections repliables */}
+      {/* Préférences serveur (table notification_preferences) */}
+      <section
+        aria-label={t.notificationsExtra.syncedSectionTitle}
+        data-testid="remote-notification-preferences"
+        className="border-b border-[#EFEFEF] pb-4 dark:border-[#2A2A2A]"
+      >
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
+              {t.notificationsExtra.remoteAccountTitle}
+            </h3>
+            <p className="text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+              {t.notificationsExtra.remoteAccountSubtitle}
+            </p>
+          </div>
+          {notificationsCtx.preferencesState === 'error' ? (
+            <button
+              type="button"
+              onClick={() => void notificationsCtx.refreshPreferences()}
+              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-full border border-[#E5E5E5] px-3 text-[0.75rem] font-semibold text-[#151515] hover:border-[#FF7A00] dark:border-[#2E2E2E] dark:text-[#FFFFFF]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.common.retry}</span>
+            </button>
+          ) : null}
+        </div>
+
+        {remoteFeedback ? (
+          <div
+            role={remoteFeedback.tone === 'error' ? 'alert' : 'status'}
+            data-testid="remote-preferences-feedback"
+            className={`mb-2.5 flex items-center gap-2 rounded-xl px-3 py-2 text-[0.8125rem] font-semibold ${
+              remoteFeedback.tone === 'ok'
+                ? 'border border-[#FF7A00]/40 bg-[#FFF4EB] text-[#151515] dark:bg-[#2B1C11] dark:text-[#FFFFFF]'
+                : 'border border-[#F1B8BE] bg-[#FCEBEC] text-[#842029]'
+            }`}
+          >
+            {remoteFeedback.tone === 'ok' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>{remoteFeedback.text}</span>
+          </div>
+        ) : null}
+
+        {notificationsCtx.preferencesState === 'loading' ? (
+          <div className="flex items-center gap-2 py-3 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#FF7A00]" aria-hidden="true" />
+            <span>{t.common.loadingData}</span>
+          </div>
+        ) : notificationsCtx.preferencesState === 'unconfigured' ? (
+          <p className="py-2 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+            {t.notifications.localOnlyNote}
+          </p>
+        ) : notificationsCtx.preferencesState === 'error' ? (
+          <p role="alert" className="py-2 text-[0.8125rem] text-[#B42318]">
+            {notificationsCtx.preferencesError || t.errors.unexpectedError}
+          </p>
+        ) : (
+          <div className="divide-y divide-[#F5F5F5] dark:divide-[#242424]">
+            {!notificationsCtx.preferencesHasRemoteRow ? (
+              <p className="pb-2 text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
+                {t.notifications.localOnlyNote}
+              </p>
+            ) : null}
+            {remoteKeys.map((key) => {
+              const info = getRemotePreferenceLabel(key);
+              const value = notificationsCtx.preferences?.values[key];
+              const checked = typeof value === 'boolean' ? value : true;
+              const isSaving = remoteSavingKey === key;
+              return (
+                <div key={key} className="flex items-start justify-between gap-4 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
+                      {info.title}
+                    </p>
+                    <p className="mt-0.5 text-[0.75rem] leading-relaxed text-[#6E6E6E] dark:text-[#A3A3A3]">
+                      {info.description}
+                    </p>
+                  </div>
+                  <label className="relative mt-0.5 inline-flex shrink-0 cursor-pointer items-center">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={Boolean(remoteSavingKey)}
+                      onChange={(e) => void handleToggleRemotePreference(key, e.target.checked)}
+                      aria-label={info.title}
+                      data-testid={`remote-pref-toggle-${key}`}
+                      className="peer sr-only"
+                    />
+                    <div
+                      className={`peer h-6 w-11 rounded-full bg-[#E5E5E5] after:absolute after:start-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-[#FFFFFF] after:transition-all after:content-[''] peer-checked:bg-[#FF7A00] peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full dark:bg-[#2A2A2A] ${
+                        isSaving ? 'opacity-60' : ''
+                      }`}
+                    />
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Liste plate avec séparateurs fins et sections repliables (préférences locales de l'appareil) */}
       <div className="divide-y divide-[#EFEFEF] dark:divide-[#2A2A2A]">
         {/* A. Messages et discussions */}
         <CategorySection
@@ -268,26 +416,25 @@ export const NotificationsSettings: React.FC<{
           <div className="space-y-3 pt-2 pb-1">
             <ToggleRow
               label={t.notifications.newMessages}
-              desc="Alerte visuelle lors d'un nouveau message."
+              desc={t.notificationsExtra.localNewMessagesDesc}
               checked={prefs.newMessages}
               onChange={(val) => updatePref('newMessages', val)}
             />
             <ToggleRow
               label={t.notifications.messageSounds}
-              desc="Son distinctif à la réception."
+              desc={t.notificationsExtra.localMessageSoundsDesc}
               checked={prefs.messageSounds}
               onChange={(val) => updatePref('messageSounds', val)}
             />
             <ToggleRow
               label={t.notifications.vibrations}
-              desc="Vibration lors d'un message entrant."
+              desc={t.notificationsExtra.localVibrationsDesc}
               checked={prefs.vibrations}
               onChange={(val) => updatePref('vibrations', val)}
             />
           </div>
         </CategorySection>
 
-        {/* B. Missions et interventions (masqué côté client) */}
         {!isClient ? (
           <CategorySection
             icon={<MissionsIcon className="h-5 w-5 text-[#FF7A00]" />}
@@ -300,31 +447,31 @@ export const NotificationsSettings: React.FC<{
             <div className="space-y-3 pt-2 pb-1">
               <ToggleRow
                 label={t.notifications.newMissionRequests}
-                desc="Lorsqu'un client demande une intervention."
+                desc={t.notificationsExtra.localNewMissionRequestsDesc}
                 checked={prefs.newMissionRequests}
                 onChange={(val) => updatePref('newMissionRequests', val)}
               />
               <ToggleRow
                 label={t.notifications.newMissionProposals}
-                desc="Proposition tarifaire ou devis d'un technicien."
+                desc={t.notificationsExtra.localNewMissionProposalsDesc}
                 checked={prefs.newMissionProposals}
                 onChange={(val) => updatePref('newMissionProposals', val)}
               />
               <ToggleRow
                 label={t.notifications.missionAcceptance}
-                desc="Lorsqu'une mission est acceptée."
+                desc={t.notificationsExtra.localMissionAcceptanceDesc}
                 checked={prefs.missionAcceptance}
                 onChange={(val) => updatePref('missionAcceptance', val)}
               />
               <ToggleRow
                 label={t.notifications.missionStatusChanges}
-                desc="En route, sur place, en cours de travaux."
+                desc={t.notificationsExtra.localMissionStatusChangesDesc}
                 checked={prefs.missionStatusChanges}
                 onChange={(val) => updatePref('missionStatusChanges', val)}
               />
               <ToggleRow
                 label={t.notifications.missionEndConfirmations}
-                desc="Clôture des travaux et évaluation."
+                desc={t.notificationsExtra.localMissionEndConfirmationsDesc}
                 checked={prefs.missionEndConfirmations}
                 onChange={(val) => updatePref('missionEndConfirmations', val)}
               />
@@ -332,7 +479,6 @@ export const NotificationsSettings: React.FC<{
           </CategorySection>
         ) : null}
 
-        {/* C. Compte et sécurité */}
         <CategorySection
           icon={<SecurityIcon className="h-5 w-5 text-[#FF7A00]" />}
           title={t.notifications.accountGroup}
@@ -344,28 +490,27 @@ export const NotificationsSettings: React.FC<{
           <div className="space-y-3 pt-2 pb-1">
             <ToggleRow
               label={t.notifications.profileVerification}
-              desc="Validation ou pièces complémentaires."
+              desc={t.notificationsExtra.localProfileVerificationDesc}
               checked={prefs.profileVerification}
               onChange={(val) => updatePref('profileVerification', val)}
             />
             <ToggleRow
               label={t.notifications.importantChanges}
-              desc="Modifications de coordonnées ou mot de passe."
+              desc={t.notificationsExtra.localImportantChangesDesc}
               checked={prefs.importantChanges}
               onChange={(val) => updatePref('importantChanges', val)}
             />
             <ToggleRow
               label={t.notifications.accountSecurityAlerts}
-              desc="Connexions inhabituelles et sécurité."
+              desc={t.notificationsExtra.localAccountSecurityAlertsDesc}
               checked={prefs.accountSecurityAlerts}
               onChange={(val) => updatePref('accountSecurityAlerts', val)}
             />
           </div>
         </CategorySection>
 
-        {/* D. SUNGA ONE et promotions */}
         <CategorySection
-          icon={<SungaOneIcon className="h-5 w-5 text-[#FF7A00]" />}
+          icon={<SungaOneIcon />}
           title={t.notifications.s1Group}
           description={t.ui.notifS1Desc}
           activeCount={`${countActive(s1Keys)}/${s1Keys.length}`}
@@ -375,19 +520,19 @@ export const NotificationsSettings: React.FC<{
           <div className="space-y-3 pt-2 pb-1">
             <ToggleRow
               label={t.notifications.s1Promotions}
-              desc="Performances de vos contenus mis en avant."
+              desc={t.notificationsExtra.localS1PromotionsDesc}
               checked={prefs.promotions}
               onChange={(val) => updatePref('promotions', val)}
             />
             <ToggleRow
               label={t.notifications.s1PromoExpiration}
-              desc="Avis 48h avant l'expiration du forfait À LA UNE."
+              desc={t.notificationsExtra.localS1PromoExpirationDesc}
               checked={prefs.promoExpiration}
               onChange={(val) => updatePref('promoExpiration', val)}
             />
             <ToggleRow
               label={t.notifications.s1Deals}
-              desc="Avantages exclusifs réservés aux prestataires S1."
+              desc={t.notificationsExtra.localS1DealsDesc}
               checked={prefs.s1Deals}
               onChange={(val) => updatePref('s1Deals', val)}
             />

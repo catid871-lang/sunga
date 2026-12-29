@@ -160,32 +160,7 @@ export const SystemStateProvider: React.FC<{
 
     const handleOffline = () => {
       setIsOnline(false);
-      setActiveState((prev) => {
-        if (prev?.id === 'maintenance' || prev?.id === 'update_required') {
-          return prev;
-        }
-        return {
-          id: 'offline',
-          openedAt: Date.now(),
-          payload: {
-            onPrimary: async () => {
-              const onlineNow =
-                typeof navigator !== 'undefined' &&
-                typeof navigator.onLine === 'boolean'
-                  ? navigator.onLine
-                  : true;
-              if (!onlineNow) return;
-              setIsOnline(true);
-              clearState('offline');
-              const op = pendingRetryRef.current;
-              pendingRetryRef.current = null;
-              if (op) {
-                await op();
-              }
-            },
-          },
-        };
-      });
+      // Ne déclenche pas de modale bloquante plein écran si l'application dispose de données en cache local
     };
 
     const handleOnline = () => {

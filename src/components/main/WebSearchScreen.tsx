@@ -20,16 +20,20 @@ import { normalizeSearchQuery } from '../../utils/discoverySearchUtils';
 import {
   DEFAULT_SEARCH_PAGE_SIZE,
   RemoteCategoryOption,
-  searchProvidersResult,
 } from '../../services/providerService';
 import {
   DiscoverFeedItem,
-  fetchDiscoverVideoFeed,
-  fetchPopularHashtags,
   formatHashtagDisplay,
   searchHashtags,
   SungaHashtagRecord,
 } from '../../video';
+import {
+  fetchDiscoverVideoFeedWithCache,
+  fetchPopularHashtagsWithCache,
+  readCachedDiscoverFeed,
+  readCachedProviderSearch,
+  searchProvidersResultWithCache,
+} from '../../offline/offlineReadCache';
 import { WebProviderCard } from './WebProviderCard';
 import { WebSearchFilters } from './WebSearchFilters';
 import { SungaLoadBoundary, SungaLoader } from '../SungaLoader';
@@ -87,10 +91,10 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
   const pubRequestIdRef = useRef(0);
   const tagRequestIdRef = useRef(0);
 
-  // Charger les suggestions réelles de hashtags populaires au montage
+  // Charger les suggestions réelles de hashtags populaires au montage (avec cache SWR)
   useEffect(() => {
     let active = true;
-    void fetchPopularHashtags(10).then((res) => {
+    void fetchPopularHashtagsWithCache(10, currentUserId).then((res) => {
       if (active && res.success) {
         setPopularHashtags(res.data);
       }
@@ -98,7 +102,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [currentUserId]);
 
   // Débounce léger sur les champs texte/numériques, immédiat sur sélecteurs et cases à cocher
   useEffect(() => {
@@ -130,22 +134,44 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
   const executeProviderSearch = useCallback(
     async (targetFilters: ProviderSearchFilters, targetPage: number, append: boolean) => {
       const reqId = ++requestIdRef.current;
-      if (append) {
-        setIsLoadingMoreProviders(true);
+      const cleanQuery = targetFilters.query.trim().replace(/^#+/, '');
+      const normalizedFilters: ProviderSearchFilters = {
+        ...targetFilters,
+        query: cleanQuery,
+      };
+      const pagination = {
+        page: targetPage,
+        pageSize: DEFAULT_SEARCH_PAGE_SIZE,
+      };
+
+      let hadCached = false;
+      if (!append) {
+        const cached = await readCachedProviderSearch(
+          normalizedFilters,
+          pagination,
+          currentUserId,
+        );
+        if (reqId !== requestIdRef.current) return;
+        if (cached && cached.providers.length > 0) {
+          hadCached = true;
+          setProviders(cached.providers);
+          setTotalCount(cached.totalCount);
+          setHasMoreProviders(cached.hasMore);
+          if (cached.categories.length > 0) {
+            setRemoteCategories(cached.categories);
+          }
+          setIsLoadingProviders(false);
+        } else {
+          setIsLoadingProviders(true);
+        }
       } else {
-        setIsLoadingProviders(true);
+        setIsLoadingMoreProviders(true);
       }
       setProvidersError(null);
 
       try {
-        const cleanQuery = targetFilters.query.trim().replace(/^#+/, '');
-        const normalizedFilters: ProviderSearchFilters = {
-          ...targetFilters,
-          query: cleanQuery,
-        };
-        const res = await searchProvidersResult(normalizedFilters, {
-          page: targetPage,
-          pageSize: DEFAULT_SEARCH_PAGE_SIZE,
+        const res = await searchProvidersResultWithCache(normalizedFilters, pagination, {
+          accountId: currentUserId,
         });
         if (reqId !== requestIdRef.current) return;
 
@@ -155,11 +181,13 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
         }
 
         if (res.error) {
-          setProvidersError(res.error);
-          if (!append) {
+          if (!append && !hadCached) {
+            setProvidersError(res.error);
             setProviders([]);
             setTotalCount(0);
             setHasMoreProviders(false);
+          } else if (append) {
+            setProvidersError(res.error);
           }
           return;
         }
@@ -181,8 +209,8 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
         setHasMoreProviders(res.hasMore);
       } catch {
         if (reqId !== requestIdRef.current) return;
-        setProvidersError('Impossible de charger les prestataires.');
-        if (!append) {
+        if (!append && !hadCached) {
+          setProvidersError('Impossible de charger les prestataires.');
           setProviders([]);
           setTotalCount(0);
           setHasMoreProviders(false);
@@ -194,34 +222,46 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
         }
       }
     },
-    [],
+    [currentUserId],
   );
 
   const executePublicationSearch = useCallback(
     async (rawQuery: string, offset: number, append: boolean) => {
       const reqId = ++pubRequestIdRef.current;
-      if (append) {
-        setIsLoadingMorePublications(true);
+      const isExplicitHashtag = rawQuery.trim().startsWith('#');
+      const feedParams = {
+        offset,
+        limit: PUBLICATIONS_PAGE_SIZE,
+        currentUserId,
+        mediaTypes: ['video', 'photo'] as const,
+        hashtagFilter: isExplicitHashtag ? rawQuery.trim() : null,
+        searchQuery: isExplicitHashtag ? null : rawQuery.trim() || null,
+      };
+
+      let hadCached = false;
+      if (!append) {
+        const cached = await readCachedDiscoverFeed(feedParams);
+        if (reqId !== pubRequestIdRef.current) return;
+        if (cached && cached.items.length > 0) {
+          hadCached = true;
+          setPublications(cached.items);
+          setHasMorePublications(cached.hasMore);
+          setIsLoadingPublications(false);
+        } else {
+          setIsLoadingPublications(true);
+        }
       } else {
-        setIsLoadingPublications(true);
+        setIsLoadingMorePublications(true);
       }
       setPublicationsError(null);
 
       try {
-        const isExplicitHashtag = rawQuery.trim().startsWith('#');
-        const res = await fetchDiscoverVideoFeed({
-          offset,
-          limit: PUBLICATIONS_PAGE_SIZE,
-          currentUserId,
-          mediaTypes: ['video', 'photo'],
-          hashtagFilter: isExplicitHashtag ? rawQuery.trim() : null,
-          searchQuery: isExplicitHashtag ? null : rawQuery.trim() || null,
-        });
+        const res = await fetchDiscoverVideoFeedWithCache(feedParams);
         if (reqId !== pubRequestIdRef.current) return;
 
         if (!res.success || !res.data) {
-          setPublicationsError(res.error || 'Impossible de charger les publications.');
-          if (!append) {
+          if (!append && !hadCached) {
+            setPublicationsError(res.error || 'Impossible de charger les publications.');
             setPublications([]);
             setHasMorePublications(false);
           }
@@ -236,8 +276,8 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
         setHasMorePublications(res.data.hasMore);
       } catch {
         if (reqId !== pubRequestIdRef.current) return;
-        setPublicationsError('Erreur lors du chargement des publications.');
-        if (!append) {
+        if (!append && !hadCached) {
+          setPublicationsError('Erreur lors du chargement des publications.');
           setPublications([]);
           setHasMorePublications(false);
         }
@@ -251,30 +291,35 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
     [currentUserId],
   );
 
-  const executeHashtagSearch = useCallback(async (rawQuery: string) => {
-    const reqId = ++tagRequestIdRef.current;
-    setIsLoadingHashtags(true);
-    setHashtagsError(null);
-    try {
-      const cleaned = normalizeSearchQuery(rawQuery);
-      const res = cleaned ? await searchHashtags(cleaned, 16) : await fetchPopularHashtags(16);
-      if (reqId !== tagRequestIdRef.current) return;
-      if (!res.success) {
+  const executeHashtagSearch = useCallback(
+    async (rawQuery: string) => {
+      const reqId = ++tagRequestIdRef.current;
+      setIsLoadingHashtags(true);
+      setHashtagsError(null);
+      try {
+        const cleaned = normalizeSearchQuery(rawQuery);
+        const res = cleaned
+          ? await searchHashtags(cleaned, 16)
+          : await fetchPopularHashtagsWithCache(16, currentUserId);
+        if (reqId !== tagRequestIdRef.current) return;
+        if (!res.success) {
+          setHashtags([]);
+          setHashtagsError(res.tableMissing ? null : res.error || 'Erreur hashtags.');
+          return;
+        }
+        setHashtags(res.data);
+      } catch {
+        if (reqId !== tagRequestIdRef.current) return;
         setHashtags([]);
-        setHashtagsError(res.tableMissing ? null : res.error || 'Erreur hashtags.');
-        return;
+        setHashtagsError('Erreur réseau lors de la recherche de hashtags.');
+      } finally {
+        if (reqId === tagRequestIdRef.current) {
+          setIsLoadingHashtags(false);
+        }
       }
-      setHashtags(res.data);
-    } catch {
-      if (reqId !== tagRequestIdRef.current) return;
-      setHashtags([]);
-      setHashtagsError('Erreur réseau lors de la recherche de hashtags.');
-    } finally {
-      if (reqId === tagRequestIdRef.current) {
-        setIsLoadingHashtags(false);
-      }
-    }
-  }, []);
+    },
+    [currentUserId],
+  );
 
   useEffect(() => {
     void executeProviderSearch(debouncedFilters, 1, false);

@@ -12,6 +12,8 @@ import {
   Languages,
   Loader2,
   Reply,
+  ThumbsDown,
+  ThumbsUp,
   X,
 } from 'lucide-react';
 import {
@@ -39,6 +41,9 @@ interface WebMessageBubbleProps {
   message: ChatMessage;
   translation?: MessageTranslation | null;
   isSenderSwitch?: boolean;
+  isCayoAiMessage?: boolean;
+  cayoAiFeedbackRating?: 'helpful' | 'not_helpful' | null;
+  onEvaluateCayoAi?: (message: ChatMessage, rating: 'helpful' | 'not_helpful') => void;
   onPreviewImage?: (attachment: ChatAttachment) => void;
   onReply?: (message: ChatMessage) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
@@ -50,6 +55,9 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
   message,
   translation = null,
   isSenderSwitch = false,
+  isCayoAiMessage = false,
+  cayoAiFeedbackRating = null,
+  onEvaluateCayoAi,
   onPreviewImage,
   onReply,
   onRequestSignedUrl,
@@ -206,6 +214,36 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
             </button>
           ) : null}
         </time>
+
+        {isCayoAiMessage && onEvaluateCayoAi && !message.deletedAt ? (
+          <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#FFFFFF]/15 pt-1.5 text-[11px] text-[#d9cfc7]">
+            <span className="font-semibold text-[#ffad5c]">
+              {cayoAiFeedbackRating === 'helpful'
+                ? 'Cayo AI · Utile'
+                : cayoAiFeedbackRating === 'not_helpful'
+                  ? 'Cayo AI · À améliorer'
+                  : 'Cayo AI'}
+            </span>
+            <span className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onEvaluateCayoAi(message, 'helpful')}
+                aria-label="Marquer la réponse Cayo AI comme utile"
+                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-[#FFFFFF]/15 hover:text-[#ffad5c]"
+              >
+                <ThumbsUp className="h-3 w-3" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onEvaluateCayoAi(message, 'not_helpful')}
+                aria-label="Corriger la réponse Cayo AI"
+                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-[#FFFFFF]/15 hover:text-[#ffad5c]"
+              >
+                <ThumbsDown className="h-3 w-3" aria-hidden="true" />
+              </button>
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {!isMe && canReply ? (

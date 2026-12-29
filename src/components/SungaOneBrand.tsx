@@ -1,39 +1,60 @@
 import React from 'react';
 
+export const SUNGA_ONE_ICON_SRC =
+  '/assets/aistudio/file_000000003f44920899a0b1d875146bc9_080070c5.png';
+
 export type SungaOneBrandVariant = 'icon' | 'symbol' | 'full' | 'smarter_one';
-export type SungaOneBrandSize = 'sm' | 'md' | 'lg' | 'xl';
+export type SungaOneBrandSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+export type SungaOneBrandSurface = 'auto' | 'dark' | 'light';
 
 interface SungaOneBrandProps {
   variant?: SungaOneBrandVariant;
   size?: SungaOneBrandSize;
+  surface?: SungaOneBrandSurface;
   className?: string;
+  iconClassName?: string;
 }
 
-const sizeMap = {
-  sm: { box: 'w-6 h-6', text: 'text-[0.8125rem]', sub: 'text-[0.55rem]', gap: 'gap-2' },
-  md: { box: 'w-9 h-9', text: 'text-[1rem]', sub: 'text-[0.65rem]', gap: 'gap-2.5' },
-  lg: { box: 'w-12 h-12', text: 'text-[1.25rem]', sub: 'text-[0.75rem]', gap: 'gap-3' },
-  xl: { box: 'w-16 h-16', text: 'text-[1.625rem]', sub: 'text-[0.875rem]', gap: 'gap-3.5' },
+const sizeMap: Record<
+  SungaOneBrandSize,
+  { box: string; text: string; sub: string; gap: string }
+> = {
+  xs: { box: 'w-6 h-6', text: 'text-[0.75rem]', sub: 'text-[0.5rem]', gap: 'gap-1.5' },
+  sm: { box: 'w-9 h-9', text: 'text-[0.875rem]', sub: 'text-[0.5625rem]', gap: 'gap-2' },
+  md: { box: 'w-11 h-11', text: 'text-[1rem]', sub: 'text-[0.65rem]', gap: 'gap-2.5' },
+  lg: { box: 'w-14 h-14', text: 'text-[1.25rem]', sub: 'text-[0.75rem]', gap: 'gap-3' },
+  xl: { box: 'w-20 h-20', text: 'text-[1.625rem]', sub: 'text-[0.875rem]', gap: 'gap-3.5' },
+};
+
+const surfaceRingMap: Record<SungaOneBrandSurface, string> = {
+  auto: 'ring-1 ring-[#151515]/10 dark:ring-[#FFFFFF]/28',
+  dark: 'ring-1 ring-[#FFFFFF]/30',
+  light: 'ring-1 ring-[#151515]/10',
 };
 
 export const SungaOneBrand: React.FC<SungaOneBrandProps> = ({
   variant = 'symbol',
   size = 'md',
+  surface = 'auto',
   className = '',
+  iconClassName = '',
 }) => {
   const cfg = sizeMap[size];
   const isFull = variant === 'full';
   const isSmarter = variant === 'smarter_one';
+  const ringCls = surfaceRingMap[surface];
+  const hasCustomSize = /\b(?:w|h)-/.test(iconClassName);
 
   return (
     <div className={`inline-flex items-center ${cfg.gap} ${className}`}>
-      {/* Monogram S-1 official asset crop */}
-      <div className={`relative shrink-0 overflow-hidden rounded-xl bg-[#FFFFFF] border border-[#E5E5E5] dark:border-[#2E2E2E] shadow-sm ${cfg.box} flex items-center justify-center`}>
+      {/* Icône officielle SUNGA ONE (squircle noir, zoom léger 1.06 pour masquer la marge blanche externe) */}
+      <div
+        className={`relative shrink-0 overflow-hidden rounded-[22%] bg-[#000000] shadow-sm ${ringCls} ${hasCustomSize ? '' : cfg.box} ${iconClassName}`}
+      >
         <img
-          src="/assets/aistudio/509e2de9b86ff255cb81d589aaae0442_b139f7fb.jpg"
-          alt="SUNGA ONE Monogram"
-          className="absolute inset-0 w-[300%] h-[300%] max-none object-cover select-none pointer-events-none dark:invert dark:brightness-95"
-          style={{ objectPosition: '50% 33%' }}
+          src={SUNGA_ONE_ICON_SRC}
+          alt="SUNGA ONE"
+          className="h-full w-full scale-[1.06] object-cover select-none pointer-events-none"
         />
       </div>
 

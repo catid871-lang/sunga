@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, CheckCircle2, ChevronDown, Search, X } from 'lucide-react';
 import { useSungaI18n } from '../../i18n';
 import {
@@ -15,44 +15,6 @@ interface FaqItem {
   answer: string;
 }
 
-const FAQS: readonly FaqItem[] = [
-  {
-    id: 'faq-1',
-    category: 'Compte & Profil',
-    question: 'Comment obtenir le badge de vérification professionnelle ?',
-    answer:
-      'Dans votre Profil Prestataire, ouvrez le Centre SUNGA ONE (S1) puis l’onglet « Vérification ». Vous pourrez soumettre vos justificatifs (pièce d’identité, attestation de formation ou diplôme). L’administration examine ensuite votre dossier.',
-  },
-  {
-    id: 'faq-2',
-    category: 'Recherche & Prestataires',
-    question: 'Comment fonctionne la mise en avant À LA UNE ?',
-    answer:
-      'La mise en avant payante place vos photos et vidéos de réalisation dans la galerie d’accueil de style TikTok. Attention : la mise en avant n’influence jamais les avis ni les classements par note.',
-  },
-  {
-    id: 'faq-3',
-    category: 'Messagerie & Chat',
-    question: 'Puis-je contacter un technicien directement par téléphone ?',
-    answer:
-      'Pour votre sécurité et la protection de la vie privée, les numéros de téléphone sont partiellement masqués. Utilisez la messagerie instantanée plein écran pour échanger devis, horaires et précisions.',
-  },
-  {
-    id: 'faq-4',
-    category: 'Missions & Tarifs',
-    question: 'Les prix affichés sont-ils fixes ou indicatifs ?',
-    answer:
-      'Les tarifs sont annoncés à titre indicatif (« À partir de »). Le montant final de la prestation est confirmé avec le prestataire selon la complexité et le matériel requis sur le chantier.',
-  },
-  {
-    id: 'faq-5',
-    category: 'SUNGA ONE & Paiements',
-    question: 'Quels sont les modes de paiement prévus pour SUNGA ONE ?',
-    answer:
-      'SUNGA prépare l’intégration des paiements par Mobile Money congolais (M-Pesa, Orange Money, Airtel Money). En phase actuelle de démonstration, les transactions sont enregistrées localement sans prélèvement bancaire réel.',
-  },
-];
-
 interface CustomerServiceSettingsProps {
   onBack?: () => void;
 }
@@ -61,6 +23,41 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
   onBack,
 }) => {
   const { t, formatDate } = useSungaI18n();
+  const faqs = useMemo<readonly FaqItem[]>(
+    () => [
+      {
+        id: 'faq-1',
+        category: t.chat.title,
+        question: t.supportExtra.faq1Q,
+        answer: t.supportExtra.faq1A,
+      },
+      {
+        id: 'faq-2',
+        category: t.settingsExtra.accountGroup,
+        question: t.supportExtra.faq2Q,
+        answer: t.supportExtra.faq2A,
+      },
+      {
+        id: 'faq-3',
+        category: t.s1.name,
+        question: t.supportExtra.faq3Q,
+        answer: t.supportExtra.faq3A,
+      },
+      {
+        id: 'faq-4',
+        category: t.payments.title,
+        question: t.supportExtra.faq4Q,
+        answer: t.supportExtra.faq4A,
+      },
+      {
+        id: 'faq-5',
+        category: t.report.title,
+        question: t.supportExtra.faq5Q,
+        answer: t.supportExtra.faq5A,
+      },
+    ],
+    [t],
+  );
   const [searchFaq, setSearchFaq] = useState('');
   const [expandedFaqId, setExpandedFaqId] = useState<string | null>(null);
   const [showContactScreen, setShowContactScreen] = useState(false);
@@ -78,7 +75,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
     loadSavedSupportTickets().then(setTickets);
   }, []);
 
-  const filteredFaqs = FAQS.filter((faq) => {
+  const filteredFaqs = faqs.filter((faq) => {
     const q = searchFaq.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -123,7 +120,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
   // Écran dédié « Nous contacter »
   if (showContactScreen) {
     return (
-      <div className="mx-auto max-w-4xl pb-24 font-['Manrope',sans-serif]">
+      <div className="mx-auto max-w-4xl pb-24 font-sans">
         <header className="flex items-center gap-1.5 pb-5">
           <button
             type="button"
@@ -136,7 +133,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
           >
             <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
           </button>
-          <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
+          <h1 className="font-heading text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
             {t.ui.supportContactUs}
           </h1>
         </header>
@@ -293,8 +290,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
 
   // Page principale Service client
   return (
-    <div className="mx-auto max-w-4xl pb-28 font-['Manrope',sans-serif]">
-      {/* En-tête : flèche retour seule + titre « Service client » */}
+    <div className="mx-auto max-w-4xl pb-28 font-sans">
       <header className="flex items-center gap-1.5 pb-4">
         {onBack ? (
           <button
@@ -306,20 +302,18 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
             <ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
           </button>
         ) : null}
-        <h1 className="text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
+        <h1 className="font-heading text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-[#151515] dark:text-[#FFFFFF]">
           {t.support.title}
         </h1>
       </header>
 
-      {/* Icône 72 px orange centrée */}
       <div className="flex flex-col items-center justify-center pt-3 pb-7 text-center">
         <SupportHeadsetIcon className="h-[72px] w-[72px] text-[#FF7A00]" />
-        <h2 className="mt-3 text-[18px] font-bold text-[#151515] dark:text-[#FFFFFF]">
+        <h2 className="mt-3 font-heading text-[18px] font-bold text-[#151515] dark:text-[#FFFFFF]">
           {t.ui.supportHeroTitle}
         </h2>
       </div>
 
-      {/* Recherche */}
       <div className="mb-7 flex h-11 items-center gap-2.5 rounded-2xl bg-[#F5F5F7] ps-3.5 pe-2 transition-colors focus-within:ring-1 focus-within:ring-[#FF7A00] dark:bg-[#1E1E1F]">
         <Search className="h-4 w-4 shrink-0 text-[#7A7A7A]" aria-hidden="true" />
         <input
@@ -328,7 +322,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
           onChange={(e) => setSearchFaq(e.target.value)}
           placeholder={t.common.search}
           aria-label={t.common.search}
-          className="min-w-0 flex-1 bg-transparent font-['Manrope',sans-serif] text-[15px] text-[#151515] placeholder:text-[#7A7A7A] focus:outline-none dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
+          className="min-w-0 flex-1 bg-transparent font-sans text-[15px] text-[#151515] placeholder:text-[#7A7A7A] focus:outline-none dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
         />
         {searchFaq ? (
           <button
@@ -395,7 +389,7 @@ export const CustomerServiceSettings: React.FC<CustomerServiceSettingsProps> = (
       </section>
 
       {/* Bouton orange fixe « Nous contacter » au-dessus de la navigation */}
-      <div className="fixed inset-x-0 bottom-[calc(4.4rem+env(safe-area-inset-bottom))] z-30 bg-[#FFFFFF]/95 px-4 pt-2 pb-2.5 font-['Figtree',sans-serif] backdrop-blur-sm dark:bg-[#141110]/95">
+      <div className="fixed inset-x-0 bottom-[calc(4.4rem+env(safe-area-inset-bottom))] z-30 bg-[#FFFFFF]/95 px-4 pt-2 pb-2.5 font-sans backdrop-blur-sm dark:bg-[#141110]/95">
         <div className="mx-auto max-w-[480px]">
           <button
             type="button"

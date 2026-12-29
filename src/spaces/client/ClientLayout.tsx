@@ -39,6 +39,11 @@ import { ClientDashboard } from './ClientDashboard';
 import { ClientNavigation } from './ClientNavigation';
 import { ClientRouteId, resolveClientRoute } from './ClientRoutes';
 import { SungaSystemStateScreen } from '../../systemStates';
+import {
+  NotificationNavigationTarget,
+  NotificationsCenterSheet,
+  useNotifications,
+} from '../../notifications';
 
 export interface ClientLayoutProps {
   role: AuthoritativeSpaceRole;
@@ -175,6 +180,24 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
   const [discoverInitialHashtag, setDiscoverInitialHashtag] = useState<string | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [pendingEditProfile, setPendingEditProfile] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const notifications = useNotifications();
+
+  const handleNotificationNavigate = useCallback(
+    (target: NotificationNavigationTarget) => {
+      if (target.kind !== 'client_route') return;
+      setClientSubView('none');
+      onCloseMissions();
+      if (target.route !== 'chat') {
+        onCloseConversation();
+      }
+      onSelectRoute(target.route);
+      if (target.route === 'chat' && target.conversationId) {
+        onOpenConversation(target.conversationId);
+      }
+    },
+    [onCloseConversation, onCloseMissions, onOpenConversation, onSelectRoute],
+  );
 
   // Après connexion d'un visiteur depuis une vidéo, rouvrir automatiquement la même vidéo
   useEffect(() => {
@@ -304,6 +327,10 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             onContactProvider={(prov) => onStartChatWithProvider(prov)}
             onRequireLogin={onNavigateToLogin}
             onOpenSearch={() => onSelectRoute('search')}
+            onOpenNotifications={
+              role !== 'visitor' ? () => setIsNotificationsOpen(true) : undefined
+            }
+            unreadNotificationsCount={role !== 'visitor' ? notifications.unreadCount : 0}
             onOpenDiscoveryMedia={(mediaId) => {
               setDiscoverInitialHashtag(null);
               setDiscoverInitialMediaId(mediaId);
@@ -454,6 +481,24 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
         }
         onToggleFavorite={onToggleFavoriteProvider}
       />
+
+      {role !== 'visitor' ? (
+        <NotificationsCenterSheet
+          isOpen={isNotificationsOpen}
+          role="client"
+          notifications={notifications.notifications}
+          unreadCount={notifications.unreadCount}
+          syncState={notifications.syncState}
+          error={notifications.error}
+          actionError={notifications.actionError}
+          onClose={() => setIsNotificationsOpen(false)}
+          onRetry={() => void notifications.refresh()}
+          onMarkAsRead={notifications.markAsRead}
+          onMarkAllAsRead={notifications.markAllAsRead}
+          onDismissActionError={notifications.clearActionError}
+          onNavigate={handleNotificationNavigate}
+        />
+      ) : null}
     </div>
   );
 };

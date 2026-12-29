@@ -144,7 +144,7 @@ test('resolveProviderVerificationState garde le compte actif sans badge Vérifi�
   assert.equal(suspended.title, 'Compte suspendu');
 });
 
-test('État 1 : compte prestataire non vérifié reste actif mais ne montre jamais Vérifié même si isVerifiedDemo est true', () => {
+test('État 1 : compte prestataire non vérifié reste actif sans badge Vérifié même si isVerifiedDemo est true', () => {
   const html = renderDashboard(
     buildProfile({
       providerDetails: {
@@ -157,19 +157,17 @@ test('État 1 : compte prestataire non vérifié reste actif mais ne montre jama
     }),
   );
 
-  assert.match(html, /Profil actif · Badge optionnel/);
-  assert.match(html, /Visible dans la recherche/);
-  assert.match(html, /Demander le badge vérifié/);
-  assert.equal(html.includes('Validation en attente'), false);
+  assert.equal(html.includes('aria-label="Utilisateur vérifié"'), false);
   assert.equal(html.includes('Compte vérifié'), false);
   assert.equal(html.includes('Badge vérifié actif'), false);
+  assert.equal(html.includes('Profil actif · Badge optionnel'), false);
   assert.match(html, /Patrick Kabila/);
   assert.match(html, /Plomberie/);
   assert.match(html, /Gombe, Socimat/);
   assert.match(html, /SUNGA ONE Professionnel/);
 });
 
-test('État 2 : compte prestataire vérifié affiche le statut confirmé et le bouton Voir mon dossier', () => {
+test('État 2 : compte prestataire vérifié affiche le badge bleu vérifié et l’état SUNGA ONE', () => {
   const html = renderDashboard(
     buildProfile({
       providerDetails: {
@@ -182,20 +180,15 @@ test('État 2 : compte prestataire vérifié affiche le statut confirmé et le b
     { servicesCount: 4, areasCount: 3, isAbsenceEnabled: true },
   );
 
-  assert.match(html, /Compte vérifié/);
-  assert.match(html, /Visible dans la recherche/);
-  assert.match(html, /Voir mon dossier/);
+  assert.match(html, /aria-label="Utilisateur vérifié"/);
   assert.match(html, /Badge vérifié actif · Message d’absence activé/);
-  assert.match(html, /4 prestations publiées/);
-  assert.match(html, /3 communes couvertes/);
-  assert.match(html, /Mode absence activé/);
+  assert.match(html, />4</);
 });
 
-test('État 3 : compte sans prestation publiée affiche Aucune prestation publiée', () => {
+test('État 3 : compte sans prestation publiée affiche le compteur réel 0', () => {
   const html = renderDashboard(buildProfile(), { servicesCount: 0, areasCount: 0 });
-  assert.match(html, /Aucune prestation publiée/);
-  assert.match(html, /Commune principale active/);
-  assert.match(html, /Disponible aux demandes/);
+  assert.match(html, /Prestations/);
+  assert.match(html, /Aucune mission clôturée/);
 });
 
 test('État 4 : compte avec demandes reçues et missions en cours affiche les vrais compteurs', () => {
@@ -209,8 +202,8 @@ test('État 4 : compte avec demandes reçues et missions en cours affiche les vr
     }),
   });
 
-  assert.match(html, /Demandes reçues/);
-  assert.match(html, /Missions en cours/);
+  assert.match(html, /Demandes/);
+  assert.match(html, /En cours/);
   assert.match(html, /text-\[#FF7A00\]/);
   assert.match(html, /1 mission clôturée/);
   assert.match(html, /120/);
@@ -248,26 +241,51 @@ test('État 5 : compte sans revenus affiche 0 FC et gère les revenus bi-devises
   assert.match(htmlDual, /5 missions clôturées/);
 });
 
-test('État 6 : ProviderNavigation conserve les 5 onglets et affiche les badges de notifications non lues', () => {
+test('État 6 : ProviderNavigation affiche les 5 positions dans l’ordre exact (Tableau pro, Messages, +, Notifications, Profil pro) avec indicateur glissant', () => {
   const html = renderToStaticMarkup(
     React.createElement(ProviderNavigation, {
       activeRoute: 'dashboard',
       onSelectRoute: () => {},
+      onOpenCreateMenu: () => {},
       unreadChatCount: 12,
-      pendingMissionsCount: 3,
+      unreadNotificationsCount: 3,
     }),
   );
 
   assert.match(html, /aria-current="page"/);
+  assert.match(html, /data-testid="provider-nav-active-indicator"/);
   assert.match(html, /Tableau pro/);
-  assert.match(html, /Prestations/);
-  assert.match(html, /Missions/);
   assert.match(html, /Messages/);
+  assert.match(html, /data-testid="provider-nav-create"/);
+  assert.match(html, /Notifications/);
   assert.match(html, /Profil pro/);
-  assert.match(html, /3 notifications/);
-  assert.match(html, /12 notifications/);
-  assert.match(html, />9\+</);
-  assert.match(html, />3</);
+  assert.doesNotMatch(html, />Prestations</);
+  assert.doesNotMatch(html, />Missions</);
+  assert.match(html, /data-testid="provider-nav-notifications-badge"[^>]*>3</);
+  assert.match(html, /data-testid="provider-nav-chat-badge"[^>]*>12</);
+
+  const positions = [
+    html.indexOf('data-testid="provider-nav-dashboard"'),
+    html.indexOf('data-testid="provider-nav-chat"'),
+    html.indexOf('data-testid="provider-nav-create"'),
+    html.indexOf('data-testid="provider-nav-notifications"'),
+    html.indexOf('data-testid="provider-nav-profile"'),
+  ];
+  assert.ok(
+    positions.every((pos, idx) => pos > 0 && (idx === 0 || pos > positions[idx - 1])),
+    `Expected exact DOM order Tableau pro < Messages < + < Notifications < Profil pro, got ${positions.join(', ')}`,
+  );
+
+  const notifActiveHtml = renderToStaticMarkup(
+    React.createElement(ProviderNavigation, {
+      activeRoute: 'notifications',
+      onSelectRoute: () => {},
+      onOpenCreateMenu: () => {},
+      unreadChatCount: 0,
+      unreadNotificationsCount: 0,
+    }),
+  );
+  assert.match(notifActiveHtml, /data-testid="provider-nav-active-indicator"[^>]*translate-x-\[300%\]/);
 });
 
 test('ProviderDashboard gère l avertissement réel et la localisation sans champ city inventé', () => {

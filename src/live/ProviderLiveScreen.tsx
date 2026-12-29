@@ -34,6 +34,7 @@ export interface ProviderLiveScreenProps {
   currentUserId?: string | null;
   accountType: 'provider' | 'client' | 'visitor';
   providerName?: string;
+  initialTab?: 'public' | 'mine' | 'prepare';
   onBack: () => void;
 }
 
@@ -96,12 +97,15 @@ export const ProviderLiveScreen: React.FC<ProviderLiveScreenProps> = ({
   currentUserId,
   accountType,
   providerName,
+  initialTab,
   onBack,
 }) => {
   const canCreate = accountType === 'provider' && Boolean(currentUserId);
   const streamingConfigured = isExternalStreamingConfigured();
 
-  const [activeTab, setActiveTab] = useState<LiveTab>(canCreate ? 'mine' : 'public');
+  const [activeTab, setActiveTab] = useState<LiveTab>(
+    canCreate ? (initialTab ?? 'mine') : 'public',
+  );
   const [publicSessions, setPublicSessions] = useState<ProviderLiveSession[]>([]);
   const [ownSessions, setOwnSessions] = useState<ProviderLiveSession[]>([]);
   const [activeSession, setActiveSession] = useState<ProviderLiveSession | null>(null);

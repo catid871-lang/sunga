@@ -3,10 +3,13 @@ import { ArrowRight, Play, X } from 'lucide-react';
 import {
   EditorialItem,
   EditorialTargetAudience,
-  fetchEditorialFeed,
   isExternalEditorialUrl,
   sanitizeEditorialUrl,
 } from '../../services/editorialService';
+import {
+  fetchEditorialFeedWithCache,
+  readCachedEditorialFeed,
+} from '../../offline/offlineReadCache';
 import { getEditorialPreviewFeed } from '../../data/editorialPreviewData';
 
 interface EditorialHomeZoneProps {
@@ -54,28 +57,36 @@ export const EditorialHomeZone: React.FC<EditorialHomeZoneProps> = ({
 
     let active = true;
     async function load() {
-      setIsLoading(true);
+      const cached = await readCachedEditorialFeed(audience);
+      if (!active) return;
+      if (cached && (cached.banner || cached.circles.length > 0)) {
+        setBanner(cached.banner);
+        setCircles(cached.circles);
+        setIsLoading(false);
+      } else {
+        setIsLoading(true);
+      }
       try {
-        const res = await fetchEditorialFeed(audience);
+        const res = await fetchEditorialFeedWithCache(audience);
         if (!active) return;
         if (res.banner || res.circles.length > 0) {
           setBanner(res.banner);
           setCircles(res.circles);
-        } else if (usePreviewWhenEmpty) {
+        } else if (!cached && usePreviewWhenEmpty) {
           const preview = getEditorialPreviewFeed(audience);
           setBanner(preview.banner);
           setCircles(preview.circles);
-        } else {
+        } else if (!cached) {
           setBanner(null);
           setCircles([]);
         }
       } catch {
         if (!active) return;
-        if (usePreviewWhenEmpty) {
+        if (!cached && usePreviewWhenEmpty) {
           const preview = getEditorialPreviewFeed(audience);
           setBanner(preview.banner);
           setCircles(preview.circles);
-        } else {
+        } else if (!cached) {
           setBanner(null);
           setCircles([]);
         }

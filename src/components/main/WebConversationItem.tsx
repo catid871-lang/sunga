@@ -14,10 +14,16 @@ import { DemoConversation } from '../../data/sungaMockData';
 import { getConversationLastMessagePreview } from '../../utils/sungaLogic';
 import { UserDisplayName } from '../UserDisplayName';
 
+export interface ConversationCayoAiBadge {
+  label: string;
+  tone: 'active' | 'handoff' | 'muted';
+}
+
 interface WebConversationItemProps {
   conversation: DemoConversation;
   active?: boolean;
   showDivider?: boolean;
+  cayoAiBadge?: ConversationCayoAiBadge | null;
   onSelect: (conversation: DemoConversation) => void;
   onOpenContextMenu?: (conversation: DemoConversation) => void;
 }
@@ -52,6 +58,7 @@ export const WebConversationItem: React.FC<WebConversationItemProps> = ({
   conversation,
   active = false,
   showDivider = true,
+  cayoAiBadge = null,
   onSelect,
   onOpenContextMenu,
 }) => {
@@ -199,7 +206,7 @@ export const WebConversationItem: React.FC<WebConversationItemProps> = ({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2.5">
-            <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
               <UserDisplayName
                 name={conversation.participantName}
                 isVerified={conversation.isVerified}
@@ -208,6 +215,19 @@ export const WebConversationItem: React.FC<WebConversationItemProps> = ({
                 className="max-w-full min-w-0 flex-nowrap"
                 nameClassName="!text-[17px] !leading-[1.25] !font-bold truncate"
               />
+              {cayoAiBadge ? (
+                <span
+                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    cayoAiBadge.tone === 'handoff'
+                      ? 'bg-[#FF7A00] text-[#FFFFFF]'
+                      : cayoAiBadge.tone === 'active'
+                        ? 'bg-[#FFF4EB] text-[#D96500] dark:bg-[#2A1E13] dark:text-[#FFA24C]'
+                        : 'bg-[#F3F3F0] text-[#6E6E6A] dark:bg-[#242422] dark:text-[#A3A3A0]'
+                  }`}
+                >
+                  {cayoAiBadge.label}
+                </span>
+              ) : null}
             </div>
             <span
               className={`shrink-0 text-[13px] leading-none tabular-nums ${

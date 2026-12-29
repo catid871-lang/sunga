@@ -99,6 +99,7 @@ import {
 } from './spaces/client/ClientServices';
 import { ProviderLayout } from './spaces/provider/ProviderLayout';
 import { ProviderRouteId } from './spaces/provider/ProviderRoutes';
+import { NotificationsProvider } from './notifications';
 import { ProfileResolutionErrorScreen } from './spaces/shared/ProfileResolutionErrorScreen';
 import { RoleLoadingScreen } from './spaces/shared/RoleLoadingScreen';
 import {
@@ -113,6 +114,15 @@ import {
   SystemStateProvider,
   useSystemState,
 } from './systemStates';
+import { QueryClientProvider } from '@tanstack/react-query';
+import {
+  clearAccountMediaBlobs,
+  clearAccountOfflineData,
+  normalizeAccountScope,
+  SungaOfflineStatusBar,
+  sungaQueryClient,
+  switchOfflineAccountScope,
+} from './offline';
 
 type AppRoute =
   | 'login'
@@ -367,6 +377,21 @@ function AppContent() {
     };
   }, [profile.authUserId, profile.isVisitor]);
 
+  const previousOfflineScopeRef = useRef<string | null>(null);
+  useEffect(() => {
+    const nextScope = normalizeAccountScope(profile.authUserId);
+    const prevScope = previousOfflineScopeRef.current;
+    if (prevScope !== nextScope) {
+      previousOfflineScopeRef.current = nextScope;
+      void switchOfflineAccountScope({
+        queryClient: sungaQueryClient,
+        previousUserId: prevScope,
+        nextUserId: nextScope,
+        wipePreviousAccountData: false,
+      });
+    }
+  }, [profile.authUserId]);
+
   useEffect(() => {
     registerRemoteSyncHandler(async (code) => {
       setProfile((prev) =>
@@ -446,11 +471,13 @@ function AppContent() {
     } else if (effectiveRole === 'provider') {
       const providerTitles: Record<ProviderRouteId, string> = {
         dashboard: 'Tableau de bord pro',
+        notifications: 'Notifications',
         services: 'Prestations & tarifs',
         missions: 'Missions pro',
         chat: t.nav.chat,
         profile: 'Profil prestataire',
         settings: t.nav.settings,
+        cayo_ai: 'Cayo AI',
       };
       document.title = `SUNGA Prestataire — ${providerTitles[providerRoute]}`;
     } else {
@@ -1261,7 +1288,13 @@ function AppContent() {
 
   const handleSignOut = async () => {
     isExplicitSignOutRef.current = true;
+    const prevAuthUserId = profile.authUserId;
     await signOutSupabase();
+    if (prevAuthUserId) {
+      void clearAccountOfflineData(prevAuthUserId);
+      void clearAccountMediaBlobs(prevAuthUserId);
+    }
+    sungaQueryClient.clear();
     setProfile(DEFAULT_DEMO_PROFILE);
     setAuthoritativeDbRole(null);
     setProfileResolutionError(null);
@@ -1861,6 +1894,7 @@ function AppContent() {
 
     if (effectiveRole === 'provider') {
       return (
+        <NotificationsProvider userId={profile.authUserId ?? null} role="provider">
         <SungaFadeIn>
           <ProviderLayout
             role={effectiveRole}
@@ -1984,10 +2018,15 @@ function AppContent() {
             onClearToast={clearToast}
           />
         </SungaFadeIn>
+        </NotificationsProvider>
       );
     }
 
     return (
+      <NotificationsProvider
+        userId={effectiveRole === 'visitor' ? null : (profile.authUserId ?? null)}
+        role={effectiveRole === 'visitor' ? null : 'client'}
+      >
       <SungaFadeIn>
         <ClientLayout
           role={effectiveRole}
@@ -2150,6 +2189,7 @@ function AppContent() {
           onClearToast={clearToast}
         />
       </SungaFadeIn>
+      </NotificationsProvider>
     );
   }
 
@@ -2432,6 +2472,7 @@ function AppContent() {
           </form>
         </main>
       )}
+      <SungaOfflineStatusBar currentUserId={profile.authUserId} />
     </div>
   );
 }
@@ -2457,23 +2498,25 @@ export default function App() {
 
   return (
     <SungaErrorBoundary>
-      <SungaI18nProvider>
-        <SungaThemeProvider>
-          <SystemStateProvider>
-            <MissionProvider>
-              <AppContent />
-              {showSplash ? (
-                <SungaSplashScreen
-                  onComplete={() => {
-                    hasPlayedSungaSplash = true;
-                    setShowSplash(false);
-                  }}
-                />
-              ) : null}
-            </MissionProvider>
-          </SystemStateProvider>
-        </SungaThemeProvider>
-      </SungaI18nProvider>
+      <QueryClientProvider client={sungaQueryClient}>
+        <SungaI18nProvider>
+          <SungaThemeProvider>
+            <SystemStateProvider>
+              <MissionProvider>
+                <AppContent />
+                {showSplash ? (
+                  <SungaSplashScreen
+                    onComplete={() => {
+                      hasPlayedSungaSplash = true;
+                      setShowSplash(false);
+                    }}
+                  />
+                ) : null}
+              </MissionProvider>
+            </SystemStateProvider>
+          </SungaThemeProvider>
+        </SungaI18nProvider>
+      </QueryClientProvider>
     </SungaErrorBoundary>
   );
 }

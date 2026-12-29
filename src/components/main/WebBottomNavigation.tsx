@@ -67,7 +67,7 @@ export const WebBottomNavigation: React.FC<WebBottomNavigationProps> = ({
                 {id === 'chat' && unreadChatCount > 0 ? (
                   <span
                     aria-label={t.ui.unreadMessagesLabel.replace('{n}', String(unreadChatCount))}
-                    className="absolute -top-1 -right-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-[#FFFFFF] dark:border-[#151515] bg-[#FF7A00] px-1 text-[0.625rem] font-bold leading-none text-[#FFFFFF]"
+                    className="absolute -top-1 -end-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full border border-[#FFFFFF] dark:border-[#151515] bg-[#FF7A00] px-1 text-[0.625rem] font-bold leading-none text-[#FFFFFF]"
                   >
                     {unreadChatCount > 9 ? '9+' : unreadChatCount}
                   </span>

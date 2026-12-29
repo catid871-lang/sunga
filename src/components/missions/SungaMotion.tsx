@@ -2,12 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 
 export const SUNGA_MOTION_TOKENS = {
-  microMs: 150,
-  componentMs: 220,
-  panelMs: 280,
-  counterMs: 360,
+  microMs: 160,
+  componentMs: 200,
+  panelMs: 220,
+  counterMs: 240,
   maxStaggerItems: 8,
-  staggerStepMs: 28,
+  staggerStepMs: 18,
   easingOut: 'cubic-bezier(0.22, 1, 0.36, 1)',
 } as const;
 

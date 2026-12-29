@@ -98,7 +98,7 @@ export const AppearanceSettings: React.FC<{
 
   const handleSelectTheme = async (mode: 'light' | 'dark' | 'system') => {
     await setThemeMode(mode);
-    onFeedback?.('Appliqué sur cet appareil (non synchronisé au serveur)');
+    onFeedback?.(t.settings.localPreferenceSaved);
   };
 
   return (

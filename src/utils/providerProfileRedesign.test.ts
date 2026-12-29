@@ -664,13 +664,16 @@ test('ProviderPublicProfileView SSR renders exact reference structure with zero 
     }),
   );
 
-  assert.match(emptyHtml, /font-\[(?:'|&#x27;)Manrope(?:'|&#x27;),sans-serif\]/);
+  assert.match(emptyHtml, /font-\[(?:'|&#x27;)Figtree(?:'|&#x27;),system-ui,sans-serif\]/);
   assert.match(emptyHtml, /bg-\[#FFFFFF\]/);
   assert.match(emptyHtml, /rounded-none/);
+  assert.match(emptyHtml, /aspect-\[2\.2\]/);
   assert.match(emptyHtml, /h-\[44px\] w-\[44px\]/);
   assert.match(emptyHtml, /aria-label="Modifier le profil"/);
-  assert.match(emptyHtml, /aria-label="Mon QR code"/);
-  assert.match(emptyHtml, /aria-label="Scanner un QR"/);
+  assert.match(emptyHtml, /aria-label="Mon lien et QR code"/);
+  assert.match(emptyHtml, /Partager, copier ou scanner/);
+  assert.equal(emptyHtml.includes('aria-label="Mon QR code"'), false);
+  assert.equal(emptyHtml.includes('aria-label="Scanner un QR"'), false);
   assert.equal(emptyHtml.includes('>Modifier le profil<'), false);
   assert.equal(emptyHtml.includes('Modifier la couverture'), false);
   assert.equal(emptyHtml.includes('Modifier la photo de profil'), false);
@@ -678,13 +681,17 @@ test('ProviderPublicProfileView SSR renders exact reference structure with zero 
   assert.match(emptyHtml, /Abonnés/);
   assert.match(emptyHtml, /J’aime/);
   assert.match(emptyHtml, /Note/);
+  assert.match(emptyHtml, /border-l border-\[#eee8e2\]/);
+  assert.match(emptyHtml, /border-y border-\[#eee8e2\]/);
+  assert.match(emptyHtml, /border-b border-\[#eee8e2\]/);
   assert.match(emptyHtml, /Membre depuis déc\. 2026/);
   assert.match(emptyHtml, /Publications/);
   assert.match(emptyHtml, /Aucune publication pour le moment/);
   assert.equal(emptyHtml.includes('4.8'), false);
   assert.equal(emptyHtml.includes('12K'), false);
   assert.equal(emptyHtml.includes('0 an'), false);
-  assert.equal(emptyHtml.includes('Utilisateur vérifié'), false);
+  assert.equal(emptyHtml.includes('#1d9bf0'), false);
+  assert.equal(emptyHtml.includes('aria-label="Compte vérifié"'), false);
 
   const visitorData: ProviderProfileViewData = {
     ...emptyOwnerData,
@@ -728,16 +735,18 @@ test('ProviderPublicProfileView SSR renders exact reference structure with zero 
     }),
   );
 
+  assert.match(visitorHtml, /#1d9bf0/);
+  assert.match(visitorHtml, /aria-label="Compte vérifié"/);
   assert.match(visitorHtml, /S’abonner/);
   assert.match(visitorHtml, /Contacter/);
   assert.match(visitorHtml, /Demander un devis/);
   assert.match(visitorHtml, /Électricité/);
   assert.match(visitorHtml, /4\.9 \(8\)/);
   assert.match(visitorHtml, /310/);
+  assert.match(visitorHtml, /Publications 1/);
   assert.match(visitorHtml, /grid-cols-3 gap-\[2px\]/);
   assert.equal(visitorHtml.includes('Modifier le profil'), false);
-  assert.equal(visitorHtml.includes('aria-label="Mon QR code"'), false);
-  assert.equal(visitorHtml.includes('aria-label="Scanner un QR"'), false);
+  assert.equal(visitorHtml.includes('aria-label="Mon lien et QR code"'), false);
 
   // Vérifier qu'un utilisateur connecté qui consulte son propre profil (même avec mode="visitor") ne voit jamais S'abonner
   const selfVisitorHtml = renderToStaticMarkup(

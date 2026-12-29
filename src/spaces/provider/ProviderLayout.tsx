@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FolderOpen, Radio, Video, X } from 'lucide-react';
 import {
   DemoConversation,
   DemoProvider,
@@ -37,6 +38,11 @@ import {
 import { ProviderDashboard } from './ProviderDashboard';
 import { ProviderNavigation } from './ProviderNavigation';
 import {
+  NotificationNavigationTarget,
+  NotificationsCenterSheet,
+  useNotifications,
+} from '../../notifications';
+import {
   ProviderRouteId,
   ProviderWorkspaceTab,
   resolveProviderRoute,
@@ -50,6 +56,13 @@ import {
 import { ProviderWorkspaceViews } from './ProviderWorkspaceViews';
 import { ProviderRealisationsScreen } from '../../video';
 import { ProviderLiveScreen } from '../../live';
+import {
+  CayoAiChatIntegration,
+  CayoAiControlCenter,
+  CayoAiProviderConversationSummary,
+  CayoAiTabId,
+  useCayoAi,
+} from '../../cayoAi';
 
 export interface ProviderLayoutProps {
   role: AuthoritativeSpaceRole;
@@ -173,11 +186,98 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
     updatedAt: null,
   });
   const [isWorkspaceLoading, setIsWorkspaceLoading] = useState(true);
+  const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
+  const [isCreateMenuClosing, setIsCreateMenuClosing] = useState(false);
+  const createMenuCloseTimerRef = useRef<number | null>(null);
+  const [realisationsAction, setRealisationsAction] = useState<'list' | 'publish'>('list');
+  const [liveInitialTab, setLiveInitialTab] = useState<'public' | 'mine' | 'prepare'>('mine');
+  const [cayoAiInitialTab, setCayoAiInitialTab] = useState<CayoAiTabId>('overview');
+  const notifications = useNotifications();
+  const cayoAi = useCayoAi({
+    role,
+    authUserId: profile.authUserId,
+    isVisitor: profile.isVisitor,
+  });
+
+  const canCreateContent =
+    role === 'provider' && Boolean(profile.authUserId) && !profile.isVisitor;
+
+  const clearCreateMenuTimer = useCallback(() => {
+    if (createMenuCloseTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(createMenuCloseTimerRef.current);
+      createMenuCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const openCreateMenu = useCallback(() => {
+    clearCreateMenuTimer();
+    setIsCreateMenuClosing(false);
+    setIsCreateMenuOpen(true);
+  }, [clearCreateMenuTimer]);
+
+  const closeCreateMenuImmediately = useCallback(() => {
+    clearCreateMenuTimer();
+    setIsCreateMenuClosing(false);
+    setIsCreateMenuOpen(false);
+  }, [clearCreateMenuTimer]);
+
+  const closeCreateMenuSmoothly = useCallback(() => {
+    if (!isCreateMenuOpen || isCreateMenuClosing) return;
+    if (typeof window === 'undefined') {
+      closeCreateMenuImmediately();
+      return;
+    }
+    setIsCreateMenuClosing(true);
+    clearCreateMenuTimer();
+    createMenuCloseTimerRef.current = window.setTimeout(() => {
+      createMenuCloseTimerRef.current = null;
+      setIsCreateMenuOpen(false);
+      setIsCreateMenuClosing(false);
+    }, 160);
+  }, [clearCreateMenuTimer, closeCreateMenuImmediately, isCreateMenuClosing, isCreateMenuOpen]);
+
+  useEffect(() => () => clearCreateMenuTimer(), [clearCreateMenuTimer]);
+
+  const handleNotificationNavigate = (target: NotificationNavigationTarget) => {
+    setIsRealisationsOpen(false);
+    if (target.kind === 'provider_live') {
+      setLiveInitialTab('public');
+      setIsLiveOpen(true);
+      return;
+    }
+    if (target.kind === 'provider_sunga_one') {
+      setS1ModalScreen(target.screen);
+      return;
+    }
+    if (target.kind !== 'provider_route') return;
+    if (target.route !== 'chat') {
+      onCloseConversation();
+    }
+    if (target.route === 'services') {
+      setWorkspaceTab('earnings');
+    }
+    if (target.route === 'missions' && target.missionId) {
+      onOpenMissionDetail(target.missionId);
+    }
+    onSelectRoute(target.route);
+    if (target.route === 'chat' && target.conversationId) {
+      onOpenConversation(target.conversationId);
+    }
+  };
   const [workspaceWarnings, setWorkspaceWarnings] = useState<string[]>([]);
   const [s1ModalScreen, setS1ModalScreen] = useState<S1ScreenId | null>(null);
   const [isRealisationsOpen, setIsRealisationsOpen] = useState(false);
   const [isLiveOpen, setIsLiveOpen] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState<DemoProvider | null>(null);
+
+  useEffect(() => {
+    if (!isCreateMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeCreateMenuSmoothly();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [closeCreateMenuSmoothly, isCreateMenuOpen]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -212,6 +312,66 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
   }, [role, profile.authUserId]);
 
   const earnings = useMemo(() => computeProviderEarningsSummary(missions), [missions]);
+
+  const cayoAiConversations = useMemo<readonly CayoAiProviderConversationSummary[]>(
+    () =>
+      conversations.map((conv) => ({
+        id: conv.id,
+        participantName: conv.participantName,
+        lastMessage: conv.lastMessage,
+        lastTime: conv.lastTime,
+        unreadCount: conv.unreadCount,
+        avatarUrl: conv.avatarUrl,
+        initials: conv.initials,
+      })),
+    [conversations],
+  );
+
+  const openCayoAiCenter = useCallback(
+    (tab: CayoAiTabId = 'overview') => {
+      setCayoAiInitialTab(tab);
+      onCloseConversation();
+      onSelectRoute('cayo_ai');
+    },
+    [onCloseConversation, onSelectRoute],
+  );
+
+  const cayoAiChatIntegration = useMemo<CayoAiChatIntegration>(
+    () => ({
+      isGlobalActive: cayoAi.profile.isActive,
+      agent_name: cayoAi.profile.agent_name,
+      isLoading: cayoAi.isLoading,
+      groups: cayoAi.groups,
+      handoffsCount: cayoAi.handoffConversations.length,
+      runsByMessageId: cayoAi.runsByMessageId,
+      feedbackByMessageId: cayoAi.feedbackByMessageId,
+      getConversationState: cayoAi.getConversationState,
+      onOpenControlCenter: openCayoAiCenter,
+      onSetConversationMode: cayoAi.setConversationMode,
+      onSetConversationExcluded: cayoAi.setConversationExcluded,
+      onTakeOverConversation: cayoAi.setConversationTakeover,
+      onClearHandoff: cayoAi.clearConversationHandoff,
+      onToggleConversationInGroup: cayoAi.toggleConversationInGroup,
+      onSubmitFeedback: cayoAi.submitFeedback,
+    }),
+    [
+      cayoAi.clearConversationHandoff,
+      cayoAi.feedbackByMessageId,
+      cayoAi.getConversationState,
+      cayoAi.groups,
+      cayoAi.handoffConversations.length,
+      cayoAi.isLoading,
+      cayoAi.profile.agent_name,
+      cayoAi.profile.isActive,
+      cayoAi.runsByMessageId,
+      cayoAi.setConversationExcluded,
+      cayoAi.setConversationMode,
+      cayoAi.setConversationTakeover,
+      cayoAi.submitFeedback,
+      cayoAi.toggleConversationInGroup,
+      openCayoAiCenter,
+    ],
+  );
 
   const spaceCheck = guardSpaceAccess('provider_space', role);
   if (!spaceCheck.allowed) {
@@ -310,10 +470,47 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
                 onSelectRoute('services');
               }}
               onOpenSungaOne={(screen) => setS1ModalScreen(screen ?? 'apercu_home')}
-              onOpenRealisations={() => setIsRealisationsOpen(true)}
-              onOpenLive={() => setIsLiveOpen(true)}
+              onOpenLive={() => {
+                setLiveInitialTab('mine');
+                setIsLiveOpen(true);
+              }}
+              onOpenCayoAi={() => openCayoAiCenter('overview')}
+              cayoAiIsActive={cayoAi.profile.isActive}
+              cayoAiHandoffsCount={cayoAi.handoffConversations.length}
             />
           )
+        ) : null}
+
+        {!isRealisationsOpen && safeRoute === 'cayo_ai' ? (
+          <CayoAiControlCenter
+            cayoAi={cayoAi}
+            conversations={cayoAiConversations}
+            initialTab={cayoAiInitialTab}
+            onBack={() => onSelectRoute('dashboard')}
+            onOpenConversation={(conversationId) => {
+              onOpenConversation(conversationId);
+              onSelectRoute('chat');
+            }}
+          />
+        ) : null}
+
+        {!isRealisationsOpen && safeRoute === 'notifications' ? (
+          <NotificationsCenterSheet
+            variant="inline"
+            isOpen
+            role="provider"
+            notifications={notifications.notifications}
+            unreadCount={notifications.unreadCount}
+            syncState={notifications.syncState}
+            error={notifications.error}
+            actionError={notifications.actionError}
+            onClose={() => onSelectRoute('dashboard')}
+            onRetry={() => void notifications.refresh()}
+            onMarkAsRead={notifications.markAsRead}
+            onMarkAllAsRead={notifications.markAllAsRead}
+            onDismissActionError={notifications.clearActionError}
+            onNavigate={handleNotificationNavigate}
+          />
         ) : null}
 
         {!isRealisationsOpen && safeRoute === 'services' ? (
@@ -398,6 +595,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
               onSelectRoute('missions');
             }}
             onRequestSignedUrl={onRequestSignedUrl}
+            cayoAi={cayoAiChatIntegration}
           />
         ) : null}
 
@@ -409,6 +607,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
             onSignOutToLogin={onSignOut}
             pendingMissionsCount={pendingMissionsCount}
             onOpenMissions={() => onSelectRoute('missions')}
+            onOpenSettings={() => onSelectRoute('settings')}
             onOpenMissionDetail={(missionId) => {
               onOpenMissionDetail(missionId);
               onSelectRoute('missions');
@@ -417,10 +616,13 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
               setWorkspaceTab('services');
               onSelectRoute('services');
             }}
-            onOpenRealisations={() => setIsRealisationsOpen(true)}
-            onStartDirectChatFromQr={onStartDirectChatFromQr}
-          />
-        ) : null}
+              onOpenRealisations={() => {
+                setRealisationsAction('list');
+                setIsRealisationsOpen(true);
+              }}
+              onStartDirectChatFromQr={onStartDirectChatFromQr}
+            />
+          ) : null}
 
         {!isRealisationsOpen && safeRoute === 'settings' ? (
           <WebSettingsScreen
@@ -435,7 +637,10 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
               setWorkspaceTab('services');
               onSelectRoute('services');
             }}
-            onOpenRealisations={() => setIsRealisationsOpen(true)}
+            onOpenRealisations={() => {
+              setRealisationsAction('list');
+              setIsRealisationsOpen(true);
+            }}
             onOpenSungaOne={(screen) => setS1ModalScreen(screen ?? 'apercu_home')}
             onOpenProfile={() => onSelectRoute('profile')}
           />
@@ -465,16 +670,31 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
 
       {!isInActiveConversation && !isRealisationsOpen ? (
         <ProviderNavigation
-          activeRoute={safeRoute === 'settings' ? null : safeRoute}
+          activeRoute={
+            safeRoute === 'settings'
+              ? 'profile'
+              : safeRoute === 'services' || safeRoute === 'missions' || safeRoute === 'cayo_ai'
+                ? 'dashboard'
+                : safeRoute
+          }
           onSelectRoute={(next) => {
+            closeCreateMenuImmediately();
             setIsRealisationsOpen(false);
             if (next !== 'chat') {
               onCloseConversation();
             }
             onSelectRoute(next);
           }}
+          onOpenCreateMenu={() => {
+            if (isCreateMenuOpen && !isCreateMenuClosing) {
+              closeCreateMenuSmoothly();
+            } else {
+              openCreateMenu();
+            }
+          }}
+          isCreateMenuOpen={isCreateMenuOpen && !isCreateMenuClosing}
           unreadChatCount={unreadChatCount}
-          pendingMissionsCount={pendingMissionsCount}
+          unreadNotificationsCount={notifications.unreadCount}
         />
       ) : null}
 
@@ -489,6 +709,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
           }
           providerAvatarUrl={profile.avatarPublicUrl ?? null}
           availableServices={services.map((s) => ({ id: s.id, title: s.title }))}
+          initialAction={realisationsAction}
           onBack={() => {
             setIsRealisationsOpen(false);
             onSelectRoute('dashboard');
@@ -506,6 +727,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
             [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
             'Prestataire SUNGA'
           }
+          initialTab={liveInitialTab}
           onBack={() => setIsLiveOpen(false)}
         />
       ) : null}
@@ -530,6 +752,122 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
         }}
         isFavorite={false}
       />
+
+      {isCreateMenuOpen && role === 'provider' ? (
+        <div
+          className={`fixed inset-0 z-50 flex items-end justify-center bg-[#151515]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4 ${
+            isCreateMenuClosing ? 'sunga-backdrop-exit' : 'sunga-backdrop-enter'
+          }`}
+          onClick={closeCreateMenuSmoothly}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="provider-create-menu-title"
+          data-testid="provider-create-menu"
+        >
+          <div
+            className={`w-full max-w-md rounded-t-3xl border border-[#EAEAE6] bg-[#FFFFFF] p-5 pb-7 text-[#151515] shadow-2xl dark:border-[#2E2E2B] dark:bg-[#1C1C1B] dark:text-[#FFFFFF] sm:rounded-3xl sm:pb-5 ${
+              isCreateMenuClosing ? 'sunga-sheet-exit' : 'sunga-sheet-enter'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2
+                id="provider-create-menu-title"
+                className="text-[1.0625rem] font-extrabold tracking-[-0.015em]"
+              >
+                Créer
+              </h2>
+              <button
+                type="button"
+                onClick={closeCreateMenuSmoothly}
+                aria-label="Fermer le menu de création"
+                className="sunga-pressable flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F4F4F1] text-[#151515] transition-colors hover:bg-[#EAEAE6] dark:bg-[#2A2A27] dark:text-[#FFFFFF] dark:hover:bg-[#353532]"
+              >
+                <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                data-testid="provider-create-action-video"
+                onClick={() => {
+                  closeCreateMenuImmediately();
+                  if (!canCreateContent) {
+                    void onSignOut();
+                    return;
+                  }
+                  setRealisationsAction('publish');
+                  setIsRealisationsOpen(true);
+                }}
+                className="sunga-pressable flex min-h-[64px] w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-[#EFEFEB] bg-[#FAFAF8] px-4 py-3 text-left transition-colors hover:border-[#FF7A00] hover:bg-[#FFF4EB] dark:border-[#2E2E2B] dark:bg-[#232321] dark:hover:border-[#FF7A00] dark:hover:bg-[#2B2017]"
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FF7A00] text-[#FFFFFF]">
+                  <Video className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[0.9375rem] font-bold leading-snug text-[#151515] dark:text-[#FFFFFF]">
+                    Publier une vidéo
+                  </span>
+                  <span className="block text-[0.75rem] font-medium text-[#6B6B68] dark:text-[#A3A3A0]">
+                    Ajouter une réalisation photo ou vidéo
+                  </span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="provider-create-action-live"
+                onClick={() => {
+                  closeCreateMenuImmediately();
+                  if (!canCreateContent) {
+                    void onSignOut();
+                    return;
+                  }
+                  setLiveInitialTab('prepare');
+                  setIsLiveOpen(true);
+                }}
+                className="sunga-pressable flex min-h-[64px] w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-[#EFEFEB] bg-[#FAFAF8] px-4 py-3 text-left transition-colors hover:border-[#FF7A00] hover:bg-[#FFF4EB] dark:border-[#2E2E2B] dark:bg-[#232321] dark:hover:border-[#FF7A00] dark:hover:bg-[#2B2017]"
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#151515] text-[#FF7A00] dark:bg-[#2C2C2A]">
+                  <Radio className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[0.9375rem] font-bold leading-snug text-[#151515] dark:text-[#FFFFFF]">
+                    Programmer ou lancer un Live
+                  </span>
+                  <span className="block text-[0.75rem] font-medium text-[#6B6B68] dark:text-[#A3A3A0]">
+                    Démarrer ou planifier votre direct SUNGA Live
+                  </span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="provider-create-action-realisations"
+                onClick={() => {
+                  closeCreateMenuImmediately();
+                  setRealisationsAction('list');
+                  setIsRealisationsOpen(true);
+                }}
+                className="sunga-pressable flex min-h-[64px] w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-[#EFEFEB] bg-[#FAFAF8] px-4 py-3 text-left transition-colors hover:border-[#FF7A00] hover:bg-[#FFF4EB] dark:border-[#2E2E2B] dark:bg-[#232321] dark:hover:border-[#FF7A00] dark:hover:bg-[#2B2017]"
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF4EB] text-[#FF7A00] dark:bg-[#2B2017]">
+                  <FolderOpen className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[0.9375rem] font-bold leading-snug text-[#151515] dark:text-[#FFFFFF]">
+                    Mes réalisations
+                  </span>
+                  <span className="block text-[0.75rem] font-medium text-[#6B6B68] dark:text-[#A3A3A0]">
+                    Gérer et consulter vos publications existantes
+                  </span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };
