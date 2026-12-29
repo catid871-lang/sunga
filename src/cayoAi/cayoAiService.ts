@@ -201,7 +201,9 @@ export async function fetchCayoAiSnapshot(
       .maybeSingle(),
     client
       .from(CAYO_AI_TABLES.settings)
-      .select('*')
+      .select(
+        'provider_id, default_new_conversations, default_new_conversations_since, created_at, updated_at',
+      )
       .eq('provider_id', providerId)
       .maybeSingle(),
     client
@@ -350,22 +352,36 @@ export async function saveCayoAiProfile(
 
 export async function saveCayoAiSettings(
   deps: CayoAiServiceDeps,
-  input: { autoEnableNewConversations: boolean },
+  input: {
+    default_new_conversations: boolean;
+    default_new_conversations_since?: string | null;
+  },
 ): Promise<CayoAiActionResult<CayoAiSettings>> {
   const resolved = resolveClient(deps);
   if (!resolved.ok || !resolved.client || !resolved.providerId) {
     return { ok: false, error: resolved.error, errorCode: resolved.errorCode };
   }
   const { client, providerId } = resolved;
+  const now = new Date().toISOString();
+  const enabled = Boolean(input.default_new_conversations);
+  const since = enabled
+    ? typeof input.default_new_conversations_since === 'string' &&
+      input.default_new_conversations_since.trim().length > 0
+      ? input.default_new_conversations_since.trim()
+      : now
+    : null;
   const payload = {
     provider_id: providerId,
-    auto_enable_new_conversations: input.autoEnableNewConversations,
-    updated_at: new Date().toISOString(),
+    default_new_conversations: enabled,
+    default_new_conversations_since: since,
+    updated_at: now,
   };
   const { data, error } = await client
     .from(CAYO_AI_TABLES.settings)
     .upsert(payload, { onConflict: 'provider_id' })
-    .select('*')
+    .select(
+      'provider_id, default_new_conversations, default_new_conversations_since, created_at, updated_at',
+    )
     .single();
   if (error) {
     const classified = classifyCayoAiSupabaseError(error, CAYO_AI_TABLES.settings);
@@ -381,7 +397,13 @@ export async function saveCayoAiSettings(
     ok: true,
     data: rec
       ? mapCayoAiSettingsRow(rec, providerId)
-      : { providerId, autoEnableNewConversations: input.autoEnableNewConversations, updatedAt: payload.updated_at },
+      : {
+          providerId,
+          default_new_conversations: enabled,
+          default_new_conversations_since: since,
+          createdAt: null,
+          updatedAt: payload.updated_at,
+        },
   };
 }
 

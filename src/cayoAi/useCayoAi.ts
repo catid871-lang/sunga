@@ -67,7 +67,7 @@ export interface UseCayoAiReturn {
     input: Omit<CayoAiProfile, 'providerId' | 'updatedAt'>,
   ) => Promise<CayoAiActionResult<CayoAiProfile>>;
   toggleGlobalActive: (nextActive: boolean) => Promise<CayoAiActionResult<CayoAiProfile>>;
-  saveSettings: (autoEnableNewConversations: boolean) => Promise<CayoAiActionResult<CayoAiSettings>>;
+  saveSettings: (defaultNewConversations: boolean) => Promise<CayoAiActionResult<CayoAiSettings>>;
   createGroup: (input: {
     name: string;
     isEnabled: boolean;
@@ -226,15 +226,23 @@ export function useCayoAi({
   );
 
   const handleSaveSettings = useCallback(
-    async (autoEnableNewConversations: boolean) => {
-      const res = await saveCayoAiSettings(deps, { autoEnableNewConversations });
+    async (defaultNewConversations: boolean) => {
+      const nextSince = defaultNewConversations
+        ? settings.default_new_conversations
+          ? settings.default_new_conversations_since ?? new Date().toISOString()
+          : new Date().toISOString()
+        : null;
+      const res = await saveCayoAiSettings(deps, {
+        default_new_conversations: defaultNewConversations,
+        default_new_conversations_since: nextSince,
+      });
       if (res.ok && res.data) {
         setSettings(res.data);
         setIssues((prev) => prev.filter((i) => i.table !== 'cayo_ai_settings'));
       }
       return res;
     },
-    [deps],
+    [deps, settings.default_new_conversations, settings.default_new_conversations_since],
   );
 
   const handleCreateGroup = useCallback(

@@ -53,9 +53,10 @@ export interface CayoAiProfile {
 }
 
 export interface CayoAiSettings {
-  id?: string;
   providerId: string;
-  autoEnableNewConversations: boolean;
+  default_new_conversations: boolean;
+  default_new_conversations_since: string | null;
+  createdAt: string | null;
   updatedAt: string | null;
 }
 

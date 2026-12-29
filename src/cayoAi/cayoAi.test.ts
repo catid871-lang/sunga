@@ -138,7 +138,8 @@ describe('Cayo AI — rules & priority resolution', () => {
   const defaultSettingsOff = createDefaultCayoAiSettings(providerId);
   const defaultSettingsOn = {
     ...createDefaultCayoAiSettings(providerId),
-    autoEnableNewConversations: true,
+    default_new_conversations: true,
+    default_new_conversations_since: '2026-12-20T00:00:00.000Z',
   };
 
   const enabledGroup: CayoAiGroup = {
@@ -172,7 +173,7 @@ describe('Cayo AI — rules & priority resolution', () => {
     assert.equal(state.source, 'none');
   });
 
-  it('activates new conversations when autoEnableNewConversations is enabled', () => {
+  it('activates new conversations when default_new_conversations is enabled and respects since timestamp', () => {
     const state = resolveConversationCayoAiState({
       conversationId: 'conv-new',
       profile: activeProfile,
@@ -180,10 +181,24 @@ describe('Cayo AI — rules & priority resolution', () => {
       groups: [],
       groupLinks: [],
       conversationSettings: [],
+      conversationCreatedAt: '2026-12-21T10:00:00.000Z',
     });
     assert.equal(state.effectiveStatus, 'active');
     assert.equal(state.isAiActiveForConversation, true);
     assert.equal(state.source, 'default_new');
+
+    const olderConvState = resolveConversationCayoAiState({
+      conversationId: 'conv-old',
+      profile: activeProfile,
+      settings: defaultSettingsOn,
+      groups: [],
+      groupLinks: [],
+      conversationSettings: [],
+      conversationCreatedAt: '2026-12-10T10:00:00.000Z',
+    });
+    assert.equal(olderConvState.effectiveStatus, 'inactive');
+    assert.equal(olderConvState.isAiActiveForConversation, false);
+    assert.equal(olderConvState.source, 'none');
   });
 
   it('activates via an enabled assigned group and deactivates when all assigned groups are disabled', () => {
@@ -392,7 +407,11 @@ describe('Cayo AI — security scope & provider isolation', () => {
           error: null,
         },
         [CAYO_AI_TABLES.settings]: {
-          data: { provider_id: 'prov-1', auto_enable_new_conversations: true },
+          data: {
+            provider_id: 'prov-1',
+            default_new_conversations: true,
+            default_new_conversations_since: '2026-12-29T10:00:00.000Z',
+          },
           error: null,
         },
         [CAYO_AI_TABLES.runs]: {
@@ -415,7 +434,11 @@ describe('Cayo AI — security scope & provider isolation', () => {
     assert.equal(snapshot.profile.tone, 'warm');
     assert.equal(snapshot.profile.language, 'fr');
     assert.equal(snapshot.profile.welcomeMessage, 'Bonjour !');
-    assert.equal(snapshot.settings.autoEnableNewConversations, true);
+    assert.equal(snapshot.settings.default_new_conversations, true);
+    assert.equal(
+      snapshot.settings.default_new_conversations_since,
+      '2026-12-29T10:00:00.000Z',
+    );
     assert.equal(recorded.length, 8);
     for (const call of recorded) {
       assert.deepEqual(call.eqs, [['provider_id', 'prov-1']]);
@@ -603,7 +626,30 @@ describe('Cayo AI — validators, row mappers & CRUD adapters', () => {
     assert.equal(mappedProfile.tone, 'concise');
     assert.equal(mappedProfile.language, 'customer_language');
     assert.equal(mappedProfile.welcomeMessage, 'Mbote !');
-    assert.equal(mapCayoAiSettingsRow({ default_enabled: true }, 'p1').autoEnableNewConversations, true);
+    const mappedSettingsOn = mapCayoAiSettingsRow(
+      {
+        provider_id: 'p1',
+        default_new_conversations: true,
+        default_new_conversations_since: '2026-12-29T08:00:00.000Z',
+        created_at: '2026-12-01T00:00:00.000Z',
+        updated_at: '2026-12-29T08:00:00.000Z',
+      },
+      'p1',
+    );
+    assert.equal(mappedSettingsOn.default_new_conversations, true);
+    assert.equal(mappedSettingsOn.default_new_conversations_since, '2026-12-29T08:00:00.000Z');
+    assert.equal(mappedSettingsOn.createdAt, '2026-12-01T00:00:00.000Z');
+    assert.equal(
+      mapCayoAiSettingsRow(
+        {
+          provider_id: 'p1',
+          default_new_conversations: false,
+          default_new_conversations_since: '2026-12-29T08:00:00.000Z',
+        },
+        'p1',
+      ).default_new_conversations_since,
+      null,
+    );
     assert.equal(mapCayoAiGroupRow({ id: 'g1', name: 'Clients', enabled: true }, 'p1').isEnabled, true);
     assert.equal(
       mapCayoAiConversationSettingRow({ conversation_id: 'c1', is_enabled: false, needs_human: true }, 'p1')
@@ -632,7 +678,11 @@ describe('Cayo AI — validators, row mappers & CRUD adapters', () => {
           error: null,
         },
         [CAYO_AI_TABLES.settings]: {
-          data: { provider_id: 'prov-1', auto_enable_new_conversations: true },
+          data: {
+            provider_id: 'prov-1',
+            default_new_conversations: true,
+            default_new_conversations_since: '2026-12-29T10:00:00.000Z',
+          },
           error: null,
         },
         [CAYO_AI_TABLES.groups]: {
@@ -686,8 +736,37 @@ describe('Cayo AI — validators, row mappers & CRUD adapters', () => {
     assert.equal('language' in upsertPayload, false);
     assert.equal('welcome_message' in upsertPayload, false);
 
-    const s = await saveCayoAiSettings(deps, { autoEnableNewConversations: true });
-    assert.equal(s.ok, true);
+    const sOn = await saveCayoAiSettings(deps, { default_new_conversations: true });
+    assert.equal(sOn.ok, true);
+    const settingsUpsertOn = recorded.find(
+      (r) =>
+        r.table === CAYO_AI_TABLES.settings &&
+        r.op === 'upsert' &&
+        (r.payload as Record<string, unknown>).default_new_conversations === true,
+    );
+    assert.ok(settingsUpsertOn);
+    const settingsOnPayload = settingsUpsertOn.payload as Record<string, unknown>;
+    assert.equal(settingsOnPayload.default_new_conversations, true);
+    assert.equal(typeof settingsOnPayload.default_new_conversations_since, 'string');
+    assert.ok(!Number.isNaN(Date.parse(settingsOnPayload.default_new_conversations_since as string)));
+    assert.equal('auto_enable_new_conversations' in settingsOnPayload, false);
+
+    const sOff = await saveCayoAiSettings(deps, {
+      default_new_conversations: false,
+      default_new_conversations_since: '2026-12-29T10:00:00.000Z',
+    });
+    assert.equal(sOff.ok, true);
+    const settingsUpsertOff = recorded.find(
+      (r) =>
+        r.table === CAYO_AI_TABLES.settings &&
+        r.op === 'upsert' &&
+        (r.payload as Record<string, unknown>).default_new_conversations === false,
+    );
+    assert.ok(settingsUpsertOff);
+    const settingsOffPayload = settingsUpsertOff.payload as Record<string, unknown>;
+    assert.equal(settingsOffPayload.default_new_conversations, false);
+    assert.equal(settingsOffPayload.default_new_conversations_since, null);
+    assert.equal('auto_enable_new_conversations' in settingsOffPayload, false);
 
     const g = await createCayoAiGroup(deps, { name: 'VIP', isEnabled: true });
     assert.equal(g.ok, true);

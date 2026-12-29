@@ -638,15 +638,25 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                 <p className="mt-0.5 text-[0.8125rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
                   Activer automatiquement Cayo AI pour chaque nouvelle discussion entrante.
                 </p>
+                {cayoAi.settings.default_new_conversations &&
+                cayoAi.settings.default_new_conversations_since ? (
+                  <p className="mt-1 text-[0.75rem] text-[#7A7A76] dark:text-[#969692]">
+                    Actif depuis le{' '}
+                    {new Date(cayoAi.settings.default_new_conversations_since).toLocaleDateString(
+                      'fr-FR',
+                    )}
+                    .
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={cayoAi.settings.autoEnableNewConversations}
+                aria-checked={cayoAi.settings.default_new_conversations}
                 aria-label="Activer par défaut pour les nouvelles conversations"
                 data-testid="cayo-ai-default-new-toggle"
                 onClick={() => {
-                  const next = !cayoAi.settings.autoEnableNewConversations;
+                  const next = !cayoAi.settings.default_new_conversations;
                   void cayoAi.saveSettings(next).then((res) => {
                     showBanner(
                       res.ok ? 'ok' : 'err',
@@ -659,14 +669,14 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                   });
                 }}
                 className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                  cayoAi.settings.autoEnableNewConversations
+                  cayoAi.settings.default_new_conversations
                     ? 'bg-[#FF7A00]'
                     : 'bg-[#D6D6D1] dark:bg-[#3A3A36]'
                 }`}
               >
                 <span
                   className={`inline-block h-5 w-5 rounded-full bg-[#FFFFFF] shadow-sm transition-transform ${
-                    cayoAi.settings.autoEnableNewConversations ? 'translate-x-6' : 'translate-x-1'
+                    cayoAi.settings.default_new_conversations ? 'translate-x-6' : 'translate-x-1'
                   }`}
                 />
               </button>

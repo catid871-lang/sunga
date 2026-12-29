@@ -260,7 +260,9 @@ export function createDefaultCayoAiProfile(providerId: string): CayoAiProfile {
 export function createDefaultCayoAiSettings(providerId: string): CayoAiSettings {
   return {
     providerId,
-    autoEnableNewConversations: false,
+    default_new_conversations: false,
+    default_new_conversations_since: null,
+    createdAt: null,
     updatedAt: null,
   };
 }
@@ -352,8 +354,17 @@ export function resolveConversationCayoAiState(params: {
   groups: readonly CayoAiGroup[];
   groupLinks: readonly CayoAiGroupConversationLink[];
   conversationSettings: readonly CayoAiConversationSetting[];
+  conversationCreatedAt?: string | null;
 }): CayoAiResolvedConversationState {
-  const { conversationId, profile, settings, groups, groupLinks, conversationSettings } = params;
+  const {
+    conversationId,
+    profile,
+    settings,
+    groups,
+    groupLinks,
+    conversationSettings,
+    conversationCreatedAt,
+  } = params;
   const convSetting = conversationSettings.find((s) => s.conversationId === conversationId) ?? null;
 
   const assignedLinks = groupLinks.filter((l) => l.conversationId === conversationId);
@@ -499,20 +510,33 @@ export function resolveConversationCayoAiState(params: {
     };
   }
 
-  if (settings.autoEnableNewConversations) {
-    return {
-      effectiveStatus: 'active',
-      isAiActiveForConversation: true,
-      source: 'default_new',
-      label: 'IA active',
-      detail: 'Activée par défaut pour les nouvelles conversations.',
-      groupIds,
-      enabledGroupNames,
-      excludedFromGroup,
-      humanTakeover,
-      handoffRequired,
-      handoffReason,
-    };
+  if (settings.default_new_conversations) {
+    const sinceMs = settings.default_new_conversations_since
+      ? Date.parse(settings.default_new_conversations_since)
+      : Number.NaN;
+    const convCreatedMs = conversationCreatedAt
+      ? Date.parse(conversationCreatedAt)
+      : Number.NaN;
+    const isEligibleBySince =
+      Number.isNaN(sinceMs) ||
+      Number.isNaN(convCreatedMs) ||
+      convCreatedMs >= sinceMs;
+
+    if (isEligibleBySince) {
+      return {
+        effectiveStatus: 'active',
+        isAiActiveForConversation: true,
+        source: 'default_new',
+        label: 'IA active',
+        detail: 'Activée par défaut pour les nouvelles conversations.',
+        groupIds,
+        enabledGroupNames,
+        excludedFromGroup,
+        humanTakeover,
+        handoffRequired,
+        handoffReason,
+      };
+    }
   }
 
   return {
@@ -681,15 +705,14 @@ export function mapCayoAiSettingsRow(
   row: Record<string, unknown>,
   fallbackProviderId: string,
 ): CayoAiSettings {
+  const defaultNewConversations = readBool(row.default_new_conversations, false);
   return {
-    id: readNullableString(row.id) ?? undefined,
     providerId: readNullableString(row.provider_id) ?? fallbackProviderId,
-    autoEnableNewConversations: readBool(
-      row.auto_enable_new_conversations ??
-        row.enable_new_conversations ??
-        row.default_enabled,
-      false,
-    ),
+    default_new_conversations: defaultNewConversations,
+    default_new_conversations_since: defaultNewConversations
+      ? readNullableString(row.default_new_conversations_since)
+      : null,
+    createdAt: readNullableString(row.created_at),
     updatedAt: readNullableString(row.updated_at),
   };
 }
