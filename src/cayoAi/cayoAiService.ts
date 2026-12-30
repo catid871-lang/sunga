@@ -217,7 +217,7 @@ export async function fetchCayoAiSnapshot(
       .eq('provider_id', providerId),
     client
       .from(CAYO_AI_TABLES.conversationSettings)
-      .select('*')
+      .select('provider_id, conversation_id, is_enabled, created_at, updated_at')
       .eq('provider_id', providerId),
     client
       .from(CAYO_AI_TABLES.knowledge)
@@ -617,6 +617,7 @@ export async function upsertCayoAiConversationSetting(
   deps: CayoAiServiceDeps,
   conversationId: string,
   patch: {
+    isEnabled?: boolean;
     mode?: CayoAiConversationMode;
     excludedFromGroup?: boolean;
     humanTakeover?: boolean;
@@ -630,36 +631,67 @@ export async function upsertCayoAiConversationSetting(
     return { ok: false, error: resolved.error, errorCode: resolved.errorCode };
   }
   const { client, providerId } = resolved;
-  const payload: Record<string, unknown> = {
+
+  if (patch.mode === 'auto' && typeof patch.isEnabled !== 'boolean') {
+    const { error } = await client
+      .from(CAYO_AI_TABLES.conversationSettings)
+      .delete()
+      .eq('provider_id', providerId)
+      .eq('conversation_id', conversationId);
+    if (error) {
+      const classified = classifyCayoAiSupabaseError(
+        error,
+        CAYO_AI_TABLES.conversationSettings,
+      );
+      return {
+        ok: false,
+        error: classified.message,
+        errorCode: classified.code,
+        rawCode: classified.rawCode,
+      };
+    }
+    return {
+      ok: true,
+      data: {
+        providerId,
+        conversationId,
+        mode: 'auto',
+        excludedFromGroup: Boolean(patch.excludedFromGroup),
+        humanTakeover: Boolean(patch.humanTakeover),
+        handoffRequired: Boolean(patch.handoffRequired),
+        handoffReason: patch.handoffReason ?? null,
+        handoffNote: patch.handoffNote ?? null,
+        createdAt: null,
+        updatedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  let resolvedEnabled: boolean;
+  if (typeof patch.isEnabled === 'boolean') {
+    resolvedEnabled = patch.isEnabled;
+  } else if (patch.mode === 'enabled') {
+    resolvedEnabled = true;
+  } else if (patch.mode === 'disabled') {
+    resolvedEnabled = false;
+  } else if (patch.excludedFromGroup === true || patch.humanTakeover === true) {
+    resolvedEnabled = false;
+  } else {
+    resolvedEnabled = true;
+  }
+
+  const now = new Date().toISOString();
+  const payload = {
     provider_id: providerId,
     conversation_id: conversationId,
-    updated_at: new Date().toISOString(),
+    is_enabled: resolvedEnabled,
+    updated_at: now,
   };
-  if (patch.mode !== undefined) {
-    payload.mode = patch.mode;
-    payload.is_enabled =
-      patch.mode === 'enabled' ? true : patch.mode === 'disabled' ? false : null;
-  }
-  if (patch.excludedFromGroup !== undefined) {
-    payload.excluded_from_group = patch.excludedFromGroup;
-  }
-  if (patch.humanTakeover !== undefined) {
-    payload.human_takeover = patch.humanTakeover;
-  }
-  if (patch.handoffRequired !== undefined) {
-    payload.handoff_required = patch.handoffRequired;
-  }
-  if (patch.handoffReason !== undefined) {
-    payload.handoff_reason = patch.handoffReason;
-  }
-  if (patch.handoffNote !== undefined) {
-    payload.handoff_note = patch.handoffNote;
-  }
 
   const { data, error } = await client
     .from(CAYO_AI_TABLES.conversationSettings)
     .upsert(payload, { onConflict: 'provider_id,conversation_id' })
-    .select('*')
+    .select('provider_id, conversation_id, is_enabled, created_at, updated_at')
     .single();
   if (error) {
     const classified = classifyCayoAiSupabaseError(
@@ -674,9 +706,34 @@ export async function upsertCayoAiConversationSetting(
     };
   }
   const rec = asRecord(data);
+  const mapped = rec
+    ? mapCayoAiConversationSettingRow(rec, providerId)
+    : {
+        providerId,
+        conversationId,
+        mode: (resolvedEnabled ? 'enabled' : 'disabled') as CayoAiConversationMode,
+        isEnabled: resolvedEnabled,
+        excludedFromGroup: false,
+        humanTakeover: false,
+        handoffRequired: false,
+        handoffReason: null,
+        handoffNote: null,
+        createdAt: null,
+        updatedAt: now,
+      };
+
   return {
     ok: true,
-    data: rec ? mapCayoAiConversationSettingRow(rec, providerId) : undefined,
+    data: {
+      ...mapped,
+      excludedFromGroup: patch.excludedFromGroup ?? mapped.excludedFromGroup,
+      humanTakeover: patch.humanTakeover ?? mapped.humanTakeover,
+      handoffRequired: patch.handoffRequired ?? mapped.handoffRequired,
+      handoffReason:
+        patch.handoffReason !== undefined ? patch.handoffReason : mapped.handoffReason,
+      handoffNote:
+        patch.handoffNote !== undefined ? patch.handoffNote : mapped.handoffNote,
+    },
   };
 }
 

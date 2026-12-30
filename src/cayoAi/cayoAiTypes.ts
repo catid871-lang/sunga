@@ -82,11 +82,13 @@ export interface CayoAiConversationSetting {
   providerId: string;
   conversationId: string;
   mode: CayoAiConversationMode;
+  isEnabled?: boolean;
   excludedFromGroup: boolean;
   humanTakeover: boolean;
   handoffRequired: boolean;
   handoffReason: CayoAiHandoffReason | string | null;
   handoffNote: string | null;
+  createdAt?: string | null;
   updatedAt: string | null;
 }
 

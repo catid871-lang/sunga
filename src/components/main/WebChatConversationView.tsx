@@ -22,6 +22,17 @@ import {
 } from '../../chat/chatAttachmentUtils';
 import { formatParticipantRoleLabel } from '../../chat/chatRules';
 import {
+  SungaPulseActivity,
+  SungaPulseController,
+  SungaPulsePeerState,
+  createSungaPulseController,
+} from '../../chat/sungaPulse';
+import {
+  SungaPulseActivityZone,
+  SungaPulseHeaderStatus,
+} from '../chat/SungaPulseIndicator';
+import { getSupabaseClient, isSupabaseConfigured } from '../../services/supabaseClient';
+import {
   ChatAttachment,
   ChatAttachmentUploadProgress,
   ChatReplyPreview,
@@ -112,6 +123,10 @@ interface WebChatConversationViewProps {
   onRequestMissionQuote?: (provider: DemoProvider) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
   cayoAi?: CayoAiChatIntegration;
+  currentUserId?: string | null;
+  isPeerTyping?: boolean;
+  peerPulseActivity?: SungaPulseActivity;
+  onPeerPulseChange?: (conversationId: string, state: SungaPulsePeerState | null) => void;
 }
 
 function revokeAttachmentBlobUrl(url?: string): void {
@@ -197,6 +212,10 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   onRequestMissionQuote,
   onRequestSignedUrl,
   cayoAi,
+  currentUserId = null,
+  isPeerTyping = false,
+  peerPulseActivity,
+  onPeerPulseChange,
 }) => {
   const { language } = useSungaI18n();
   const guardCopy = getGuardCopy(language);
@@ -215,6 +234,9 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   const [localOutbound, setLocalOutbound] = useState<readonly LocalOutboundMessage[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [resolvedAuthUserId, setResolvedAuthUserId] = useState<string | null>(currentUserId);
+  const [remotePeerPulse, setRemotePeerPulse] = useState<SungaPulsePeerState | null>(null);
+  const [newlyArrivedIds, setNewlyArrivedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [mobileViewportBox, setMobileViewportBox] = useState<{
     height: number;
     top: number;
@@ -227,6 +249,11 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   const inFlightIdsRef = useRef<Set<string>>(new Set());
   const abortControllersRef = useRef<Map<string, AbortController>>(new Map());
   const expiryNotifiedForRef = useRef<string | null>(null);
+  const pulseControllerRef = useRef<SungaPulseController | null>(null);
+  const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  const seenForConversationRef = useRef<string | null>(null);
+  const onPeerPulseChangeRef = useRef(onPeerPulseChange);
+  onPeerPulseChangeRef.current = onPeerPulseChange;
 
   const combinedMessages = useMemo<readonly ChatMessage[]>(() => {
     if (localOutbound.length === 0) return conversation.messages;
@@ -362,6 +389,127 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
 
   const isRemote = conversation.dataSource === 'supabase_remote';
   const { showState, clearState } = useSystemState();
+
+  useEffect(() => {
+    if (currentUserId) {
+      setResolvedAuthUserId(currentUserId);
+      return;
+    }
+    if (!isRemote || !isSupabaseConfigured()) {
+      setResolvedAuthUserId(null);
+      return;
+    }
+    const client = getSupabaseClient();
+    if (!client) return;
+    let active = true;
+    void client.auth.getSession().then(({ data }) => {
+      if (active) {
+        setResolvedAuthUserId(data.session?.user?.id ?? null);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentUserId, isRemote]);
+
+  useEffect(() => {
+    setRemotePeerPulse(null);
+    const allowedParticipantIds = conversation.participantUserId
+      ? [conversation.participantUserId]
+      : undefined;
+    const controller = createSungaPulseController({
+      conversationId: conversation.id,
+      localUserId: resolvedAuthUserId,
+      allowedParticipantIds,
+      isRemote,
+      onPeerStateChange: (peerState) => {
+        setRemotePeerPulse(peerState);
+        onPeerPulseChangeRef.current?.(conversation.id, peerState);
+      },
+    });
+    pulseControllerRef.current = controller;
+    return () => {
+      controller.dispose();
+      onPeerPulseChangeRef.current?.(conversation.id, null);
+      if (pulseControllerRef.current === controller) {
+        pulseControllerRef.current = null;
+      }
+    };
+  }, [conversation.id, conversation.participantUserId, isRemote, resolvedAuthUserId]);
+
+  // Signalement distinct « prépare une réponse… » fondé uniquement sur des actions réelles
+  // (sélection d'un message en réponse, pièces jointes en attente ou upload actif).
+  const isUploadingOutbound = useMemo(
+    () =>
+      localOutbound.some(
+        (item) => item.deliveryStatus === 'sending' && item.attachments.length > 0,
+      ),
+    [localOutbound],
+  );
+
+  useEffect(() => {
+    const controller = pulseControllerRef.current;
+    if (!controller) return;
+    if (isSuspendedNow) {
+      controller.notifyPreparing(false);
+      return;
+    }
+    if (isUploadingOutbound) {
+      controller.notifyPreparing(true, 'upload');
+    } else if (pendingAttachments.length > 0) {
+      controller.notifyPreparing(true, 'attachment');
+    } else if (replyTarget !== null) {
+      controller.notifyPreparing(true, 'reply');
+    } else {
+      controller.notifyPreparing(false);
+    }
+  }, [isSuspendedNow, isUploadingOutbound, pendingAttachments.length, replyTarget]);
+
+  // Détection des messages entrants nouvellement arrivés pour Pulse Arrival
+  // (les anciens messages d'historique ne sont pas ré-animés au montage).
+  useEffect(() => {
+    if (seenForConversationRef.current !== conversation.id) {
+      seenForConversationRef.current = conversation.id;
+      seenMessageIdsRef.current = new Set(conversation.messages.map((m) => m.id));
+      setNewlyArrivedIds(new Set());
+      return;
+    }
+
+    const freshIncoming: string[] = [];
+    for (const msg of conversation.messages) {
+      if (!seenMessageIdsRef.current.has(msg.id)) {
+        seenMessageIdsRef.current.add(msg.id);
+        if (msg.sender === 'them') {
+          freshIncoming.push(msg.id);
+        }
+      }
+    }
+
+    if (freshIncoming.length > 0) {
+      pulseControllerRef.current?.clearPeerActivity();
+      setRemotePeerPulse(null);
+      setNewlyArrivedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of freshIncoming) next.add(id);
+        return next;
+      });
+    }
+  }, [conversation.id, conversation.messages]);
+
+  const effectivePeerPulse: SungaPulseActivity =
+    remotePeerPulse && remotePeerPulse.activity !== 'idle'
+      ? remotePeerPulse.activity
+      : peerPulseActivity && peerPulseActivity !== 'idle'
+        ? peerPulseActivity
+        : isPeerTyping
+          ? 'typing'
+          : 'idle';
+
+  useEffect(() => {
+    if (effectivePeerPulse !== 'idle') {
+      window.requestAnimationFrame(scrollMessagesToBottom);
+    }
+  }, [effectivePeerPulse, scrollMessagesToBottom]);
 
   const reportFileValidationState = (fileName: string, errMessage: string) => {
     const classified = classifySystemError(errMessage, { scope: 'upload' });
@@ -656,6 +804,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
 
     // Le compositeur est libéré immédiatement : envoyer des textes reste instantané pendant un upload.
     setDraftMessage('');
+    pulseControllerRef.current?.notifyMessageSent();
     setPendingAttachments([]);
     pendingRawFilesRef.current.clear();
     setReplyTarget(null);
@@ -785,7 +934,9 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                 size="md"
                 nameClassName="block truncate text-[19px] font-bold leading-[1.2] text-[#151210] dark:text-[#FFFFFF]"
               />
-              {subtitleLabel ? (
+              {effectivePeerPulse !== 'idle' ? (
+                <SungaPulseHeaderStatus activity={effectivePeerPulse} />
+              ) : subtitleLabel ? (
                 <small className="block truncate text-[14px] leading-[1.25] text-[#5f554d] dark:text-[#BDB5AE]">
                   {subtitleLabel}
                 </small>
@@ -842,7 +993,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
           </div>
         ) : null}
 
-        {combinedMessages.length === 0 ? (
+        {combinedMessages.length === 0 && effectivePeerPulse === 'idle' ? (
           <div className="my-auto flex justify-center py-12">
             <span className="rounded-full bg-[#fffd] px-4 py-2 text-[14px] font-medium text-[#4a413a] shadow-[0_1px_4px_#5a2d0a1a] dark:bg-[#242424dd] dark:text-[#E5E0DA]">
               Aucun message pour le moment.
@@ -867,6 +1018,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                   message={msg}
                   translation={translationsByMessageId?.[msg.id] ?? null}
                   isSenderSwitch={isSenderSwitch}
+                  isNewlyArrived={newlyArrivedIds.has(msg.id)}
                   isCayoAiMessage={Boolean(
                     cayoAi &&
                       msg.sender === 'me' &&
@@ -893,6 +1045,11 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
             );
           })
         )}
+
+        <SungaPulseActivityZone
+          activity={effectivePeerPulse}
+          participantName={conversation.participantName}
+        />
       </main>
 
       {/* Compositeur pilule flottant transparent + états SUNGA GUARD */}
@@ -1047,7 +1204,9 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
               value={draftMessage}
               disabled={isSuspendedNow}
               onChange={(e) => {
-                setDraftMessage(e.target.value);
+                const nextValue = e.target.value;
+                setDraftMessage(nextValue);
+                pulseControllerRef.current?.notifyTyping(nextValue.trim().length > 0);
                 if (guardWarning) setGuardWarning(null);
               }}
               onFocus={() => window.setTimeout(scrollMessagesToBottom, 120)}

@@ -12,6 +12,8 @@ import { getConversationListOutboundStatus } from '../../chat/chatRules';
 import { ChatAttachmentKind } from '../../chat/chatTypes';
 import { DemoConversation } from '../../data/sungaMockData';
 import { getConversationLastMessagePreview } from '../../utils/sungaLogic';
+import { SungaPulseActivity } from '../../chat/sungaPulse';
+import { SungaPulseListPreview } from '../chat/SungaPulseIndicator';
 import { UserDisplayName } from '../UserDisplayName';
 
 export interface ConversationCayoAiBadge {
@@ -23,6 +25,8 @@ interface WebConversationItemProps {
   conversation: DemoConversation;
   active?: boolean;
   showDivider?: boolean;
+  isTyping?: boolean;
+  pulseActivity?: SungaPulseActivity;
   cayoAiBadge?: ConversationCayoAiBadge | null;
   onSelect: (conversation: DemoConversation) => void;
   onOpenContextMenu?: (conversation: DemoConversation) => void;
@@ -58,10 +62,14 @@ export const WebConversationItem: React.FC<WebConversationItemProps> = ({
   conversation,
   active = false,
   showDivider = true,
+  isTyping = false,
+  pulseActivity,
   cayoAiBadge = null,
   onSelect,
   onOpenContextMenu,
 }) => {
+  const effectivePulseActivity: SungaPulseActivity =
+    pulseActivity ?? (isTyping ? 'typing' : 'idle');
   const [imgFailed, setImgFailed] = useState(false);
   const [isPressing, setIsPressing] = useState(false);
   const longPressTimerRef = useRef<number | null>(null);
@@ -241,31 +249,35 @@ export const WebConversationItem: React.FC<WebConversationItemProps> = ({
           </div>
 
           <div className="mt-1 flex items-center justify-between gap-2.5">
-            <p
-              className={`flex min-w-0 flex-1 items-center gap-1 text-[14.5px] leading-[1.35] ${
-                hasUnread
-                  ? 'font-bold text-[#151515] dark:text-[#FFFFFF]'
-                  : 'font-normal text-[#6E6E6C] dark:text-[#A3A3A0]'
-              }`}
-            >
-              {outboundStatus ? (
-                <span
-                  className={`shrink-0 ${
-                    outboundStatus.tone === 'failed'
-                      ? 'font-semibold text-[#D93025] dark:text-[#F87171]'
-                      : outboundStatus.tone === 'read'
-                        ? 'font-semibold text-[#FF7A00]'
-                        : 'font-medium text-[#6E6E6C] dark:text-[#A3A3A0]'
-                  }`}
-                >
-                  {outboundStatus.label} ·
-                </span>
-              ) : null}
-              {preview.isAttachment
-                ? renderPreviewIcon(preview.attachmentKind, hasUnread)
-                : null}
-              <span className="block min-w-0 flex-1 truncate">{preview.text}</span>
-            </p>
+            {effectivePulseActivity !== 'idle' ? (
+              <SungaPulseListPreview activity={effectivePulseActivity} />
+            ) : (
+              <p
+                className={`flex min-w-0 flex-1 items-center gap-1 text-[14.5px] leading-[1.35] ${
+                  hasUnread
+                    ? 'font-bold text-[#151515] dark:text-[#FFFFFF]'
+                    : 'font-normal text-[#6E6E6C] dark:text-[#A3A3A0]'
+                }`}
+              >
+                {outboundStatus ? (
+                  <span
+                    className={`shrink-0 ${
+                      outboundStatus.tone === 'failed'
+                        ? 'font-semibold text-[#D93025] dark:text-[#F87171]'
+                        : outboundStatus.tone === 'read'
+                          ? 'font-semibold text-[#FF7A00]'
+                          : 'font-medium text-[#6E6E6C] dark:text-[#A3A3A0]'
+                    }`}
+                  >
+                    {outboundStatus.label} ·
+                  </span>
+                ) : null}
+                {preview.isAttachment
+                  ? renderPreviewIcon(preview.attachmentKind, hasUnread)
+                  : null}
+                <span className="block min-w-0 flex-1 truncate">{preview.text}</span>
+              </p>
+            )}
 
             {hasUnread ? (
               <span

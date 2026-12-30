@@ -748,28 +748,22 @@ export function mapCayoAiConversationSettingRow(
   row: Record<string, unknown>,
   fallbackProviderId: string,
 ): CayoAiConversationSetting {
-  let mode: CayoAiConversationMode = 'auto';
-  const rawMode = readNullableString(row.mode)?.toLowerCase();
-  if (rawMode === 'enabled' || rawMode === 'on' || rawMode === 'active') {
-    mode = 'enabled';
-  } else if (rawMode === 'disabled' || rawMode === 'off' || rawMode === 'inactive') {
-    mode = 'disabled';
-  } else if (row.is_enabled === true || row.enabled === true) {
-    mode = 'enabled';
-  } else if (row.is_enabled === false || row.enabled === false) {
-    mode = 'disabled';
-  }
+  const hasBooleanIsEnabled = typeof row.is_enabled === 'boolean';
+  const isEnabled = hasBooleanIsEnabled ? (row.is_enabled as boolean) : undefined;
+  const mode: CayoAiConversationMode =
+    isEnabled === true ? 'enabled' : isEnabled === false ? 'disabled' : 'auto';
 
   return {
-    id: readNullableString(row.id) ?? undefined,
     providerId: readNullableString(row.provider_id) ?? fallbackProviderId,
     conversationId: String(row.conversation_id ?? ''),
     mode,
-    excludedFromGroup: readBool(row.excluded_from_group ?? row.is_excluded, false),
-    humanTakeover: readBool(row.human_takeover ?? row.manual_takeover, false),
-    handoffRequired: readBool(row.handoff_required ?? row.needs_human, false),
-    handoffReason: readNullableString(row.handoff_reason),
-    handoffNote: readNullableString(row.handoff_note),
+    isEnabled,
+    excludedFromGroup: false,
+    humanTakeover: false,
+    handoffRequired: false,
+    handoffReason: null,
+    handoffNote: null,
+    createdAt: readNullableString(row.created_at),
     updatedAt: readNullableString(row.updated_at),
   };
 }

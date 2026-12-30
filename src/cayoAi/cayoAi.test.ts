@@ -651,11 +651,33 @@ describe('Cayo AI — validators, row mappers & CRUD adapters', () => {
       null,
     );
     assert.equal(mapCayoAiGroupRow({ id: 'g1', name: 'Clients', enabled: true }, 'p1').isEnabled, true);
-    assert.equal(
-      mapCayoAiConversationSettingRow({ conversation_id: 'c1', is_enabled: false, needs_human: true }, 'p1')
-        .handoffRequired,
-      true,
+    const mappedConvOn = mapCayoAiConversationSettingRow(
+      {
+        provider_id: 'p1',
+        conversation_id: 'c1',
+        is_enabled: true,
+        created_at: '2026-12-01T00:00:00.000Z',
+        updated_at: '2026-12-29T08:00:00.000Z',
+      },
+      'p1',
     );
+    assert.equal(mappedConvOn.isEnabled, true);
+    assert.equal(mappedConvOn.mode, 'enabled');
+    assert.equal(mappedConvOn.createdAt, '2026-12-01T00:00:00.000Z');
+
+    const mappedConvOff = mapCayoAiConversationSettingRow(
+      { provider_id: 'p1', conversation_id: 'c1', is_enabled: false },
+      'p1',
+    );
+    assert.equal(mappedConvOff.isEnabled, false);
+    assert.equal(mappedConvOff.mode, 'disabled');
+
+    const mappedConvAuto = mapCayoAiConversationSettingRow(
+      { provider_id: 'p1', conversation_id: 'c1' },
+      'p1',
+    );
+    assert.equal(mappedConvAuto.isEnabled, undefined);
+    assert.equal(mappedConvAuto.mode, 'auto');
     assert.equal(mapCayoAiKnowledgeRow({ id: 'k1', category: 'faq', title: 'T', content: 'C' }, 'p1').category, 'faq');
     assert.equal(mapCayoAiFeedbackRow({ id: 'f1', is_helpful: true }, 'p1').rating, 'helpful');
     assert.equal(mapCayoAiRunRow({ id: 'r1', status: 'generated', output_text: 'Hi' }, 'p1').responseText, 'Hi');
@@ -691,7 +713,13 @@ describe('Cayo AI — validators, row mappers & CRUD adapters', () => {
         },
         [CAYO_AI_TABLES.groupConversations]: { data: [], error: null },
         [CAYO_AI_TABLES.conversationSettings]: {
-          data: { provider_id: 'prov-1', conversation_id: 'c1', mode: 'disabled', excluded_from_group: true },
+          data: {
+            provider_id: 'prov-1',
+            conversation_id: 'c1',
+            is_enabled: false,
+            created_at: '2026-12-29T10:00:00.000Z',
+            updated_at: '2026-12-29T10:00:00.000Z',
+          },
           error: null,
         },
         [CAYO_AI_TABLES.knowledge]: {
@@ -782,12 +810,55 @@ describe('Cayo AI — validators, row mappers & CRUD adapters', () => {
     );
     assert.equal(Array.isArray(insertCall?.payload) ? insertCall.payload.length : 0, 2);
 
-    const cs = await upsertCayoAiConversationSetting(deps, 'c1', {
+    const csDisable = await upsertCayoAiConversationSetting(deps, 'c1', {
       mode: 'disabled',
       excludedFromGroup: true,
     });
-    assert.equal(cs.ok, true);
-    assert.equal(cs.data?.excludedFromGroup, true);
+    assert.equal(csDisable.ok, true);
+    assert.equal(csDisable.data?.isEnabled, false);
+    assert.equal(csDisable.data?.mode, 'disabled');
+    assert.equal(csDisable.data?.excludedFromGroup, true);
+    const convUpsertOff = recorded.find(
+      (r) => r.table === CAYO_AI_TABLES.conversationSettings && r.op === 'upsert',
+    );
+    assert.ok(convUpsertOff);
+    const convOffPayload = convUpsertOff.payload as Record<string, unknown>;
+    assert.equal(convOffPayload.provider_id, 'prov-1');
+    assert.equal(convOffPayload.conversation_id, 'c1');
+    assert.equal(convOffPayload.is_enabled, false);
+    assert.equal('mode' in convOffPayload, false);
+    assert.equal('excluded_from_group' in convOffPayload, false);
+    assert.equal('human_takeover' in convOffPayload, false);
+    assert.equal('handoff_required' in convOffPayload, false);
+
+    const csEnable = await upsertCayoAiConversationSetting(deps, 'c2', {
+      mode: 'enabled',
+    });
+    assert.equal(csEnable.ok, true);
+    const convUpsertOn = recorded.find(
+      (r) =>
+        r.table === CAYO_AI_TABLES.conversationSettings &&
+        r.op === 'upsert' &&
+        (r.payload as Record<string, unknown>).conversation_id === 'c2',
+    );
+    assert.ok(convUpsertOn);
+    const convOnPayload = convUpsertOn.payload as Record<string, unknown>;
+    assert.equal(convOnPayload.is_enabled, true);
+    assert.equal('mode' in convOnPayload, false);
+
+    const csAuto = await upsertCayoAiConversationSetting(deps, 'c3', {
+      mode: 'auto',
+    });
+    assert.equal(csAuto.ok, true);
+    assert.equal(csAuto.data?.mode, 'auto');
+    const convDeleteAuto = recorded.find(
+      (r) => r.table === CAYO_AI_TABLES.conversationSettings && r.op === 'delete',
+    );
+    assert.ok(convDeleteAuto);
+    assert.deepEqual(convDeleteAuto.eqs, [
+      ['provider_id', 'prov-1'],
+      ['conversation_id', 'c3'],
+    ]);
 
     const kn = await createCayoAiKnowledgeItem(deps, {
       category: 'faq',

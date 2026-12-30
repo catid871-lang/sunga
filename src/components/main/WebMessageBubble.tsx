@@ -49,6 +49,7 @@ interface WebMessageBubbleProps {
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
   onRetryMessage?: (message: ChatMessage) => void;
   onCancelUpload?: (message: ChatMessage) => void;
+  isNewlyArrived?: boolean;
 }
 
 export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
@@ -63,6 +64,7 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
   onRequestSignedUrl,
   onRetryMessage,
   onCancelUpload,
+  isNewlyArrived = false,
 }) => {
   const isMe = message.sender === 'me';
   const attachments = message.attachments ?? [];
@@ -100,7 +102,8 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
       ) : null}
 
       <div
-        className={`sunga-chat-bubble-in mb-[2px] w-fit max-w-[82%] rounded-[19px] px-[15px] pt-[11px] pb-[8px] text-[17px] leading-[1.45] shadow-[0_1px_2px_#5a2d0a22] [overflow-wrap:anywhere] ${
+        data-pulse-arrival={isNewlyArrived && !isMe ? 'true' : undefined}
+        className={`${isNewlyArrived && !isMe ? 'sunga-pulse-arrival' : isMe ? 'sunga-chat-bubble-in' : ''} mb-[2px] w-fit max-w-[82%] rounded-[19px] px-[15px] pt-[11px] pb-[8px] text-[17px] leading-[1.45] shadow-[0_1px_2px_#5a2d0a22] [overflow-wrap:anywhere] ${
           isMe
             ? 'rounded-br-[5px] bg-[#171514] text-[#FFFFFF] dark:border dark:border-[#4A4038] dark:bg-[#14110F]'
             : 'rounded-bl-[5px] border border-[#ecd9c6] bg-[#FFFFFF] text-[#151210] dark:border-[#3A3530] dark:bg-[#262320] dark:text-[#FFFFFF]'

@@ -817,6 +817,19 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                 <ul className="divide-y divide-[#ECECE9] border-t border-b border-[#ECECE9] dark:divide-[#292927] dark:border-[#292927]">
                   {conversations.map((conv) => {
                     const st = cayoAi.getConversationState(conv.id);
+                    const convSetting = cayoAi.conversationSettings.find(
+                      (item) => item.conversationId === conv.id,
+                    );
+                    const hasExplicitEnable =
+                      convSetting?.mode === 'enabled' || convSetting?.isEnabled === true;
+                    const hasExplicitDisable =
+                      convSetting?.mode === 'disabled' || convSetting?.isEnabled === false;
+                    const isIndividuallyEnabled = hasExplicitEnable
+                      ? true
+                      : hasExplicitDisable
+                        ? false
+                        : st.isAiActiveForConversation;
+                    const nextMode = isIndividuallyEnabled ? 'disabled' : 'enabled';
                     return (
                       <li
                         key={conv.id}
@@ -866,19 +879,23 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                             type="button"
                             onClick={() =>
                               void cayoAi
-                                .setConversationMode(
-                                  conv.id,
-                                  st.isAiActiveForConversation ? 'disabled' : 'enabled',
-                                )
+                                .setConversationMode(conv.id, nextMode)
                                 .then((res) => {
                                   if (!res.ok) {
                                     showBanner('err', res.error ?? 'Action impossible.');
+                                  } else {
+                                    showBanner(
+                                      'ok',
+                                      nextMode === 'enabled'
+                                        ? 'Cayo AI activé pour cette discussion.'
+                                        : 'Cayo AI désactivé pour cette discussion.',
+                                    );
                                   }
                                 })
                             }
                             className="min-h-[34px] cursor-pointer rounded-full border border-[#E6E6E2] px-3 text-[0.75rem] font-semibold hover:border-[#FF7A00] hover:text-[#FF7A00] dark:border-[#32322F]"
                           >
-                            {st.isAiActiveForConversation ? 'Désactiver' : 'Activer'}
+                            {isIndividuallyEnabled ? 'Désactiver' : 'Activer'}
                           </button>
                           <button
                             type="button"

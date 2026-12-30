@@ -399,6 +399,7 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             onFindProvider={() => onSelectRoute('search')}
             onOpenProviderProfile={(prov) => onSelectProvider(prov)}
             onRequestSignedUrl={onRequestSignedUrl}
+            currentUserId={profile.authUserId ?? null}
           />
         ) : null}
 

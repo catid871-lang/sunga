@@ -22,6 +22,7 @@ import {
   ChatReplyPreview,
   SendMessageInput,
 } from '../../chat/chatTypes';
+import { SungaPulseActivity, SungaPulsePeerState } from '../../chat/sungaPulse';
 import {
   SungaGuardSendOutcome,
   SungaGuardSuspensionInfo,
@@ -85,6 +86,10 @@ interface WebChatScreenProps {
   onRequestMissionQuote?: (provider: DemoProvider) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
   cayoAi?: CayoAiChatIntegration;
+  typingConversationIds?: Readonly<Record<string, boolean>>;
+  pulseByConversationId?: Readonly<Record<string, SungaPulseActivity>>;
+  onPeerPulseChange?: (conversationId: string, state: SungaPulsePeerState | null) => void;
+  currentUserId?: string | null;
 }
 
 export const WebChatScreen: React.FC<WebChatScreenProps> = ({
@@ -117,6 +122,10 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
   onRequestMissionQuote,
   onRequestSignedUrl,
   cayoAi,
+  typingConversationIds,
+  pulseByConversationId,
+  onPeerPulseChange,
+  currentUserId = null,
 }) => {
   const { t } = useSungaI18n();
   const pickerContacts = availableContacts ?? (isRemoteMode ? [] : DEMO_PROVIDERS);
@@ -217,6 +226,10 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         onRequestMissionQuote={onRequestMissionQuote}
         onRequestSignedUrl={onRequestSignedUrl}
         cayoAi={cayoAi}
+        currentUserId={currentUserId}
+        isPeerTyping={Boolean(typingConversationIds?.[activeConversation.id])}
+        peerPulseActivity={pulseByConversationId?.[activeConversation.id]}
+        onPeerPulseChange={onPeerPulseChange}
       />
     );
   }
@@ -608,6 +621,8 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                   conversation={conv}
                   active={conv.id === activeConversationId}
                   showDivider={index < filteredConversations.length - 1}
+                  isTyping={Boolean(typingConversationIds?.[conv.id])}
+                  pulseActivity={pulseByConversationId?.[conv.id]}
                   cayoAiBadge={cayoAiBadge}
                   onSelect={(item) => onOpenConversation(item.id)}
                   onOpenContextMenu={(item) => setContextMenuConv(item)}

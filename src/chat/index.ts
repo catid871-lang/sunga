@@ -5,6 +5,7 @@ export * from './sungaGuard';
 export * from './sungaGuardCopy';
 export * from './sungaLingua';
 export * from './chatRealtime';
+export * from './sungaPulse';
 export * from './localChatAdapter';
 export * from './supabaseChatAdapter';
 export * from './chatService';

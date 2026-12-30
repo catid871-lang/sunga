@@ -331,12 +331,21 @@ export function useCayoAi({
 
   const handleSetConversationMode = useCallback(
     async (conversationId: string, mode: CayoAiConversationMode) => {
+      const isEnabled =
+        mode === 'enabled' ? true : mode === 'disabled' ? false : undefined;
       const res = await upsertCayoAiConversationSetting(deps, conversationId, {
         mode,
+        isEnabled,
         ...(mode === 'enabled' ? { excludedFromGroup: false, humanTakeover: false } : {}),
       });
       if (res.ok && res.data) {
-        upsertLocalConvSetting(conversationId, res.data);
+        if (mode === 'auto') {
+          setConversationSettings((prev) =>
+            prev.filter((item) => item.conversationId !== conversationId),
+          );
+        } else {
+          upsertLocalConvSetting(conversationId, res.data);
+        }
       }
       return res;
     },
@@ -346,10 +355,15 @@ export function useCayoAi({
   const handleSetConversationExcluded = useCallback(
     async (conversationId: string, excluded: boolean) => {
       const res = await upsertCayoAiConversationSetting(deps, conversationId, {
+        isEnabled: !excluded,
+        mode: excluded ? 'disabled' : 'auto',
         excludedFromGroup: excluded,
       });
       if (res.ok && res.data) {
-        upsertLocalConvSetting(conversationId, res.data);
+        upsertLocalConvSetting(conversationId, {
+          ...res.data,
+          excludedFromGroup: excluded,
+        });
       }
       return res;
     },
@@ -359,13 +373,18 @@ export function useCayoAi({
   const handleSetConversationTakeover = useCallback(
     async (conversationId: string, takeover: boolean) => {
       const res = await upsertCayoAiConversationSetting(deps, conversationId, {
+        isEnabled: !takeover,
+        mode: takeover ? 'disabled' : 'enabled',
         humanTakeover: takeover,
         ...(takeover
           ? { handoffReason: 'manual_request' }
           : { handoffRequired: false, handoffReason: null }),
       });
       if (res.ok && res.data) {
-        upsertLocalConvSetting(conversationId, res.data);
+        upsertLocalConvSetting(conversationId, {
+          ...res.data,
+          humanTakeover: takeover,
+        });
       }
       return res;
     },
@@ -375,12 +394,19 @@ export function useCayoAi({
   const handleClearConversationHandoff = useCallback(
     async (conversationId: string) => {
       const res = await upsertCayoAiConversationSetting(deps, conversationId, {
+        isEnabled: true,
+        mode: 'enabled',
         handoffRequired: false,
         handoffReason: null,
         humanTakeover: false,
       });
       if (res.ok && res.data) {
-        upsertLocalConvSetting(conversationId, res.data);
+        upsertLocalConvSetting(conversationId, {
+          ...res.data,
+          handoffRequired: false,
+          handoffReason: null,
+          humanTakeover: false,
+        });
       }
       return res;
     },

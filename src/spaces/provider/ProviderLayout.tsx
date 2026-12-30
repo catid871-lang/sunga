@@ -596,6 +596,7 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
             }}
             onRequestSignedUrl={onRequestSignedUrl}
             cayoAi={cayoAiChatIntegration}
+            currentUserId={profile.authUserId ?? null}
           />
         ) : null}
 

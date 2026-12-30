@@ -404,10 +404,19 @@ html.dark {
     transition: none !important;
   }
 
-  .sunga-chat-bubble-in {
+  .sunga-chat-bubble-in,
+  .sunga-pulse-arrival,
+  .sunga-pulse-enter {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
+  }
+
+  .sunga-pulse-particle,
+  .sunga-pulse-wave-bar {
+    animation: none !important;
+    transform: none !important;
+    opacity: 0.82 !important;
   }
 }
 
@@ -443,6 +452,230 @@ html.dark .sunga-discussion-shell {
 
 .sunga-chat-bubble-in {
   animation: sungaChatBubbleIn 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+/* SUNGA Pulse — Signature d'activité officielle (#FF7A00, ease-in-out, GPU only) */
+@keyframes sungaPulseEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* A. PULSE DOTS — 3 particules orange aux formes légèrement organiques */
+@keyframes sungaPulseParticleA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.92);
+    opacity: 0.46;
+  }
+  42% {
+    transform: translate3d(0, -3px, 0) scale(1.1);
+    opacity: 1;
+  }
+  72% {
+    transform: translate3d(0, 0.5px, 0) scale(0.96);
+    opacity: 0.58;
+  }
+}
+
+@keyframes sungaPulseParticleB {
+  0%,
+  100% {
+    transform: translate3d(0, 0.5px, 0) scale(0.94);
+    opacity: 0.5;
+  }
+  45% {
+    transform: translate3d(0, -3.5px, 0) scale(1.12);
+    opacity: 1;
+  }
+  75% {
+    transform: translate3d(0, 0, 0) scale(0.95);
+    opacity: 0.56;
+  }
+}
+
+@keyframes sungaPulseParticleC {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0.44;
+  }
+  48% {
+    transform: translate3d(0, -2.5px, 0) scale(1.08);
+    opacity: 0.98;
+  }
+  78% {
+    transform: translate3d(0, 0.5px, 0) scale(0.95);
+    opacity: 0.54;
+  }
+}
+
+/* B. PULSE WAVE — Onde organique lumineuse de préparation de réponse */
+@keyframes sungaPulseWave {
+  0%,
+  100% {
+    transform: scaleY(0.42) translate3d(0, 0, 0);
+    opacity: 0.42;
+  }
+  38% {
+    transform: scaleY(1) translate3d(0, -0.5px, 0);
+    opacity: 1;
+  }
+  68% {
+    transform: scaleY(0.62) translate3d(0, 0.5px, 0);
+    opacity: 0.68;
+  }
+}
+
+/* C. PULSE ARRIVAL — Apparition élégante d'un message reçu (sans rebond excessif) */
+@keyframes sungaPulseArrival {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.sunga-pulse-enter {
+  animation: sungaPulseEnter 360ms ease-in-out both;
+}
+
+.sunga-pulse-arrival {
+  animation: sungaPulseArrival 420ms ease-in-out both;
+  will-change: transform, opacity;
+}
+
+.sunga-pulse-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4.5px;
+  height: 16px;
+}
+
+.sunga-pulse-dots-sm {
+  gap: 3px;
+  height: 12px;
+}
+
+.sunga-pulse-particle {
+  display: inline-block;
+  background-color: #FF7A00;
+  will-change: transform, opacity;
+}
+
+.sunga-pulse-particle-a {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 56% 44% 48% 52% / 48% 54% 46% 52%;
+  animation: sungaPulseParticleA 1.5s ease-in-out infinite;
+}
+
+.sunga-pulse-particle-b {
+  width: 7.5px;
+  height: 6.5px;
+  border-radius: 62% 38% 54% 46% / 46% 58% 42% 54%;
+  animation: sungaPulseParticleB 1.5s ease-in-out 0.18s infinite;
+}
+
+.sunga-pulse-particle-c {
+  width: 6px;
+  height: 7px;
+  border-radius: 44% 56% 40% 60% / 56% 44% 56% 44%;
+  animation: sungaPulseParticleC 1.5s ease-in-out 0.36s infinite;
+}
+
+.sunga-pulse-dots-sm .sunga-pulse-particle-a {
+  width: 4.25px;
+  height: 4.25px;
+}
+
+.sunga-pulse-dots-sm .sunga-pulse-particle-b {
+  width: 5px;
+  height: 4.25px;
+}
+
+.sunga-pulse-dots-sm .sunga-pulse-particle-c {
+  width: 4px;
+  height: 4.75px;
+}
+
+.sunga-pulse-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 16px;
+}
+
+.sunga-pulse-wave-sm {
+  gap: 2px;
+  height: 12px;
+}
+
+.sunga-pulse-wave-bar {
+  display: inline-block;
+  width: 2.75px;
+  border-radius: 9999px;
+  background-color: #FF7A00;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: sungaPulseWave 1.65s ease-in-out infinite;
+}
+
+.sunga-pulse-wave-bar-1 {
+  height: 9px;
+  animation-delay: 0s;
+}
+
+.sunga-pulse-wave-bar-2 {
+  height: 13px;
+  animation-delay: 0.14s;
+}
+
+.sunga-pulse-wave-bar-3 {
+  height: 16px;
+  animation-delay: 0.28s;
+}
+
+.sunga-pulse-wave-bar-4 {
+  height: 12px;
+  animation-delay: 0.42s;
+}
+
+.sunga-pulse-wave-bar-5 {
+  height: 8.5px;
+  animation-delay: 0.56s;
+}
+
+.sunga-pulse-wave-sm .sunga-pulse-wave-bar {
+  width: 2px;
+}
+
+.sunga-pulse-wave-sm .sunga-pulse-wave-bar-1 {
+  height: 6.5px;
+}
+
+.sunga-pulse-wave-sm .sunga-pulse-wave-bar-2 {
+  height: 9.5px;
+}
+
+.sunga-pulse-wave-sm .sunga-pulse-wave-bar-3 {
+  height: 11.5px;
+}
+
+.sunga-pulse-wave-sm .sunga-pulse-wave-bar-4 {
+  height: 9px;
+}
+
+.sunga-pulse-wave-sm .sunga-pulse-wave-bar-5 {
+  height: 6px;
 }
 
 .sunga-messages-shell {
