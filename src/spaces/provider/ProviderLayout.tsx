@@ -12,6 +12,8 @@ import {
   SendMessageInput,
   SungaGuardSendOutcome,
   SungaGuardSuspensionInfo,
+  SungaPulseActivity,
+  SungaPulsePeerState,
 } from '../../chat';
 import { QrResolvedProfile } from '../../qr';
 import { MissionParticipant, MissionRecord } from '../../missions/missionTypes';
@@ -110,6 +112,8 @@ export interface ProviderLayoutProps {
   onToggleMute: (id: string) => void;
   onStartChatWithProvider: (provider: DemoProvider) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
+  pulseByConversationId?: Readonly<Record<string, SungaPulseActivity>>;
+  onPeerPulseChange?: (conversationId: string, state: SungaPulsePeerState | null) => void;
   unreadChatCount: number;
   // Missions
   missions: readonly MissionRecord[];
@@ -159,6 +163,8 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
   onToggleMute,
   onStartChatWithProvider,
   onRequestSignedUrl,
+  pulseByConversationId,
+  onPeerPulseChange,
   unreadChatCount,
   missions,
   pendingMissionsCount,
@@ -595,6 +601,8 @@ export const ProviderLayout: React.FC<ProviderLayoutProps> = ({
               onSelectRoute('missions');
             }}
             onRequestSignedUrl={onRequestSignedUrl}
+            pulseByConversationId={pulseByConversationId}
+            onPeerPulseChange={onPeerPulseChange}
             cayoAi={cayoAiChatIntegration}
             currentUserId={profile.authUserId ?? null}
           />

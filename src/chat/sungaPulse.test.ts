@@ -1122,4 +1122,232 @@ describe('SUNGA Pulse Security V2 — client-side hardening & protocol tests', (
     assert.match(css, /sungaPulseArrival\s+420ms\s+ease-in-out/);
     assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.sunga-pulse-particle/);
   });
+
+  it('11) fixes: async removeChannel race, seq reset after TTL, Broadcast grace, INITIAL_SESSION null & UUIDv7', async () => {
+    // (a) UUIDv7 accepted by topic validator and controller
+    const convV7 = '018f0f30-7a1b-7000-8000-000000000001';
+    const userV7A = '018f0f30-7a1b-7000-8000-000000000002';
+    const userV7B = '018f0f30-7a1b-7000-8000-000000000003';
+    assert.equal(isValidSungaPulseTopic(getSungaPulseChannelName(convV7)), true);
+
+    // (b) Peer reload seq reset after > 12s without presence leave
+    let clock = 1_700_000_000_000;
+    const received: Array<SungaPulsePeerState | null> = [];
+    let broadcastHandler: ((msg: { payload?: unknown }) => void) | undefined;
+    let presenceSyncHandler: ((ev: { key?: string }) => void) | undefined;
+    const seqClient: SungaPulseClientLike = {
+      channel() {
+        const ch: SungaPulseChannelLike = {
+          on(type, filter, cb) {
+            if (type === 'broadcast' && filter.event === 'pulse') {
+              broadcastHandler = cb;
+            } else if (type === 'presence' && filter.event === 'sync') {
+              presenceSyncHandler = cb;
+            }
+            return ch;
+          },
+          subscribe(cb) {
+            cb?.('SUBSCRIBED');
+            return ch;
+          },
+          send: async () => undefined,
+          presenceState: () => ({}),
+        };
+        return ch;
+      },
+      removeChannel: async () => undefined,
+    };
+    const ctrlA = createSungaPulseController({
+      conversationId: convV7,
+      localUserId: userV7A,
+      allowedParticipantIds: [userV7B],
+      isRemote: true,
+      clientOverride: seqClient,
+      isConfiguredOverride: true,
+      attachNetworkListeners: false,
+      now: () => clock,
+      onPeerStateChange: (s) => received.push(s),
+    });
+
+    assert.ok(broadcastHandler);
+    const sendBroadcast = (payload: SungaPulsePayload) => {
+      broadcastHandler?.({ payload });
+    };
+
+    // High seq from peer before reload
+    sendBroadcast({
+      conversationId: convV7,
+      userId: userV7B,
+      activity: 'typing',
+      updatedAt: clock,
+      seq: 50,
+    });
+    assert.equal(received[received.length - 1]?.seq, 50);
+
+    // Replay within TTL window is still rejected
+    clock += 500;
+    sendBroadcast({
+      conversationId: convV7,
+      userId: userV7B,
+      activity: 'typing',
+      updatedAt: clock,
+      seq: 1,
+    });
+    assert.equal(received[received.length - 1]?.seq, 50);
+
+    // (c) Empty presence sync within 2.5s grace window does NOT wipe Broadcast indicator
+    presenceSyncHandler?.({});
+    assert.equal(received[received.length - 1]?.activity, 'typing');
+    assert.equal(received[received.length - 1]?.seq, 50);
+
+    // After > 12s (peer reloaded without presence leave), seq=1 is accepted again
+    clock += SUNGA_PULSE_PREPARING_TTL_MS + 1000;
+    sendBroadcast({
+      conversationId: convV7,
+      userId: userV7B,
+      activity: 'preparing',
+      reason: 'reply',
+      updatedAt: clock,
+      seq: 1,
+    });
+    assert.equal(received[received.length - 1]?.activity, 'preparing');
+    assert.equal(received[received.length - 1]?.seq, 1);
+    ctrlA.dispose();
+
+    // (d) Registry also allows seq reset after > 12s
+    const registryNow = Date.now();
+    const registry = createSungaPulseRegistry();
+    registry.setConversationState(convV7, {
+      conversationId: convV7,
+      userId: userV7B,
+      activity: 'typing',
+      updatedAt: registryNow,
+      seq: 42,
+    });
+    registry.setConversationState(convV7, {
+      conversationId: convV7,
+      userId: userV7B,
+      activity: 'preparing',
+      reason: 'attachment',
+      updatedAt: registryNow + SUNGA_PULSE_PREPARING_TTL_MS + 1000,
+      seq: 1,
+    });
+    assert.equal(
+      registry.getConversationActivity(
+        convV7,
+        registryNow + SUNGA_PULSE_PREPARING_TTL_MS + 1200,
+      ),
+      'preparing',
+    );
+
+    // (e) INITIAL_SESSION null does NOT kill controller permanently before getSession() resolves
+    let authCb: ((event: string, session: SungaPulseAuthSessionLike | null) => void) | null = null;
+    let initSessionSubscribed = false;
+    const initClient: SungaPulseClientLike = {
+      auth: {
+        async getSession() {
+          // Simulate transient null emitted before getSession resolves with a valid session
+          authCb?.('INITIAL_SESSION', null);
+          return {
+            data: {
+              session: {
+                access_token: 'valid-token-after-init',
+                expires_at: Math.floor((Date.now() + 60_000) / 1000),
+                user: { id: userV7A, is_anonymous: false },
+              },
+            },
+            error: null,
+          };
+        },
+        onAuthStateChange(cb) {
+          authCb = cb;
+          return { data: { subscription: { unsubscribe: () => {} } } };
+        },
+      },
+      realtime: { setAuth: async () => undefined },
+      channel() {
+        const ch: SungaPulseChannelLike = {
+          on: () => ch,
+          subscribe: (cb) => {
+            initSessionSubscribed = true;
+            cb?.('SUBSCRIBED');
+            return ch;
+          },
+          send: async () => undefined,
+        };
+        return ch;
+      },
+      removeChannel: async () => undefined,
+    };
+    const initCtrl = createSungaPulseController({
+      conversationId: convV7,
+      localUserId: userV7A,
+      allowedParticipantIds: [userV7B],
+      isRemote: true,
+      clientOverride: initClient,
+      isConfiguredOverride: true,
+      attachNetworkListeners: false,
+      onPeerStateChange: () => undefined,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(initSessionSubscribed, true);
+    assert.equal(initCtrl.getConnectionState(), 'connected');
+    initCtrl.dispose();
+
+    // (f) Async removeChannel teardown is awaited before creating the next channel on same topic
+    const events: string[] = [];
+    let releaseRemove!: () => void;
+    const removePromise = new Promise<void>((resolve) => {
+      releaseRemove = resolve;
+    });
+    let channelCallIndex = 0;
+    const raceClient: SungaPulseClientLike = {
+      channel() {
+        channelCallIndex += 1;
+        events.push(`channel:${channelCallIndex}`);
+        const ch: SungaPulseChannelLike = {
+          on: () => ch,
+          subscribe: (cb) => {
+            cb?.('SUBSCRIBED');
+            return ch;
+          },
+          send: async () => undefined,
+        };
+        return ch;
+      },
+      removeChannel() {
+        events.push('remove:start');
+        return removePromise.then(() => {
+          events.push('remove:done');
+        });
+      },
+    };
+    const first = createSungaPulseController({
+      conversationId: convV7,
+      localUserId: userV7A,
+      allowedParticipantIds: [userV7B],
+      isRemote: true,
+      clientOverride: raceClient,
+      isConfiguredOverride: true,
+      attachNetworkListeners: false,
+      onPeerStateChange: () => undefined,
+    });
+    first.dispose();
+    const second = createSungaPulseController({
+      conversationId: convV7,
+      localUserId: userV7A,
+      allowedParticipantIds: [userV7B],
+      isRemote: true,
+      clientOverride: raceClient,
+      isConfiguredOverride: true,
+      attachNetworkListeners: false,
+      onPeerStateChange: () => undefined,
+    });
+    // Must not call channel:2 while remove:start hasn't resolved
+    assert.deepEqual(events, ['channel:1', 'remove:start']);
+    releaseRemove();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(events, ['channel:1', 'remove:start', 'remove:done', 'channel:2']);
+    second.dispose();
+  });
 });

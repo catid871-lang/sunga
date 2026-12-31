@@ -12,6 +12,8 @@ import {
   SendMessageInput,
   SungaGuardSendOutcome,
   SungaGuardSuspensionInfo,
+  SungaPulseActivity,
+  SungaPulsePeerState,
 } from '../../chat';
 import { QrResolvedProfile } from '../../qr';
 import { MissionParticipant } from '../../missions/missionTypes';
@@ -91,6 +93,8 @@ export interface ClientLayoutProps {
   onToggleMute: (id: string) => void;
   onStartChatWithProvider: (provider: DemoProvider) => void;
   onRequestSignedUrl?: (attachment: ChatAttachment) => void;
+  pulseByConversationId?: Readonly<Record<string, SungaPulseActivity>>;
+  onPeerPulseChange?: (conversationId: string, state: SungaPulsePeerState | null) => void;
   unreadChatCount: number;
   // Profile & Client reviews/favorites
   onUpdateProfile: (next: UserProfileState) => void;
@@ -161,6 +165,8 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
   onToggleMute,
   onStartChatWithProvider,
   onRequestSignedUrl,
+  pulseByConversationId,
+  onPeerPulseChange,
   unreadChatCount,
   onUpdateProfile,
   onSignOut,
@@ -399,6 +405,8 @@ export const ClientLayout: React.FC<ClientLayoutProps> = ({
             onFindProvider={() => onSelectRoute('search')}
             onOpenProviderProfile={(prov) => onSelectProvider(prov)}
             onRequestSignedUrl={onRequestSignedUrl}
+            pulseByConversationId={pulseByConversationId}
+            onPeerPulseChange={onPeerPulseChange}
             currentUserId={profile.authUserId ?? null}
           />
         ) : null}

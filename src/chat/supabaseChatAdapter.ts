@@ -1339,23 +1339,29 @@ export function createSupabaseChatAdapter(
             .limit(500);
 
           if (!attRes.error && Array.isArray(attRes.data)) {
-            for (const attRow of attRes.data) {
-              if (!isValidChatAttachmentObjectPath(attRow.object_path, input.conversationId)) {
-                continue;
-              }
-              const signed = await getAttachmentSignedUrlInternal(client, {
-                objectPath: attRow.object_path,
-                conversationId: input.conversationId,
-              });
-              const list = attMap.get(attRow.message_id) ?? [];
-              list.push(
-                mapSupabaseAttachmentToUi(
-                  attRow,
-                  signed.success ? signed.data?.signedUrl : undefined,
-                  signed.success ? signed.data?.expiresAt : undefined,
-                ),
-              );
-              attMap.set(attRow.message_id, list);
+            const validRows = attRes.data.filter((attRow) =>
+              isValidChatAttachmentObjectPath(attRow.object_path, input.conversationId),
+            );
+            const signedEntries = await Promise.all(
+              validRows.map(async (attRow) => {
+                const signed = await getAttachmentSignedUrlInternal(client, {
+                  objectPath: attRow.object_path,
+                  conversationId: input.conversationId,
+                });
+                return {
+                  messageId: attRow.message_id,
+                  attachment: mapSupabaseAttachmentToUi(
+                    attRow,
+                    signed.success ? signed.data?.signedUrl : undefined,
+                    signed.success ? signed.data?.expiresAt : undefined,
+                  ),
+                };
+              }),
+            );
+            for (const entry of signedEntries) {
+              const list = attMap.get(entry.messageId) ?? [];
+              list.push(entry.attachment);
+              attMap.set(entry.messageId, list);
             }
           }
         } catch {
@@ -1917,6 +1923,16 @@ export function createSupabaseChatAdapter(
                     rawBody.includes('already exists') ||
                     rawBody.includes('duplicate');
                   if (isDup) {
+                    uploadedPaths.push(objectPath);
+                    saveCheckpoint({
+                      objectPath,
+                      tusUploadUrl: null,
+                      uploaded: true,
+                      fileName: entry.file.name,
+                      mimeType: entry.normalizedMimeType,
+                      uploadContentType: entry.uploadContentType,
+                      sizeBytes: entry.file.size,
+                    });
                     emitProgress(entry.file.size, 'uploaded');
                   } else {
                     const errCode: ChatOperationErrorCode =

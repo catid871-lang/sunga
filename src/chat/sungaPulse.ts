@@ -49,9 +49,50 @@ export const SUNGA_PULSE_MAX_CLOCK_SKEW_MS = 2000;
 export const SUNGA_PULSE_MAX_SEQ = 1_000_000_000;
 export const SUNGA_PULSE_MAX_PAYLOAD_BYTES = 512;
 export const SUNGA_PULSE_MAX_PAYLOAD_KEYS = 8;
+export const SUNGA_PULSE_BROADCAST_GRACE_MS = 2500;
+export const SUNGA_PULSE_REMOVAL_TIMEOUT_MS = 1500;
 
 const SUNGA_PULSE_TOPIC_PATTERN =
-  /^sunga-pulse:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^sunga-pulse:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Suit les suppressions asynchrones de canaux Realtime par client et par topic afin
+// d'éviter qu'un ré-abonnement immédiat (StrictMode, résolution auth, réouverture rapide)
+// ne réutilise un canal encore en cours de démontage dans RealtimeClient.channels.
+const pendingChannelRemovalsByClient = new WeakMap<
+  object,
+  Map<string, Promise<unknown>>
+>();
+
+function getPendingRemovalsMap(client: object): Map<string, Promise<unknown>> {
+  let map = pendingChannelRemovalsByClient.get(client);
+  if (!map) {
+    map = new Map<string, Promise<unknown>>();
+    pendingChannelRemovalsByClient.set(client, map);
+  }
+  return map;
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    typeof (value as { then?: unknown }).then === 'function'
+  );
+}
+
+function waitWithTimeout(promise: Promise<unknown>, timeoutMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    promise.then(done, done);
+  });
+}
 
 export interface SungaPulsePayload {
   conversationId: string;
@@ -458,9 +499,14 @@ export function createSungaPulseRegistry(): SungaPulseRegistry {
         return;
       }
 
-      // Ignore un événement ancien ou identique pour le même utilisateur.
+      // Ignore un événement ancien ou identique pour le même utilisateur dans la fenêtre de rejeu.
+      // Après expiration du TTL max (ex. rechargement de page du pair), autorise la reprise de seq.
+      const isReplayWindowExpired =
+        prev !== undefined &&
+        peerState.updatedAt > prev.updatedAt + SUNGA_PULSE_PREPARING_TTL_MS;
       if (
         prev &&
+        !isReplayWindowExpired &&
         normalizeUuid(prev.userId) === normalizeUuid(peerState.userId) &&
         (peerState.seq < prev.seq ||
           (peerState.seq === prev.seq &&
@@ -631,9 +677,14 @@ export function createSungaPulseController(
   let typingStopTimer: ReturnType<typeof setTimeout> | null = null;
   let prepareHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
   const peerStates = new Map<string, SungaPulsePeerState>();
+  const peerStateMeta = new Map<
+    string,
+    { source: 'broadcast' | 'presence'; receivedAt: number }
+  >();
   const peerExpiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const lastSeenSeqByUser = new Map<string, number>();
   const lastSeenUpdatedAtByUser = new Map<string, number>();
+  const topicName = getSungaPulseChannelName(conversationId);
 
   const setConnectionState = (next: SungaPulseConnectionState) => {
     if (connectionState === next) return;
@@ -679,6 +730,7 @@ export function createSungaPulseController(
     if (userId) {
       const normalized = normalizeUuid(userId);
       clearPeerExpiryTimer(normalized);
+      peerStateMeta.delete(normalized);
       if (resetReplayWindow) {
         lastSeenSeqByUser.delete(normalized);
         lastSeenUpdatedAtByUser.delete(normalized);
@@ -689,6 +741,7 @@ export function createSungaPulseController(
       return;
     }
     clearAllPeerTimers();
+    peerStateMeta.clear();
     if (resetReplayWindow) {
       lastSeenSeqByUser.clear();
       lastSeenUpdatedAtByUser.clear();
@@ -707,27 +760,47 @@ export function createSungaPulseController(
     channel = null;
     if (current) {
       try {
-        void client.removeChannel(current);
+        const result = client.removeChannel(current);
+        if (isThenable(result)) {
+          const pendingMap = getPendingRemovalsMap(client);
+          const removalPromise = Promise.resolve(result).catch(() => undefined);
+          pendingMap.set(topicName, removalPromise);
+          void removalPromise.finally(() => {
+            if (pendingMap.get(topicName) === removalPromise) {
+              pendingMap.delete(topicName);
+            }
+          });
+        }
       } catch {
         // Ignorer les erreurs de fermeture de canal
       }
     }
   };
 
-  const applyIncomingPeerState = (parsed: SungaPulsePeerState) => {
+  const applyIncomingPeerState = (
+    parsed: SungaPulsePeerState,
+    source: 'broadcast' | 'presence',
+  ) => {
     if (disposed || !isOnline || authFailedOrSignedOut) return;
     if (parsed.userId === authenticatedUserId) return;
     if (!allowedParticipantSet.has(parsed.userId)) return;
 
     const prevSeq = lastSeenSeqByUser.get(parsed.userId);
     const prevUpdatedAt = lastSeenUpdatedAtByUser.get(parsed.userId);
+    const isReplayWindowExpired =
+      prevUpdatedAt !== undefined &&
+      parsed.updatedAt > prevUpdatedAt + SUNGA_PULSE_PREPARING_TTL_MS;
 
-    // Rejette strictement tout événement ancien ou dupliqué (empêche le rejeu & la prolongation de TTL).
-    if (prevSeq !== undefined && parsed.seq <= prevSeq) {
-      return;
-    }
-    if (prevUpdatedAt !== undefined && parsed.updatedAt < prevUpdatedAt) {
-      return;
+    // Rejette strictement tout événement ancien ou dupliqué dans la fenêtre de rejeu
+    // (empêche le rejeu & la prolongation de TTL), mais autorise la remise à zéro de
+    // seq après expiration complète (rechargement / reconnexion du pair sans leave).
+    if (!isReplayWindowExpired) {
+      if (prevSeq !== undefined && parsed.seq <= prevSeq) {
+        return;
+      }
+      if (prevUpdatedAt !== undefined && parsed.updatedAt < prevUpdatedAt) {
+        return;
+      }
     }
 
     lastSeenSeqByUser.set(parsed.userId, parsed.seq);
@@ -747,10 +820,12 @@ export function createSungaPulseController(
     }
 
     peerStates.set(parsed.userId, parsed);
+    peerStateMeta.set(parsed.userId, { source, receivedAt: nowMs });
     clearPeerExpiryTimer(parsed.userId);
     if (ttl > 0) {
       const timer = setTimeout(() => {
         peerExpiryTimers.delete(parsed.userId);
+        peerStateMeta.delete(parsed.userId);
         if (peerStates.delete(parsed.userId)) {
           emitDominantPeerState();
         }
@@ -855,13 +930,19 @@ export function createSungaPulseController(
         });
         if (!parsed || parsed.activity === 'idle') return;
         activeUserIds.add(parsed.userId);
-        applyIncomingPeerState(parsed);
+        applyIncomingPeerState(parsed, 'presence');
       });
     });
 
-    // Nettoyer les états Presence disparus
+    // Nettoyer les états Presence disparus, sans effacer un Broadcast tout juste reçu
+    // pendant la courte fenêtre de synchronisation CRDT Presence.
     Array.from(peerStates.keys()).forEach((uid) => {
-      if (!activeUserIds.has(uid)) {
+      if (activeUserIds.has(uid)) return;
+      const meta = peerStateMeta.get(uid);
+      const inBroadcastGrace =
+        meta?.source === 'broadcast' &&
+        nowMs - meta.receivedAt < SUNGA_PULSE_BROADCAST_GRACE_MS;
+      if (!inBroadcastGrace) {
         clearPeerState(uid, false);
       }
     });
@@ -891,26 +972,28 @@ export function createSungaPulseController(
       return;
     }
 
-    const topic = getSungaPulseChannelName(conversationId);
+    const topic = topicName;
     if (!isValidSungaPulseTopic(topic)) {
       revokeAuthAndStop();
       return;
     }
 
-    const allowedArray = Array.from(allowedParticipantSet);
-    const activeChannel = client
-      .channel(topic, getSungaPulseChannelConfig(authenticatedUserId))
-      .on('broadcast', { event: SUNGA_PULSE_EVENT_NAME }, (message) => {
-        if (disposed || !isOnline || authFailedOrSignedOut) return;
-        const parsed = parseSungaPulsePayload(message?.payload, {
-          conversationId,
-          localUserId: authenticatedUserId,
-          allowedParticipantIds: allowedArray,
-          nowMs: getNow(),
-        });
-        if (!parsed) return;
-        applyIncomingPeerState(parsed);
-      })
+    const createAndSubscribe = () => {
+      if (disposed || authFailedOrSignedOut || channel) return;
+      const allowedArray = Array.from(allowedParticipantSet);
+      const activeChannel = client
+        .channel(topic, getSungaPulseChannelConfig(authenticatedUserId))
+        .on('broadcast', { event: SUNGA_PULSE_EVENT_NAME }, (message) => {
+          if (disposed || !isOnline || authFailedOrSignedOut) return;
+          const parsed = parseSungaPulsePayload(message?.payload, {
+            conversationId,
+            localUserId: authenticatedUserId,
+            allowedParticipantIds: allowedArray,
+            nowMs: getNow(),
+          });
+          if (!parsed) return;
+          applyIncomingPeerState(parsed, 'broadcast');
+        })
       .on('presence', { event: 'sync' }, () => {
         syncFromPresenceState();
       })
@@ -955,11 +1038,26 @@ export function createSungaPulseController(
         setConnectionState(authFailedOrSignedOut ? 'disabled' : 'closed');
       }
     });
+    };
+
+    const pendingRemoval = getPendingRemovalsMap(client).get(topic);
+    if (pendingRemoval) {
+      void waitWithTimeout(pendingRemoval, SUNGA_PULSE_REMOVAL_TIMEOUT_MS).then(() => {
+        createAndSubscribe();
+      });
+    } else {
+      createAndSubscribe();
+    }
   };
 
   if (typeof client.auth?.onAuthStateChange === 'function') {
     const authListener = client.auth.onAuthStateChange((event, session) => {
       if (disposed) return;
+      if (event === 'INITIAL_SESSION' && session === null) {
+        // Attendre la résolution explicite de getSession() plutôt que d'arrêter Pulse
+        // définitivement sur un état initial transitoire.
+        return;
+      }
       if (event === 'SIGNED_OUT' || !isValidPulseAuthSession(session, undefined, getNow())) {
         void client.realtime?.setAuth?.(null);
         revokeAuthAndStop();
@@ -1145,6 +1243,7 @@ export function createSungaPulseController(
       subscribed = false;
       clearAllPeerTimers();
       peerStates.clear();
+      peerStateMeta.clear();
       lastSeenSeqByUser.clear();
       lastSeenUpdatedAtByUser.clear();
       if (authSubscription) {

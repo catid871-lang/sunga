@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ALLOWED_CHAT_FILE_ACCEPT,
   formatFileSize,
   isSafePreviewableImageAttachment,
   prepareLocalAttachment,
@@ -248,6 +249,8 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   const seenForConversationRef = useRef<string | null>(null);
   const onPeerPulseChangeRef = useRef(onPeerPulseChange);
   onPeerPulseChangeRef.current = onPeerPulseChange;
+  const draftMessageRef = useRef(draftMessage);
+  draftMessageRef.current = draftMessage;
 
   const combinedMessages = useMemo<readonly ChatMessage[]>(() => {
     if (localOutbound.length === 0) return conversation.messages;
@@ -377,8 +380,10 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = '44px';
-    const nextHeight = computeComposerTextareaHeight(el.scrollHeight, 44, 120);
+    const maxHeight = 160;
+    const nextHeight = computeComposerTextareaHeight(el.scrollHeight, 44, maxHeight);
     el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
   }, [draftMessage]);
 
   const isRemote = conversation.dataSource === 'supabase_remote';
@@ -463,6 +468,9 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
       },
     });
     pulseControllerRef.current = controller;
+    if (draftMessageRef.current.trim().length > 0 && !activeSuspension) {
+      controller.notifyTyping(true);
+    }
     return () => {
       controller.dispose();
       onPeerPulseChangeRef.current?.(conversation.id, null);
@@ -470,7 +478,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         pulseControllerRef.current = null;
       }
     };
-  }, [conversation.id, conversation.participantUserId, isRemote, resolvedAuthUserId]);
+  }, [conversation.id, conversation.participantUserId, isRemote, resolvedAuthUserId, activeSuspension]);
 
   // Signalement distinct « prépare une réponse… » fondé uniquement sur des actions réelles
   // (sélection d'un message en réponse, pièces jointes en attente ou upload actif).
@@ -498,7 +506,15 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
     } else {
       controller.notifyPreparing(false);
     }
-  }, [isSuspendedNow, isUploadingOutbound, pendingAttachments.length, replyTarget]);
+  }, [
+    conversation.id,
+    conversation.participantUserId,
+    resolvedAuthUserId,
+    isSuspendedNow,
+    isUploadingOutbound,
+    pendingAttachments.length,
+    replyTarget,
+  ]);
 
   // Détection des messages entrants nouvellement arrivés pour Pulse Arrival
   // (les anciens messages d'historique ne sont pas ré-animés au montage).
@@ -595,11 +611,19 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
     }
 
     if (nextItems.length > 0) {
+      let exceededLimit = false;
       setPendingAttachments((prev) => {
         const seenKeys = new Set(prev.map((a) => `${a.name}:${a.size}:${a.mimeType}`));
         const unique = nextItems.filter((a) => !seenKeys.has(`${a.name}:${a.size}:${a.mimeType}`));
-        return [...prev, ...unique].slice(0, 10);
+        const combined = [...prev, ...unique];
+        if (combined.length > 10) {
+          exceededLimit = true;
+        }
+        return combined.slice(0, 10);
       });
+      if (exceededLimit) {
+        setInlineNotice('Maximum 10 fichiers par message. Les fichiers supplémentaires n’ont pas été ajoutés.');
+      }
     }
     e.target.value = '';
   };
@@ -1227,7 +1251,8 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                 ref={fileInputRef}
                 type="file"
                 multiple
-                hidden
+                accept={ALLOWED_CHAT_FILE_ACCEPT}
+                className="sr-only"
                 onChange={(e) => void handleFileChange(e)}
                 disabled={isSuspendedNow}
                 aria-label={chatCopy.attachmentLabel}
@@ -1257,7 +1282,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
               aria-label={chatCopy.writeBtn}
               rows={1}
               autoComplete="off"
-              className="min-h-[44px] max-h-[120px] min-w-0 flex-1 resize-none border-0 bg-transparent px-[8px] py-[10px] text-[17px] leading-[1.4] text-[#151210] placeholder:text-[#6f655d] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
+              className="min-h-[44px] max-h-[160px] min-w-0 flex-1 resize-none border-0 bg-transparent px-[8px] py-[10px] text-[17px] leading-[1.4] text-[#151210] placeholder:text-[#6f655d] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
             />
           </div>
 

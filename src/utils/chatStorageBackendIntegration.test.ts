@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { WebMessageBubble } from '../components/main/WebMessageBubble';
+import { validateSendMessageInput } from '../chat/chatRules';
 import {
   buildChatAttachmentObjectPath,
   CHAT_STORAGE_BUCKET,
@@ -925,6 +929,124 @@ test('Non-blocking messaging & RPC get_chat_contact_profiles: text sends immedia
     releaseSlowUpload();
     const slowFileRes = await slowFilePromise;
     assert.equal(slowFileRes.success, true);
+  } finally {
+    await server.close();
+  }
+});
+
+test('long messages (10k chars + unbroken URL) are preserved without truncation and wrap safely, and expired signed URLs show refresh UI', () => {
+  const longText = `Intro\n${'A'.repeat(4000)}\nhttps://example.com/${'segment'.repeat(300)}\n${'Fin du message. '.repeat(250)}`;
+  assert.ok(longText.length > 10_000);
+
+  const validation = validateSendMessageInput({
+    conversationId: CONV_ID,
+    senderId: USER_CLIENT,
+    body: longText,
+  });
+  assert.equal(validation.valid, true);
+
+  const bubbleHtml = renderToStaticMarkup(
+    React.createElement(WebMessageBubble, {
+      message: {
+        id: 'long-msg-1',
+        sender: 'them',
+        text: longText,
+        timestamp: '10:00',
+      },
+    }),
+  );
+  assert.ok(bubbleHtml.includes('A'.repeat(4000)));
+  assert.match(bubbleHtml, /overflow-wrap:anywhere/);
+  assert.match(bubbleHtml, /whitespace-pre-wrap/);
+  assert.match(bubbleHtml, /min-w-0/);
+
+  // Expired signed URL falls back to "Actualiser le lien" button instead of dead preview
+  const expiredBubbleHtml = renderToStaticMarkup(
+    React.createElement(WebMessageBubble, {
+      message: {
+        id: 'expired-att-1',
+        sender: 'them',
+        text: '',
+        timestamp: '10:01',
+        attachments: [
+          {
+            id: 'att-exp-1',
+            name: 'photo-chantier.png',
+            mimeType: 'image/png',
+            size: 12345,
+            kind: 'image',
+            persistedLocally: false,
+            objectPath: `${CONV_ID}/2026/06/photo-chantier.png`,
+            signedUrl: 'https://esmgbldyqkyqusyvdpdt.supabase.co/storage/v1/object/sign/sunga-chat-files/x?token=old',
+            signedUrlExpiresAt: '2020-01-01T00:00:00.000Z',
+          },
+        ],
+      },
+      onRequestSignedUrl: () => undefined,
+    }),
+  );
+  assert.match(expiredBubbleHtml, /Actualiser le lien/);
+  assert.match(expiredBubbleHtml, /Lien expiré/);
+  assert.doesNotMatch(expiredBubbleHtml, /<img\s/);
+});
+
+test('loadMessagesPage signs multiple attachments concurrently', async () => {
+  const server = await startLocalStorageTestServer();
+  try {
+    let activeSignCalls = 0;
+    let maxConcurrentSignCalls = 0;
+    const harness = createHarnessSupabaseClient(server);
+    const wrappedClient: SupabaseChatClientLike = {
+      ...harness.client,
+      storage: {
+        from(bucket: string) {
+          const bucketApi = harness.client.storage.from(bucket);
+          return {
+            ...bucketApi,
+            async createSignedUrl(objectPath: string, expiresIn: number) {
+              activeSignCalls += 1;
+              maxConcurrentSignCalls = Math.max(maxConcurrentSignCalls, activeSignCalls);
+              await new Promise((resolve) => setTimeout(resolve, 25));
+              try {
+                return await bucketApi.createSignedUrl(objectPath, expiresIn);
+              } finally {
+                activeSignCalls -= 1;
+              }
+            },
+          };
+        },
+      },
+    };
+
+    const adapter = createSupabaseChatAdapter(() => wrappedClient, {
+      supabaseUrl: server.baseUrl,
+      supabaseAnonKey: 'test-anon-key',
+      httpTransport: server.nodeHttpTransport,
+    });
+
+    const sent = await adapter.sendMessage({
+      conversationId: CONV_ID,
+      senderId: USER_CLIENT,
+      body: 'Trois fichiers',
+      files: [
+        new File(['one'], 'un.txt', { type: 'text/plain' }),
+        new File(['two'], 'deux.txt', { type: 'text/plain' }),
+        new File(['three'], 'trois.txt', { type: 'text/plain' }),
+      ],
+    });
+    assert.equal(sent.success, true);
+
+    const page = await adapter.loadMessagesPage({
+      conversationId: CONV_ID,
+      currentUserId: USER_CLIENT,
+      limit: 20,
+    });
+    assert.equal(page.success, true);
+    assert.equal(page.data?.messages[0]?.attachments?.length, 3);
+    assert.ok(
+      maxConcurrentSignCalls >= 2,
+      `Expected parallel signed URL calls (>=2), got ${maxConcurrentSignCalls}`,
+    );
   } finally {
     await server.close();
   }

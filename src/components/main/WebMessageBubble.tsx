@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCheck,
   Download,
@@ -103,7 +103,7 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
 
       <div
         data-pulse-arrival={isNewlyArrived && !isMe ? 'true' : undefined}
-        className={`${isNewlyArrived && !isMe ? 'sunga-pulse-arrival' : isMe ? 'sunga-chat-bubble-in' : ''} mb-[2px] w-fit max-w-[82%] rounded-[19px] px-[15px] pt-[11px] pb-[8px] text-[17px] leading-[1.45] shadow-[0_1px_2px_#5a2d0a22] [overflow-wrap:anywhere] ${
+        className={`${isNewlyArrived && !isMe ? 'sunga-pulse-arrival' : isMe ? 'sunga-chat-bubble-in' : ''} mb-[2px] w-fit min-w-0 max-w-[82%] rounded-[19px] px-[15px] pt-[11px] pb-[8px] text-[17px] leading-[1.45] shadow-[0_1px_2px_#5a2d0a22] [overflow-wrap:anywhere] ${
           isMe
             ? 'rounded-br-[5px] bg-[#171514] text-[#FFFFFF] dark:border dark:border-[#4A4038] dark:bg-[#14110F]'
             : 'rounded-bl-[5px] border border-[#ecd9c6] bg-[#FFFFFF] text-[#151210] dark:border-[#3A3530] dark:bg-[#262320] dark:text-[#FFFFFF]'
@@ -139,7 +139,7 @@ export const WebMessageBubble: React.FC<WebMessageBubbleProps> = ({
 
         {message.text ? (
           <div
-            className={`whitespace-pre-wrap break-words ${
+            className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
               message.deletedAt ? 'italic opacity-75' : ''
             }`}
           >
@@ -284,13 +284,26 @@ const AttachmentBubbleCard: React.FC<{
 }> = ({ attachment, isMe, isMessageSending, onPreviewImage, onRequestSignedUrl }) => {
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [previewLoadFailed, setPreviewLoadFailed] = useState(false);
+  const [requestingLink, setRequestingLink] = useState(false);
+  const requestTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cardSurface = isMe
     ? 'border-[#FFFFFF]/20 bg-[#FFFFFF]/10 text-[#FFFFFF]'
     : 'border-[#ecd9c6] dark:border-[#333333] bg-[#fffaf5] dark:bg-[#1B1B1B] text-[#151210] dark:text-[#FFFFFF]';
 
   const rawUrl = attachment.signedUrl ?? attachment.previewUrl;
-  const safeUrl = rawUrl && !isForbiddenChatPublicUrl(rawUrl) ? rawUrl : undefined;
+  const expiresAtMs = attachment.signedUrlExpiresAt
+    ? Date.parse(attachment.signedUrlExpiresAt)
+    : Number.NaN;
+  const isSignedUrlExpired =
+    Boolean(attachment.signedUrl) &&
+    Number.isFinite(expiresAtMs) &&
+    expiresAtMs <= Date.now();
+  const safeUrl =
+    rawUrl && !isForbiddenChatPublicUrl(rawUrl) && !isSignedUrlExpired
+      ? rawUrl
+      : undefined;
   const canRequestPrivateUrl = Boolean(attachment.objectPath && onRequestSignedUrl);
   const isUploading =
     isMessageSending &&
@@ -299,6 +312,38 @@ const AttachmentBubbleCard: React.FC<{
     0,
     Math.min(100, Math.round(attachment.uploadProgress ?? 0)),
   );
+
+  useEffect(() => {
+    setPreviewLoadFailed(false);
+    setDownloadError(null);
+    if (requestTimerRef.current !== null) {
+      clearTimeout(requestTimerRef.current);
+      requestTimerRef.current = null;
+    }
+    setRequestingLink(false);
+  }, [attachment.signedUrl, attachment.signedUrlExpiresAt]);
+
+  useEffect(() => {
+    return () => {
+      if (requestTimerRef.current !== null) {
+        clearTimeout(requestTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleRequestSignedLink = () => {
+    if (!canRequestPrivateUrl || requestingLink) return;
+    setRequestingLink(true);
+    setDownloadError(null);
+    onRequestSignedUrl?.(attachment);
+    if (requestTimerRef.current !== null) {
+      clearTimeout(requestTimerRef.current);
+    }
+    requestTimerRef.current = setTimeout(() => {
+      requestTimerRef.current = null;
+      setRequestingLink(false);
+    }, 6000);
+  };
 
   const handleSafeDownload = async () => {
     if (!safeUrl || downloading) return;
@@ -327,7 +372,26 @@ const AttachmentBubbleCard: React.FC<{
     }
   };
 
-  if (isSafePreviewableImageAttachment(attachment) && safeUrl) {
+  const renderDownloadError = (paddingClass = '') => {
+    if (!downloadError) return null;
+    return (
+      <div className={`flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#ffad5c] ${paddingClass}`}>
+        <span>{downloadError}</span>
+        {canRequestPrivateUrl ? (
+          <button
+            type="button"
+            onClick={handleRequestSignedLink}
+            disabled={requestingLink}
+            className="cursor-pointer font-semibold underline underline-offset-2 disabled:opacity-60"
+          >
+            {requestingLink ? 'Actualisation…' : 'Actualiser le lien'}
+          </button>
+        ) : null}
+      </div>
+    );
+  };
+
+  if (isSafePreviewableImageAttachment(attachment) && safeUrl && !previewLoadFailed) {
     return (
       <div className={`overflow-hidden rounded-xl border ${cardSurface}`}>
         <button
@@ -339,6 +403,7 @@ const AttachmentBubbleCard: React.FC<{
           <img
             src={safeUrl}
             alt={attachment.name}
+            onError={() => setPreviewLoadFailed(true)}
             className="max-h-56 w-full object-cover"
           />
         </button>
@@ -371,14 +436,12 @@ const AttachmentBubbleCard: React.FC<{
             ) : null}
           </div>
         </div>
-        {downloadError ? (
-          <p className="px-2.5 pb-1.5 text-[11px] text-[#ffad5c]">{downloadError}</p>
-        ) : null}
+        {renderDownloadError('px-2.5 pb-1.5')}
       </div>
     );
   }
 
-  if (isSafePreviewableVideoAttachment(attachment) && safeUrl) {
+  if (isSafePreviewableVideoAttachment(attachment) && safeUrl && !previewLoadFailed) {
     return (
       <div className={`overflow-hidden rounded-xl border ${cardSurface}`}>
         <video
@@ -386,6 +449,7 @@ const AttachmentBubbleCard: React.FC<{
           controls
           playsInline
           preload="metadata"
+          onError={() => setPreviewLoadFailed(true)}
           className="max-h-56 w-full bg-[#171514]"
         />
         {isUploading ? (
@@ -417,14 +481,12 @@ const AttachmentBubbleCard: React.FC<{
             ) : null}
           </div>
         </div>
-        {downloadError ? (
-          <p className="px-2.5 pb-1.5 text-[11px] text-[#ffad5c]">{downloadError}</p>
-        ) : null}
+        {renderDownloadError('px-2.5 pb-1.5')}
       </div>
     );
   }
 
-  if (attachment.kind === 'audio' && safeUrl) {
+  if (attachment.kind === 'audio' && safeUrl && !previewLoadFailed) {
     return (
       <div className={`space-y-1.5 rounded-xl border p-2 ${cardSurface}`}>
         <div className="flex items-center justify-between gap-2 text-[13px] font-semibold">
@@ -448,7 +510,12 @@ const AttachmentBubbleCard: React.FC<{
             </button>
           ) : null}
         </div>
-        <audio src={safeUrl} controls className="w-full max-w-[260px]" />
+        <audio
+          src={safeUrl}
+          controls
+          onError={() => setPreviewLoadFailed(true)}
+          className="w-full max-w-[260px]"
+        />
         {isUploading ? (
           <UploadProgressBar
             percent={uploadPercent}
@@ -460,7 +527,7 @@ const AttachmentBubbleCard: React.FC<{
         <p className="text-[11px] opacity-80">
           {getAttachmentKindLabel(attachment.kind)} · {formatFileSize(attachment.size)}
         </p>
-        {downloadError ? <p className="text-[11px] text-[#ffad5c]">{downloadError}</p> : null}
+        {renderDownloadError()}
       </div>
     );
   }
@@ -496,12 +563,16 @@ const AttachmentBubbleCard: React.FC<{
             <p className="truncate text-[11px] opacity-85">
               {getAttachmentKindLabel(attachment.kind)} · {formatFileSize(attachment.size)}
               {!safeUrl && !attachment.objectPath && !isUploading ? ' · Fichier prêt' : ''}
-              {!safeUrl && attachment.objectPath && !isUploading ? ' · Lien privé sécurisé' : ''}
+              {!safeUrl && attachment.objectPath && !isUploading
+                ? isSignedUrlExpired || previewLoadFailed
+                  ? ' · Lien expiré'
+                  : ' · Lien privé sécurisé'
+                : ''}
             </p>
           </div>
         </div>
 
-        {safeUrl && !isUploading ? (
+        {safeUrl && !previewLoadFailed && !isUploading ? (
           <button
             type="button"
             onClick={() => void handleSafeDownload()}
@@ -523,16 +594,21 @@ const AttachmentBubbleCard: React.FC<{
         ) : !isUploading && canRequestPrivateUrl ? (
           <button
             type="button"
-            onClick={() => onRequestSignedUrl?.(attachment)}
+            onClick={handleRequestSignedLink}
+            disabled={requestingLink}
             aria-label={`Charger le lien sécurisé pour ${attachment.name}`}
-            className={`inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold focus-visible:outline-[3px] focus-visible:outline-[#b85c17] ${
+            className={`inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold focus-visible:outline-[3px] focus-visible:outline-[#b85c17] disabled:opacity-60 ${
               isMe
                 ? 'border-[#FFFFFF]/30 bg-[#FFFFFF]/12 text-[#FFFFFF] hover:bg-[#FFFFFF]/22'
                 : 'border-[#ecd9c6] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#242424] text-[#151210] dark:text-[#FFFFFF] hover:border-[#f5780a]'
             }`}
           >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Lien privé</span>
+            {requestingLink ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{isSignedUrlExpired || previewLoadFailed ? 'Actualiser le lien' : 'Lien privé'}</span>
           </button>
         ) : null}
       </div>
@@ -546,9 +622,7 @@ const AttachmentBubbleCard: React.FC<{
         />
       ) : null}
 
-      {downloadError ? (
-        <p className="text-[11px] text-[#ffad5c]">{downloadError}</p>
-      ) : null}
+      {renderDownloadError()}
     </div>
   );
 };

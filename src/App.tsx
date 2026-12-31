@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, RefreshCw } from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import {
@@ -60,6 +60,7 @@ import {
   createChatApplicationService,
   createSupabaseChatAdapter,
   createSupabaseChatRealtimeAdapter,
+  createSungaPulseRegistry,
   isSafePreviewableImageAttachment,
   isSafePreviewableVideoAttachment,
   isValidChatAttachmentObjectPath,
@@ -71,6 +72,8 @@ import {
   SupabaseChatClientLike,
   SungaGuardSendOutcome,
   SungaGuardSuspensionInfo,
+  SungaPulseActivity,
+  SungaPulsePeerState,
 } from './chat';
 import { QrResolvedProfile } from './qr';
 import { PublicProfileRouteView } from './components/profile/PublicProfileRouteView';
@@ -531,6 +534,43 @@ function AppContent() {
     useState<MessageTranslationMap>({});
   const [messagingSuspension, setMessagingSuspension] =
     useState<SungaGuardSuspensionInfo | null>(null);
+  const sungaPulseRegistry = useMemo(() => createSungaPulseRegistry(), []);
+  const [pulseByConversationId, setPulseByConversationId] = useState<
+    Readonly<Record<string, SungaPulseActivity>>
+  >({});
+  const handlePeerPulseChange = useCallback(
+    (conversationId: string, peerState: SungaPulsePeerState | null) => {
+      sungaPulseRegistry.setConversationState(conversationId, peerState);
+    },
+    [sungaPulseRegistry],
+  );
+  useEffect(() => {
+    setPulseByConversationId(sungaPulseRegistry.getSnapshot());
+    return sungaPulseRegistry.subscribe((snapshot) => {
+      setPulseByConversationId(snapshot);
+    });
+  }, [sungaPulseRegistry]);
+  useEffect(() => {
+    sungaPulseRegistry.clearAll();
+  }, [profile.authUserId, sungaPulseRegistry]);
+  useEffect(() => {
+    if (Object.keys(pulseByConversationId).length === 0) return;
+    const timer = window.setInterval(() => {
+      const next = sungaPulseRegistry.getSnapshot();
+      setPulseByConversationId((prev) => {
+        const prevKeys = Object.keys(prev);
+        const nextKeys = Object.keys(next);
+        if (
+          prevKeys.length === nextKeys.length &&
+          nextKeys.every((key) => prev[key] === next[key])
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [pulseByConversationId, sungaPulseRegistry]);
   const [selectedProvider, setSelectedProvider] = useState<DemoProvider | null>(
     null,
   );
@@ -1290,6 +1330,7 @@ function AppContent() {
       void clearAccountMediaBlobs(prevAuthUserId);
     }
     sungaQueryClient.clear();
+    sungaPulseRegistry.clearAll();
     setProfile(EMPTY_USER_PROFILE);
     setAuthoritativeDbRole(null);
     setProfileResolutionError(null);
@@ -1994,6 +2035,8 @@ function AppContent() {
           onRequestSignedUrl={
             isRemoteChatMode ? handleRequestAttachmentSignedUrl : undefined
           }
+          pulseByConversationId={pulseByConversationId}
+          onPeerPulseChange={handlePeerPulseChange}
           unreadChatCount={unreadChatCount}
           missions={missions}
           pendingMissionsCount={actionableCountForActiveRole}
@@ -2126,6 +2169,8 @@ function AppContent() {
         onRequestSignedUrl={
           isRemoteChatMode ? handleRequestAttachmentSignedUrl : undefined
         }
+        pulseByConversationId={pulseByConversationId}
+        onPeerPulseChange={handlePeerPulseChange}
         unreadChatCount={unreadChatCount}
         onUpdateProfile={handleClientUpdateProfile}
         onSignOut={handleSignOut}
