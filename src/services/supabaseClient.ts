@@ -156,6 +156,28 @@ export async function getActiveSupabaseSession(): Promise<Session | null> {
   return data.session;
 }
 
+export async function syncSupabaseRealtimeAuth(
+  session: Session | null,
+): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client || typeof client.realtime?.setAuth !== 'function') {
+    return false;
+  }
+  const token =
+    session &&
+    typeof session.access_token === 'string' &&
+    session.access_token.trim().length > 0 &&
+    session.user?.is_anonymous !== true
+      ? session.access_token
+      : null;
+  try {
+    await client.realtime.setAuth(token);
+    return token !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function subscribeToSupabaseAuthChanges(
   callback: (event: AuthChangeEvent, session: Session | null) => void,
 ): () => void {
@@ -166,6 +188,7 @@ export function subscribeToSupabaseAuthChanges(
   const {
     data: { subscription },
   } = client.auth.onAuthStateChange((event, session) => {
+    void syncSupabaseRealtimeAuth(session);
     callback(event, session);
   });
   return () => {

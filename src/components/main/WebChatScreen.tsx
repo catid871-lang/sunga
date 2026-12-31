@@ -29,8 +29,9 @@ import {
 } from '../../chat/sungaGuard';
 import { MessageTranslationMap } from '../../chat/sungaLingua';
 import { useSungaI18n } from '../../i18n';
+import { getChatScreenExtraCopy } from '../../i18n/locales/chatSearchProfile25';
+import { normalizeUserFacingError } from '../../i18n/errorNormalizer';
 import {
-  DEMO_PROVIDERS,
   DemoConversation,
   DemoProvider,
 } from '../../data/sungaMockData';
@@ -127,8 +128,9 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
   onPeerPulseChange,
   currentUserId = null,
 }) => {
-  const { t } = useSungaI18n();
-  const pickerContacts = availableContacts ?? (isRemoteMode ? [] : DEMO_PROVIDERS);
+  const { t, language } = useSungaI18n();
+  const cx = getChatScreenExtraCopy(language);
+  const pickerContacts = availableContacts ?? [];
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTab, setFilterTab] = useState<ChatFilterTab>('all');
@@ -249,13 +251,13 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
     <div className="sunga-messages-shell mx-auto w-full max-w-4xl bg-[#FFFFFF] pb-6 dark:bg-[#151515]">
       <header className="flex items-center justify-between gap-3 px-4 pt-3 pb-2 sm:px-5 sm:pt-2">
         <h1 className="text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-[#151515] dark:text-[#FFFFFF]">
-          Messages
+          {cx.messagesTitle}
         </h1>
 
         <button
           type="button"
           onClick={handleToggleSearch}
-          aria-label={isSearchOpen ? 'Fermer la recherche' : 'Rechercher'}
+          aria-label={isSearchOpen ? cx.closeSearch : cx.searchPlaceholder}
           aria-expanded={isSearchOpen}
           className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] transition-colors hover:bg-[#F3F3F2] active:bg-[#EAEAE8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] dark:text-[#FFFFFF] dark:hover:bg-[#222221] dark:active:bg-[#2A2A28]"
         >
@@ -280,8 +282,8 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                   handleCloseSearch();
                 }
               }}
-              placeholder="Rechercher"
-              aria-label="Rechercher"
+              placeholder={cx.searchPlaceholder}
+              aria-label={cx.searchPlaceholder}
               className="min-h-[42px] min-w-0 flex-1 bg-transparent text-[16px] text-[#151515] placeholder:text-[#737370] focus:outline-none dark:text-[#FFFFFF] dark:placeholder:text-[#9E9E9B]"
             />
             <button
@@ -294,7 +296,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                   handleCloseSearch();
                 }
               }}
-              aria-label={searchQuery ? t.ui.clear : 'Fermer la recherche'}
+              aria-label={searchQuery ? t.ui.clear : cx.closeSearch}
               className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6E6E6C] hover:bg-[#E7E7E5] hover:text-[#151515] dark:text-[#A3A3A0] dark:hover:bg-[#2E2E2B] dark:hover:text-[#FFFFFF]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -319,7 +321,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
               : 'font-medium text-[#737370] hover:text-[#151515] dark:text-[#9E9E9B] dark:hover:text-[#FFFFFF]'
           }`}
         >
-          <span>Tous</span>
+          <span>{cx.allTab}</span>
           {filterTab === 'all' ? (
             <span
               aria-hidden="true"
@@ -339,7 +341,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
               : 'font-medium text-[#737370] hover:text-[#151515] dark:text-[#9E9E9B] dark:hover:text-[#FFFFFF]'
           }`}
         >
-          <span>Non lus</span>
+          <span>{cx.unreadTab}</span>
           {filterTab === 'unread' ? (
             <span
               aria-hidden="true"
@@ -371,7 +373,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                       : 'text-[#6E6E6C] dark:text-[#A3A3A0]'
                   }
                 >
-                  {cayoAi.isGlobalActive ? 'Actif' : 'Inactif'}
+                  {cayoAi.isGlobalActive ? cx.cayoActive : cx.cayoInactive}
                 </span>
               </span>
             </div>
@@ -385,7 +387,10 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                 >
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    {cayoAi.handoffsCount} transfert{cayoAi.handoffsCount > 1 ? 's' : ''}
+                    {(cayoAi.handoffsCount > 1 ? cx.handoffManyTpl : cx.handoffOneTpl).replace(
+                      '{count}',
+                      String(cayoAi.handoffsCount),
+                    )}
                   </span>
                 </button>
               ) : null}
@@ -396,7 +401,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                 className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-full border border-[#E6E6E2] bg-[#FFFFFF] px-2.5 text-[12px] font-semibold text-[#151515] hover:border-[#FF7A00] hover:text-[#FF7A00] dark:border-[#32322F] dark:bg-[#222220] dark:text-[#FFFFFF]"
               >
                 <Settings2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Gérer</span>
+                <span>{cx.manageBtn}</span>
               </button>
             </div>
           </div>
@@ -405,7 +410,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
             <div
               className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5"
               role="group"
-              aria-label="Filtrer par groupe Cayo AI"
+              aria-label={cx.filterByGroupAria}
             >
               <button
                 type="button"
@@ -417,7 +422,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                     : 'bg-[#FFFFFF] text-[#5E5E5B] border border-[#E6E6E2] hover:border-[#151515] dark:bg-[#232321] dark:text-[#D4D4D0] dark:border-[#32322F]'
                 }`}
               >
-                Tous les groupes
+                {cx.allGroups}
               </button>
               {cayoAi.groups.map((group) => {
                 const isSelected = selectedGroupId === group.id;
@@ -455,13 +460,15 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         >
           <div className="flex min-w-0 items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
-            <span className="break-words">{actionError}</span>
+            <span className="break-words">
+              {normalizeUserFacingError(actionError, { language }).message}
+            </span>
           </div>
           {onDismissActionError ? (
             <button
               type="button"
               onClick={onDismissActionError}
-              aria-label="Fermer l’alerte"
+              aria-label={cx.dismissAlert}
               className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] hover:bg-[#E5E5E5] dark:text-[#FFFFFF] dark:hover:bg-[#333333]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -478,8 +485,8 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
               onClick={() => setFilterTab('all')}
               className="flex min-h-[46px] w-full cursor-pointer items-center gap-2 bg-[#FFFFFF] px-4 py-2 text-left text-[14px] font-semibold text-[#151515] transition-colors hover:bg-[#FAFAFA] active:bg-[#F2F2F0] sm:px-5 dark:bg-[#151515] dark:text-[#FFFFFF] dark:hover:bg-[#1A1A19] dark:active:bg-[#222220]"
             >
-              <ChevronLeft className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
-              <span>Archivées ({archivedCount})</span>
+              <ChevronLeft className="h-4 w-4 text-[#FF7A00] rtl:rotate-180" aria-hidden="true" />
+              <span>{cx.archivedTitleCountTpl.replace('{count}', String(archivedCount))}</span>
             </button>
           </div>
         ) : null}
@@ -498,11 +505,11 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                     aria-hidden="true"
                   />
                 </span>
-                <span>Archivées</span>
+                <span>{cx.archivedLabel}</span>
               </span>
               <span className="flex items-center gap-1 text-[13px] font-semibold tabular-nums text-[#737370] dark:text-[#9E9E9B]">
                 <span>{archivedCount}</span>
-                <ChevronRight className="h-4 w-4 opacity-70" aria-hidden="true" />
+                <ChevronRight className="h-4 w-4 opacity-70 rtl:rotate-180" aria-hidden="true" />
               </span>
             </button>
             <div
@@ -516,10 +523,10 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
           <div className="flex flex-col items-center px-6 py-16 text-center">
             <AlertCircle className="mb-2.5 h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
             <p className="text-[16px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-              Impossible d’afficher vos messages
+              {cx.loadErrorTitle}
             </p>
             <p className="mt-1 max-w-xs text-[14px] text-[#6E6E6C] dark:text-[#A3A3A0]">
-              {loadError}
+              {loadError ? normalizeUserFacingError(loadError, { language }).message : ''}
             </p>
             {onRetryLoad ? (
               <button
@@ -528,7 +535,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                 className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-5 py-2 text-[14px] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
               >
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                <span>Réessayer</span>
+                <span>{cx.retryBtn}</span>
               </button>
             ) : null}
           </div>
@@ -537,17 +544,17 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         {screenState === 'empty_search' ? (
           <div className="flex flex-col items-center px-6 py-16 text-center">
             <p className="text-[16px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-              Aucun résultat pour « {searchQuery.trim()} »
+              {cx.emptySearchTpl.replace('{q}', searchQuery.trim())}
             </p>
             <p className="mt-1 text-[14px] text-[#6E6E6C] dark:text-[#A3A3A0]">
-              Essayez un autre nom ou métier.
+              {cx.emptySearchHint}
             </p>
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               className="mt-4 min-h-[44px] cursor-pointer px-4 text-[14px] font-semibold text-[#FF7A00] hover:underline"
             >
-              Réinitialiser la recherche
+              {cx.resetSearch}
             </button>
           </div>
         ) : null}
@@ -555,10 +562,10 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         {screenState === 'empty_unread' ? (
           <div className="flex flex-col items-center px-6 py-16 text-center">
             <p className="text-[16px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-              Aucun message non lu
+              {cx.emptyUnreadTitle}
             </p>
             <p className="mt-1 text-[14px] text-[#6E6E6C] dark:text-[#A3A3A0]">
-              Toutes vos discussions sont à jour.
+              {cx.emptyUnreadHint}
             </p>
           </div>
         ) : null}
@@ -566,14 +573,14 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         {screenState === 'empty_archived' ? (
           <div className="flex flex-col items-center px-6 py-16 text-center">
             <p className="text-[16px] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-              Aucune conversation archivée
+              {cx.emptyArchivedTitle}
             </p>
             <button
               type="button"
               onClick={() => setFilterTab('all')}
               className="mt-4 min-h-[44px] cursor-pointer px-4 text-[14px] font-semibold text-[#FF7A00] hover:underline"
             >
-              Retour aux discussions
+              {cx.backToChats}
             </button>
           </div>
         ) : null}
@@ -581,7 +588,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
         {screenState === 'empty_all' ? (
           <div className="flex flex-col items-center px-6 py-16 text-center">
             <p className="text-[17px] font-bold text-[#151515] dark:text-[#FFFFFF]">
-              Aucune conversation
+              {cx.emptyAllTitle}
             </p>
             <button
               type="button"
@@ -594,7 +601,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
               }}
               className="mt-5 inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] px-6 py-2.5 text-[15px] font-semibold text-[#FFFFFF] transition-colors hover:bg-[#E86E00] active:bg-[#D96500] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
             >
-              Trouver un prestataire
+              {cx.findProviderBtn}
             </button>
           </div>
         ) : null}
@@ -606,13 +613,13 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
               if (cayoAi) {
                 const convState = cayoAi.getConversationState(conv.id);
                 if (convState.effectiveStatus === 'handoff_required') {
-                  cayoAiBadge = { label: 'À reprendre', tone: 'handoff' };
+                  cayoAiBadge = { label: cx.badgeHandoff, tone: 'handoff' };
                 } else if (convState.effectiveStatus === 'manual_takeover') {
-                  cayoAiBadge = { label: 'Manuel', tone: 'muted' };
+                  cayoAiBadge = { label: cx.badgeManual, tone: 'muted' };
                 } else if (convState.effectiveStatus === 'active') {
                   cayoAiBadge = { label: 'Cayo AI', tone: 'active' };
                 } else if (convState.effectiveStatus === 'excluded') {
-                  cayoAiBadge = { label: 'Exclu IA', tone: 'muted' };
+                  cayoAiBadge = { label: cx.badgeExcluded, tone: 'muted' };
                 }
               }
               return (
@@ -642,7 +649,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
               <div
                 role="dialog"
                 aria-modal="true"
-                aria-label={`Options pour ${latestContextConv.participantName}`}
+                aria-label={cx.optionsForTpl.replace('{name}', latestContextConv.participantName)}
                 className="sunga-sheet-enter w-full max-w-sm rounded-t-3xl bg-[#FFFFFF] px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#151515] shadow-2xl sm:rounded-2xl sm:pb-4 dark:border dark:border-[#282826] dark:bg-[#1C1C1B] dark:text-[#FFFFFF]"
                 onClick={(e) => e.stopPropagation()}
               >
@@ -662,7 +669,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                       className="flex min-h-[48px] w-full cursor-pointer items-center gap-3 px-2 text-left text-[15px] font-medium text-[#151515] transition-colors hover:bg-[#F5F5F4] active:bg-[#ECECE9] dark:text-[#FFFFFF] dark:hover:bg-[#262624] dark:active:bg-[#2E2E2B]"
                     >
                       <CheckCheck className="h-[18px] w-[18px] shrink-0 text-[#FF7A00]" aria-hidden="true" />
-                      <span>Marquer comme lu</span>
+                      <span>{cx.markAsRead}</span>
                     </button>
                   ) : null}
 
@@ -681,7 +688,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                     ) : (
                       <Archive className="h-[18px] w-[18px] shrink-0 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
                     )}
-                    <span>{latestContextConv.isArchived ? 'Désarchiver' : 'Archiver'}</span>
+                    <span>{latestContextConv.isArchived ? cx.unarchive : cx.archive}</span>
                   </button>
 
                   <button
@@ -699,9 +706,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                       <BellOff className="h-[18px] w-[18px] shrink-0 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
                     )}
                     <span>
-                      {latestContextConv.muted
-                        ? 'Réactiver les notifications'
-                        : 'Couper les notifications'}
+                      {latestContextConv.muted ? cx.unmute : cx.mute}
                     </span>
                   </button>
 
@@ -716,7 +721,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                       className="flex min-h-[48px] w-full cursor-pointer items-center gap-3 px-2 text-left text-[15px] font-medium text-[#D93025] transition-colors hover:bg-[#FCEBEC] active:bg-[#F8D7DA] dark:text-[#F87171] dark:hover:bg-[#2D1A1A] dark:active:bg-[#3A2020]"
                     >
                       <Trash2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-                      <span>Supprimer</span>
+                      <span>{cx.deleteBtn}</span>
                     </button>
                   ) : null}
                 </div>
@@ -790,18 +795,18 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Nouvelle discussion"
+            aria-label={cx.newChatTitle}
             className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl border border-[#ECECE9] bg-[#FFFFFF] p-5 text-[#151515] shadow-2xl sm:rounded-3xl dark:border-[#282826] dark:bg-[#1C1C1B] dark:text-[#FFFFFF]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="text-[17px] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                Nouvelle discussion
+                {cx.newChatTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowNewChatPicker(false)}
-                aria-label="Fermer"
+                aria-label={cx.closeBtn}
                 className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F4] text-[#151515] dark:bg-[#2A2A28] dark:text-[#FFFFFF]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -833,7 +838,7 @@ export const WebChatScreen: React.FC<WebChatScreenProps> = ({
                       </p>
                     </div>
                     <span className="shrink-0 rounded-full bg-[#FF7A00] px-3 py-1 text-[13px] font-bold text-[#FFFFFF]">
-                      Écrire
+                      {cx.writeBtn}
                     </span>
                   </button>
                 </li>

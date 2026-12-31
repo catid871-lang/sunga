@@ -104,9 +104,3 @@ export const MissionStatusBadge: React.FC<MissionStatusBadgeProps> = ({
     </span>
   );
 };
-
-export const LocalDemoDataBadge: React.FC = () => (
-  <span className="text-[0.75rem] font-medium text-[#666664] dark:text-[#A3A3A0]">
-    Démo locale
-  </span>
-);

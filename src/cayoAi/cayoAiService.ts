@@ -111,7 +111,7 @@ function resolveClient(deps: CayoAiServiceDeps): {
       ok: false,
       errorCode: 'unauthenticated',
       error:
-        'Mode démonstration actif : connectez-vous avec un compte prestataire réel pour synchroniser Cayo AI.',
+        'Connectez-vous avec un compte prestataire pour synchroniser Cayo AI.',
     };
   }
   return {

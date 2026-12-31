@@ -29,6 +29,13 @@ export * from './i18nClient';
 export * from './languages';
 export * from './types';
 export * from './formatters';
+export * from './errorNormalizer';
+export * from './locales/pulseNotif25';
+export * from './locales/systemStates25';
+export * from './locales/uiChrome25';
+export * from './locales/cayoAi25';
+export * from './locales/cayoAiCenter25';
+export * from './locales/chatSearchProfile25';
 
 export interface SetLanguageOptions {
   skipRemoteSync?: boolean;

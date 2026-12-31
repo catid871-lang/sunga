@@ -12,6 +12,8 @@ import {
   EmailDuotoneIcon,
   PasswordDuotoneIcon,
 } from './icons/AuthDuotoneIcons';
+import { useSungaI18n } from '../i18n';
+import { getUiChromeCopy } from '../i18n/locales/uiChrome25';
 
 export interface WebSelectOption {
   id: string;
@@ -59,6 +61,8 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
   maxLength,
   inputMode,
 }) => {
+  const { language } = useSungaI18n();
+  const chrome = getUiChromeCopy(language);
   const inputId = useId();
   const errorId = useId();
 
@@ -201,9 +205,7 @@ export const WebAuthInput: React.FC<WebAuthInputProps> = ({
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
-            aria-label={
-              showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
-            }
+            aria-label={showPassword ? chrome.hidePassword : chrome.showPassword}
             className="ms-1 flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#6E6E6E] dark:text-[#9CA3AF] transition-colors hover:text-[#151515] dark:hover:text-[#FFFFFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
           >
             {showPassword ? (

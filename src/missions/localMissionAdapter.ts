@@ -123,19 +123,17 @@ export const localDemoMissionAdapter: MissionServiceAdapter = {
     try {
       const raw = await AsyncStorage.getItem(LOCAL_MISSIONS_STORAGE_KEY);
       if (!raw) {
-        return DEMO_MISSIONS_SEED.map(hydrateLocalMissionRecord);
+        return [];
       }
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) {
-        return DEMO_MISSIONS_SEED.map(hydrateLocalMissionRecord);
+        return [];
       }
-      // Garantie stricte : n'accepter que des enregistrements locaux valides (jamais supabase_remote)
-      const valid = parsed
+      return parsed
         .filter(isValidLocalMissionRecord)
         .map(hydrateLocalMissionRecord);
-      return valid.length > 0 ? valid : DEMO_MISSIONS_SEED.map(hydrateLocalMissionRecord);
     } catch {
-      return DEMO_MISSIONS_SEED.map(hydrateLocalMissionRecord);
+      return [];
     }
   },
 
@@ -148,15 +146,15 @@ export const localDemoMissionAdapter: MissionServiceAdapter = {
     try {
       const raw = await AsyncStorage.getItem(LOCAL_MISSION_NOTIFICATIONS_STORAGE_KEY);
       if (!raw) {
-        return [...DEMO_MISSION_NOTIFICATIONS_SEED];
+        return [];
       }
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) {
-        return [...DEMO_MISSION_NOTIFICATIONS_SEED];
+        return [];
       }
       return parsed.filter(isValidLocalMissionNotification);
     } catch {
-      return [...DEMO_MISSION_NOTIFICATIONS_SEED];
+      return [];
     }
   },
 
@@ -169,16 +167,14 @@ export const localDemoMissionAdapter: MissionServiceAdapter = {
   },
 
   async resetDemoData() {
-    const freshMissions = DEMO_MISSIONS_SEED.map(hydrateLocalMissionRecord);
-    const freshNotifications = [...DEMO_MISSION_NOTIFICATIONS_SEED];
-    await AsyncStorage.setItem(LOCAL_MISSIONS_STORAGE_KEY, JSON.stringify(freshMissions));
+    await AsyncStorage.setItem(LOCAL_MISSIONS_STORAGE_KEY, JSON.stringify([]));
     await AsyncStorage.setItem(
       LOCAL_MISSION_NOTIFICATIONS_STORAGE_KEY,
-      JSON.stringify(freshNotifications),
+      JSON.stringify([]),
     );
     return {
-      missions: freshMissions,
-      notifications: freshNotifications,
+      missions: [],
+      notifications: [],
     };
   },
 };

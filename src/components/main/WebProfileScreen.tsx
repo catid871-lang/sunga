@@ -9,11 +9,13 @@ import {
 import { SungaFadeIn, SungaLoader } from '../SungaLoader';
 import { KINSHASA_COMMUNES } from '../../data/kinshasaCommunes';
 import {
-  DEMO_PROVIDERS,
   DemoProvider,
   UserProfileState,
 } from '../../data/sungaMockData';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
+import { useSungaI18n } from '../../i18n';
+import { getProfileScreenExtraCopy } from '../../i18n/locales/chatSearchProfile25';
+import { normalizeUserFacingError } from '../../i18n/errorNormalizer';
 import { useMissions } from '../../missions/MissionContext';
 import { formatPhoneDisplay, sanitizePhoneDigits } from '../../utils/authValidation';
 import {
@@ -103,6 +105,8 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   onAddClientReview,
   onStartDirectChatFromQr,
 }) => {
+  const { language } = useSungaI18n();
+  const px = getProfileScreenExtraCopy(language);
   const { missions } = useMissions();
   const [activeSubPage, setActiveSubPage] = useState<ProfileSubPageId | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -179,7 +183,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
     }
     onUpdateProfile(safeDraft);
     setIsEditing(false);
-    setSavedBanner('Profil mis à jour.');
+    setSavedBanner(px.profileUpdated);
   };
 
   const openS1 = (screen: S1ScreenId) => {
@@ -190,7 +194,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
   if (screenState === 'loading') {
     return (
       <div className="mx-auto w-full max-w-4xl">
-        <SungaLoader variant="screen" label="Chargement du profil..." />
+        <SungaLoader variant="screen" label={px.loadingProfile} />
       </div>
     );
   }
@@ -200,10 +204,10 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
       <div className="mx-auto flex w-full max-w-4xl flex-col items-center px-4 py-14 text-center">
         <AlertCircle className="mb-2.5 h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
         <p className="text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-          Impossible d’afficher le profil
+          {px.errorTitle}
         </p>
         <p className="mt-1 max-w-xs text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-          {loadError}
+          {loadError ? normalizeUserFacingError(loadError, { language }).message : ''}
         </p>
         {onRetryLoad ? (
           <button
@@ -212,7 +216,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
             className="mt-4 inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Réessayer</span>
+            <span>{px.retryBtn}</span>
           </button>
         ) : null}
       </div>
@@ -226,7 +230,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 
         <div className="flex flex-col items-start space-y-4 pt-2">
           <p className="max-w-md text-[0.9375rem] leading-relaxed text-[#4A4A4A] dark:text-[#B5B5B5]">
-            Connectez-vous ou créez un compte pour gérer vos favoris, consulter vos avis et accéder à votre espace personnel SUNGA.
+            {px.visitorDesc}
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -235,7 +239,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               onClick={onNavigateToLogin ?? onSignOutToLogin}
               className="min-h-[42px] cursor-pointer rounded-full bg-[#FF7A00] px-5 py-2 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E86E00]"
             >
-              Se connecter
+              {px.signInBtn}
             </button>
             {onNavigateToRegister ? (
               <button
@@ -243,7 +247,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                 onClick={onNavigateToRegister}
                 className="min-h-[42px] cursor-pointer rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] px-5 py-2 text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00]"
               >
-                Créer un compte
+                {px.registerBtn}
               </button>
             ) : null}
           </div>
@@ -292,7 +296,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
           <button
             type="button"
             onClick={() => setSavedBanner(null)}
-            aria-label="Fermer la confirmation"
+            aria-label={px.closeBanner}
             className="cursor-pointer rounded-full p-1 hover:bg-[#FFFFFF]/60"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -316,7 +320,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
             onStartDirectChatFromQr ??
             (async () => ({
               success: false,
-              error: 'Messagerie indisponible depuis cet écran.',
+              error: px.messagingUnavailable,
             }))
           }
         />
@@ -449,10 +453,10 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="profile-signout-title" className="text-[1rem] font-bold">
-              Se déconnecter ?
+              {px.signOutTitle}
             </h2>
             <p className="mt-1.5 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-              Vous reviendrez à l’écran de connexion SUNGA.
+              {px.signOutDesc}
             </p>
             <div className="mt-4 flex items-center justify-end gap-2">
               <button
@@ -460,7 +464,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                 onClick={() => setShowSignOutConfirm(false)}
                 className="min-h-[38px] cursor-pointer rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] px-4 py-1.5 text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
               >
-                Annuler
+                {px.cancelBtn}
               </button>
               <button
                 type="button"
@@ -470,7 +474,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                 }}
                 className="min-h-[38px] cursor-pointer rounded-full bg-[#FF7A00] px-4 py-1.5 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
               >
-                Se déconnecter
+                {px.signOutBtn}
               </button>
             </div>
           </div>
@@ -494,12 +498,12 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                 id="edit-profile-modal-title"
                 className="text-[1.125rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
               >
-                Modifier le profil
+                {px.editProfileTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => setIsEditing(false)}
-                aria-label="Fermer"
+                aria-label={px.closeBtn}
                 className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F6F6F6] dark:bg-[#2A2A2A] text-[#151515] dark:text-[#FFFFFF]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -510,7 +514,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               {allowRoleSwitch ? (
                 <div>
                   <p className="mb-1.5 text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                    Type de compte
+                    {px.accountTypeLabel}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     {(['client', 'provider'] as const).map((type) => {
@@ -528,7 +532,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                           }`}
                         >
                           {active ? <Check className="h-4 w-4" aria-hidden="true" /> : null}
-                          <span>{type === 'client' ? 'Client' : 'Prestataire'}</span>
+                          <span>{type === 'client' ? px.clientLabel : px.providerLabel}</span>
                         </button>
                       );
                     })}
@@ -538,7 +542,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 
               <Field
                 id="edit-lastName"
-                label="Nom"
+                label={px.lastNameLabel}
                 value={draft.lastName}
                 onChange={(lastName) => setDraft((p) => ({ ...p, lastName }))}
                 error={errors.lastName}
@@ -546,13 +550,13 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field
                   id="edit-middleName"
-                  label="Postnom"
+                  label={px.middleNameLabel}
                   value={draft.middleName}
                   onChange={(middleName) => setDraft((p) => ({ ...p, middleName }))}
                 />
                 <Field
                   id="edit-firstName"
-                  label="Prénom"
+                  label={px.firstNameLabel}
                   value={draft.firstName}
                   onChange={(firstName) => setDraft((p) => ({ ...p, firstName }))}
                   error={errors.firstName}
@@ -560,7 +564,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               </div>
               <Field
                 id="edit-phone"
-                label="Téléphone (optionnel)"
+                label={px.phoneOptionalLabel}
                 value={formatPhoneDisplay(draft.phoneDigits, 9)}
                 onChange={(val) =>
                   setDraft((p) => ({
@@ -577,7 +581,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                     htmlFor="edit-commune"
                     className="mb-1 block text-[0.8125rem] font-bold text-[#151515] dark:text-[#FFFFFF]"
                   >
-                    Commune
+                    {px.communeLabel}
                   </label>
                   <select
                     id="edit-commune"
@@ -602,7 +606,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
 
                 <Field
                   id="edit-quartier"
-                  label="Quartier"
+                  label={px.quartierLabel}
                   value={draft.quartier}
                   onChange={(quartier) => setDraft((p) => ({ ...p, quartier }))}
                   error={errors.quartier}
@@ -612,11 +616,11 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
               {draft.accountType === 'provider' ? (
                 <div className="space-y-3 border-t border-[#E5E5E5] dark:border-[#2E2E2E] pt-3">
                   <p className="text-[0.875rem] font-bold text-[#FF7A00]">
-                    Informations Prestataire
+                    {px.providerInfoHeading}
                   </p>
                   <Field
                     id="edit-mainProfession"
-                    label="Métier principal"
+                    label={px.mainProfessionLabel}
                     value={draft.providerDetails.mainProfession}
                     onChange={(mainProfession) =>
                       setDraft((p) => ({
@@ -628,7 +632,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                   />
                   <Field
                     id="edit-skills"
-                    label="Compétences"
+                    label={px.skillsLabel}
                     value={draft.providerDetails.skills}
                     onChange={(skills) =>
                       setDraft((p) => ({
@@ -639,7 +643,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                   />
                   <Field
                     id="edit-rates"
-                    label="Tarifs indicatifs"
+                    label={px.ratesLabel}
                     value={draft.providerDetails.indicativeRates}
                     onChange={(indicativeRates) =>
                       setDraft((p) => ({
@@ -650,7 +654,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                   />
                   <Field
                     id="edit-zone"
-                    label="Zones d’intervention"
+                    label={px.zoneLabel}
                     value={draft.providerDetails.interventionZone}
                     onChange={(interventionZone) =>
                       setDraft((p) => ({
@@ -661,7 +665,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                   />
                   <Field
                     id="edit-availability"
-                    label="Disponibilité"
+                    label={px.availabilityLabel}
                     value={draft.providerDetails.availability}
                     onChange={(availability) =>
                       setDraft((p) => ({
@@ -677,7 +681,7 @@ export const WebProfileScreen: React.FC<WebProfileScreenProps> = ({
                 type="submit"
                 className="mt-2 min-h-[44px] w-full cursor-pointer rounded-full bg-[#FF7A00] px-4 py-2.5 text-[0.9375rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
               >
-                Enregistrer
+                {px.saveBtn}
               </button>
             </form>
           </div>

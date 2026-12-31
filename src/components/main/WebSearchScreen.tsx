@@ -37,6 +37,12 @@ import {
 import { WebProviderCard } from './WebProviderCard';
 import { WebSearchFilters } from './WebSearchFilters';
 import { SungaLoadBoundary, SungaLoader } from '../SungaLoader';
+import {
+  getSearchScreenExtraCopy,
+  getUiChromeCopy,
+  normalizeUserFacingError,
+  useSungaI18n,
+} from '../../i18n';
 
 type SearchTabId = 'all' | 'providers' | 'publications' | 'hashtags';
 
@@ -59,6 +65,9 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
   onOpenDiscoveryMedia,
   onBack,
 }) => {
+  const { language } = useSungaI18n();
+  const sCopy = getSearchScreenExtraCopy(language);
+  const chromeCopy = getUiChromeCopy(language);
   const [activeTab, setActiveTab] = useState<SearchTabId>('all');
   const [filtersVisible, setFiltersVisible] = useState(false);
 
@@ -181,13 +190,14 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
         }
 
         if (res.error) {
+          const safeMsg = normalizeUserFacingError({ message: res.error }, { language }).message;
           if (!append && !hadCached) {
-            setProvidersError(res.error);
+            setProvidersError(safeMsg);
             setProviders([]);
             setTotalCount(0);
             setHasMoreProviders(false);
           } else if (append) {
-            setProvidersError(res.error);
+            setProvidersError(safeMsg);
           }
           return;
         }
@@ -210,7 +220,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
       } catch {
         if (reqId !== requestIdRef.current) return;
         if (!append && !hadCached) {
-          setProvidersError('Impossible de charger les prestataires.');
+          setProvidersError(sCopy.loadProvidersError);
           setProviders([]);
           setTotalCount(0);
           setHasMoreProviders(false);
@@ -222,7 +232,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
         }
       }
     },
-    [currentUserId],
+    [currentUserId, language, sCopy.loadProvidersError],
   );
 
   const executePublicationSearch = useCallback(
@@ -261,7 +271,11 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
 
         if (!res.success || !res.data) {
           if (!append && !hadCached) {
-            setPublicationsError(res.error || 'Impossible de charger les publications.');
+            setPublicationsError(
+              res.error
+                ? normalizeUserFacingError({ message: res.error }, { language }).message
+                : sCopy.loadPublicationsError,
+            );
             setPublications([]);
             setHasMorePublications(false);
           }
@@ -277,7 +291,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
       } catch {
         if (reqId !== pubRequestIdRef.current) return;
         if (!append && !hadCached) {
-          setPublicationsError('Erreur lors du chargement des publications.');
+          setPublicationsError(sCopy.loadPublicationsError);
           setPublications([]);
           setHasMorePublications(false);
         }
@@ -288,7 +302,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
         }
       }
     },
-    [currentUserId],
+    [currentUserId, language, sCopy.loadPublicationsError],
   );
 
   const executeHashtagSearch = useCallback(
@@ -304,21 +318,27 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
         if (reqId !== tagRequestIdRef.current) return;
         if (!res.success) {
           setHashtags([]);
-          setHashtagsError(res.tableMissing ? null : res.error || 'Erreur hashtags.');
+          setHashtagsError(
+            res.tableMissing
+              ? null
+              : res.error
+                ? normalizeUserFacingError({ message: res.error }, { language }).message
+                : sCopy.loadHashtagsError,
+          );
           return;
         }
         setHashtags(res.data);
       } catch {
         if (reqId !== tagRequestIdRef.current) return;
         setHashtags([]);
-        setHashtagsError('Erreur réseau lors de la recherche de hashtags.');
+        setHashtagsError(sCopy.loadHashtagsError);
       } finally {
         if (reqId === tagRequestIdRef.current) {
           setIsLoadingHashtags(false);
         }
       }
     },
-    [currentUserId],
+    [currentUserId, language, sCopy.loadHashtagsError],
   );
 
   useEffect(() => {
@@ -357,10 +377,10 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
           : isLoadingProviders && isLoadingPublications;
 
   const tabs: ReadonlyArray<{ id: SearchTabId; label: string }> = [
-    { id: 'all', label: 'Tout' },
-    { id: 'providers', label: 'Prestataires' },
-    { id: 'publications', label: 'Publications' },
-    { id: 'hashtags', label: 'Hashtags' },
+    { id: 'all', label: sCopy.tabAll },
+    { id: 'providers', label: sCopy.tabProviders },
+    { id: 'publications', label: sCopy.tabPublications },
+    { id: 'hashtags', label: sCopy.tabHashtags },
   ];
 
   const categorySuggestions = remoteCategories.length > 0
@@ -394,22 +414,22 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
           <button
             type="button"
             onClick={onBack}
-            aria-label="Retour à l'accueil"
+            aria-label={sCopy.backHomeAria}
             className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#FFFFFF] dark:bg-[#1E1E1E] text-[#151515] dark:text-[#FFFFFF] transition-colors hover:border-[#FF7A00] hover:text-[#FF7A00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
           >
-            <ArrowLeft className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+            <ArrowLeft className="h-5 w-5 rtl:rotate-180" strokeWidth={2.2} aria-hidden="true" />
           </button>
         ) : null}
 
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[1.25rem] font-extrabold text-[#151515] dark:text-[#FFFFFF]">
-            Recherche
+            {sCopy.title}
           </h1>
         </div>
 
         {!isLoadingProviders && providers.length > 0 && showProviders ? (
           <span className="shrink-0 text-[0.75rem] font-semibold text-[#6E6E6E] dark:text-[#A3A3A3]">
-            {displayedTotal} {displayedTotal > 1 ? 'pros' : 'pro'}
+            {displayedTotal} {displayedTotal > 1 ? sCopy.proPlural : sCopy.proSingular}
           </span>
         ) : null}
       </header>
@@ -425,15 +445,15 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
             type="text"
             value={filters.query}
             onChange={(e) => onChangeFilters({ ...filters, query: e.target.value })}
-            placeholder="Nom, service, #hashtag…"
-            aria-label="Rechercher un prestataire, service, hashtag ou publication"
+            placeholder={sCopy.placeholder}
+            aria-label={sCopy.searchAria}
             className="min-h-[40px] min-w-0 flex-1 bg-transparent text-[0.9375rem] text-[#151515] dark:text-[#FFFFFF] placeholder:text-[#6E6E6E] dark:placeholder:text-[#A3A3A3] focus:outline-none"
           />
           {filters.query.length > 0 ? (
             <button
               type="button"
               onClick={() => onChangeFilters({ ...filters, query: '' })}
-              aria-label="Effacer la recherche"
+              aria-label={sCopy.clearSearch}
               className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] dark:text-[#FFFFFF] hover:bg-[#E5E5E5] dark:hover:bg-[#2E2E2E]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -445,7 +465,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
           type="button"
           onClick={() => setFiltersVisible((prev) => !prev)}
           aria-expanded={filtersVisible}
-          aria-label="Afficher ou masquer les filtres"
+          aria-label={sCopy.toggleFilters}
           className={`flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00] ${
             filtersVisible
               ? 'border-[#FF7A00] bg-[#FF7A00] text-[#FFFFFF]'
@@ -493,7 +513,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
       {/* Onglets soulignés sobres */}
       <div
         role="tablist"
-        aria-label="Catégories de recherche"
+        aria-label={sCopy.tabsAria}
         className="flex items-center justify-between gap-2 overflow-x-auto border-b border-[#E5E5E5] dark:border-[#2E2E2E] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab) => {
@@ -527,11 +547,11 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
         <div className="space-y-6">
           {/* Hashtags correspondants */}
           {showHashtags && (hashtags.length > 0 || activeTab === 'hashtags') ? (
-            <section aria-label="Hashtags" className="space-y-2.5">
+            <section aria-label={sCopy.tabHashtags} className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-1.5 text-[0.875rem] font-extrabold text-[#151515] dark:text-[#FFFFFF]">
                   <Hash className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
-                  <span>{normalizedQuery ? 'Hashtags correspondants' : 'Hashtags populaires'}</span>
+                  <span>{normalizedQuery ? sCopy.matchingHashtags : sCopy.popularHashtags}</span>
                 </h2>
               </div>
 
@@ -541,7 +561,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
                 </p>
               ) : hashtags.length === 0 ? (
                 <p className="text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                  Aucun hashtag trouvé pour cette recherche.
+                  {sCopy.noHashtags}
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2">
@@ -567,10 +587,10 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
 
           {/* Publications Discovery correspondantes */}
           {showPublications && (publications.length > 0 || activeTab === 'publications' || (publicationsError && activeTab === 'all')) ? (
-            <section aria-label="Publications Discovery" className="space-y-2.5">
+            <section aria-label={sCopy.publicationsTitle} className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h2 className="text-[0.875rem] font-extrabold text-[#151515] dark:text-[#FFFFFF]">
-                  Publications
+                  {sCopy.publicationsTitle}
                 </h2>
               </div>
 
@@ -585,12 +605,12 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
                     onClick={() => void executePublicationSearch(debouncedFilters.query, 0, false)}
                     className="cursor-pointer font-bold text-[#FF7A00] underline"
                   >
-                    Réessayer
+                    {chromeCopy.retryLabel}
                   </button>
                 </div>
               ) : publications.length === 0 ? (
                 <p className="py-4 text-center text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                  Aucune publication approuvée ne correspond à cette recherche.
+                  {sCopy.noPublications}
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -631,7 +651,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
                             <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[#1E1E1E] px-2 text-center text-[#FFFFFF]/70">
                               <Film className="h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
                               <span className="line-clamp-1 text-[0.6875rem] font-medium">
-                                {item.media.caption || (isVideo ? 'Vidéo' : 'Photo')}
+                                {item.media.caption || (isVideo ? sCopy.videoLabel : sCopy.photoLabel)}
                               </span>
                             </div>
                           )}
@@ -674,7 +694,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
                         {isLoadingMorePublications ? (
                           <SungaLoader variant="button" />
                         ) : (
-                          <span>Charger plus</span>
+                          <span>{sCopy.loadMore}</span>
                         )}
                       </button>
                     </div>
@@ -686,10 +706,10 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
 
           {/* Prestataires */}
           {showProviders ? (
-            <section aria-label="Prestataires" className="space-y-2.5">
+            <section aria-label={sCopy.providersTitle} className="space-y-2.5">
               {activeTab === 'all' && providers.length > 0 ? (
                 <h2 className="text-[0.875rem] font-extrabold text-[#151515] dark:text-[#FFFFFF]">
-                  Prestataires
+                  {sCopy.providersTitle}
                 </h2>
               ) : null}
 
@@ -705,7 +725,7 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
                     className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E56D00]"
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Réessayer</span>
+                    <span>{chromeCopy.retryLabel}</span>
                   </button>
                 </div>
               ) : providers.length === 0 ? (
@@ -716,29 +736,29 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
                       aria-hidden="true"
                     />
                     <p className="mt-2.5 text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                      Aucun résultat trouvé
+                      {sCopy.noResultsTitle}
                     </p>
                     <p className="mt-1 text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                      Essayez un autre nom, métier, hashtag ou modifiez vos filtres.
+                      {sCopy.noResultsHint}
                     </p>
                     <button
                       type="button"
                       onClick={() => onChangeFilters(INITIAL_SEARCH_FILTERS)}
                       className="mt-3.5 inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] px-4 py-2 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E56D00]"
                     >
-                      Effacer la recherche
+                      {sCopy.clearSearch}
                     </button>
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
                     <Compass className="h-6 w-6 text-[#FF7A00]" aria-hidden="true" />
                     <p className="mt-2.5 text-[0.9375rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-                      Annuaire des prestataires
+                      {sCopy.directoryTitle}
                     </p>
                     <p className="mt-1 max-w-xs text-[0.8125rem] leading-5 text-[#6E6E6E] dark:text-[#A3A3A3]">
                       {!isConfigured
-                        ? 'Le répertoire distant n’est pas encore connecté.'
-                        : 'Aucun prestataire actif et visible n’est disponible pour le moment.'}
+                        ? sCopy.remoteNotConnected
+                        : sCopy.noProvidersAvailable}
                     </p>
                   </div>
                 )
@@ -767,11 +787,13 @@ export const WebSearchScreen: React.FC<WebSearchScreenProps> = ({
                         {isLoadingMoreProviders ? (
                           <SungaLoader variant="button" />
                         ) : (
-                          <span>Charger plus</span>
+                          <span>{sCopy.loadMore}</span>
                         )}
                       </button>
                       <span className="text-[0.75rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                        {providers.length} sur {displayedTotal} affichés
+                        {sCopy.shownCountTpl
+                          .replace('{shown}', String(providers.length))
+                          .replace('{total}', String(displayedTotal))}
                       </span>
                     </div>
                   ) : null}

@@ -13,6 +13,9 @@ import {
   CayoAiChatIntegration,
   CayoAiConversationMode,
 } from '../cayoAiTypes';
+import { useSungaI18n } from '../../i18n';
+import { getCayoAiCopy } from '../../i18n/locales/cayoAi25';
+import { normalizeUserFacingError } from '../../i18n/errorNormalizer';
 
 interface CayoAiChatBarProps {
   conversationId: string;
@@ -23,6 +26,8 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
   conversationId,
   integration,
 }) => {
+  const { language } = useSungaI18n();
+  const copy = getCayoAiCopy(language);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
@@ -48,7 +53,10 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
     if (res.ok) {
       setNotice({ tone: 'ok', text: okMsg });
     } else {
-      setNotice({ tone: 'err', text: res.error ?? 'Action impossible pour le moment.' });
+      const safeErr = res.error
+        ? normalizeUserFacingError(res.error, { language }).message
+        : copy.actionUnavailable;
+      setNotice({ tone: 'err', text: safeErr });
     }
   };
 
@@ -57,10 +65,10 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
       `mode-${mode}`,
       () => integration.onSetConversationMode(conversationId, mode),
       mode === 'enabled'
-        ? 'Cayo AI activé pour cette conversation.'
+        ? copy.enabledToast
         : mode === 'disabled'
-          ? 'Cayo AI désactivé pour cette conversation.'
-          : 'Priorité automatique rétablie.',
+          ? copy.disabledToast
+          : copy.autoPriorityToast,
     );
 
   return (
@@ -95,7 +103,7 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold opacity-80">
-            <span>Gérer</span>
+            <span>{copy.manage}</span>
             <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
         </button>
@@ -123,13 +131,14 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
                   {integration.agent_name}
                 </h2>
                 <p className="mt-0.5 text-[0.75rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                  Statut effectif : <strong className="text-[#151515] dark:text-[#FFFFFF]">{state.label}</strong>
+                  {copy.effectiveStatus}:{' '}
+                  <strong className="text-[#151515] dark:text-[#FFFFFF]">{state.label}</strong>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsSheetOpen(false)}
-                aria-label="Fermer les commandes Cayo AI"
+                aria-label={copy.closeControls}
                 className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F3] text-[#151515] hover:bg-[#EAEAE6] dark:bg-[#2A2A27] dark:text-[#FFFFFF]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -155,7 +164,7 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
 
             <div className="space-y-2 border-b border-[#ECECE9] pb-4 dark:border-[#2C2C2A]">
               <p className="text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-[#6E6E6A] dark:text-[#9E9E9A]">
-                Commandes sur cette conversation
+                {copy.conversationControls}
               </p>
 
               <button
@@ -166,7 +175,7 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
               >
                 <span className="flex items-center gap-2.5">
                   <Power className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
-                  <span>Activer Cayo AI ici</span>
+                  <span>{copy.enableHere}</span>
                 </span>
                 {state.source === 'conversation_override' && state.isAiActiveForConversation ? (
                   <Check className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
@@ -181,7 +190,7 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
               >
                 <span className="flex items-center gap-2.5">
                   <Power className="h-4 w-4 text-[#6E6E6A]" aria-hidden="true" />
-                  <span>Désactiver Cayo AI ici</span>
+                  <span>{copy.disableHere}</span>
                 </span>
                 {state.source === 'conversation_override' && !state.isAiActiveForConversation ? (
                   <Check className="h-4 w-4 text-[#151515] dark:text-[#FFFFFF]" aria-hidden="true" />
@@ -195,20 +204,14 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
                   void runAction(
                     'takeover',
                     () => integration.onTakeOverConversation(conversationId, !state.humanTakeover),
-                    !state.humanTakeover
-                      ? 'Vous avez repris la conversation manuellement.'
-                      : 'Reprise manuelle levée.',
+                    !state.humanTakeover ? copy.takenOverToast : copy.handBackToast,
                   )
                 }
                 className="flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-xl bg-[#151515] px-3.5 text-left text-[0.875rem] font-semibold text-[#FFFFFF] transition-colors hover:bg-[#2A2A28] dark:bg-[#FF7A00] dark:hover:bg-[#E86E00]"
               >
                 <span className="flex items-center gap-2.5">
                   <Hand className="h-4 w-4" aria-hidden="true" />
-                  <span>
-                    {state.humanTakeover
-                      ? 'Rendre la main à Cayo AI'
-                      : 'Reprendre manuellement'}
-                  </span>
+                  <span>{state.humanTakeover ? copy.handBack : copy.takeOver}</span>
                 </span>
               </button>
 
@@ -220,12 +223,12 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
                     void runAction(
                       'clear-handoff',
                       () => integration.onClearHandoff(conversationId),
-                      'Transfert traité et clos.',
+                      copy.handoffClosedToast,
                     )
                   }
                   className="flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-xl border border-[#FF7A00] px-3 text-[0.875rem] font-semibold text-[#D96500] hover:bg-[#FFF4EB] dark:text-[#FFA44F]"
                 >
-                  Marquer le transfert comme traité
+                  {copy.markHandoffDone}
                 </button>
               ) : null}
 
@@ -240,17 +243,15 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
                         conversationId,
                         !state.excludedFromGroup,
                       ),
-                    !state.excludedFromGroup
-                      ? 'Conversation exclue des groupes Cayo AI.'
-                      : 'Exclusion individuelle retirée.',
+                    !state.excludedFromGroup ? copy.excludedToast : copy.exclusionRemovedToast,
                   )
                 }
                 className="flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-[0.875rem] font-medium text-[#5E5E5B] transition-colors hover:bg-[#F7F7F5] dark:text-[#C4C4BF] dark:hover:bg-[#262624]"
               >
                 <span>
                   {state.excludedFromGroup
-                    ? 'Retirer l’exclusion de groupe'
-                    : 'Exclure même si le groupe est actif'}
+                    ? copy.removeGroupExclusion
+                    : copy.excludeFromGroup}
                 </span>
                 {state.excludedFromGroup ? (
                   <Check className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
@@ -261,7 +262,7 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
             {integration.groups.length > 0 ? (
               <div className="space-y-2 border-b border-[#ECECE9] py-4 dark:border-[#2C2C2A]">
                 <p className="text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-[#6E6E6A] dark:text-[#9E9E9A]">
-                  Groupes associés
+                  {copy.associatedGroups}
                 </p>
                 <div className="space-y-1">
                   {integration.groups.map((group) => {
@@ -280,9 +281,10 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
                                 conversationId,
                                 !assigned,
                               ),
-                            !assigned
-                              ? `Ajoutée au groupe « ${group.name} ».`
-                              : `Retirée du groupe « ${group.name} ».`,
+                            (!assigned ? copy.addedToGroupTpl : copy.removedFromGroupTpl).replace(
+                              '{name}',
+                              group.name,
+                            ),
                           )
                         }
                         className="flex min-h-[42px] w-full cursor-pointer items-center justify-between rounded-xl px-3 text-left text-[0.875rem] hover:bg-[#F7F7F5] dark:hover:bg-[#262624]"
@@ -290,7 +292,7 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
                         <span className="min-w-0 truncate">
                           {group.name}{' '}
                           <span className="text-[0.75rem] text-[#7A7A76]">
-                            · {group.isEnabled ? 'actif' : 'inactif'}
+                            · {group.isEnabled ? copy.active : copy.inactive}
                           </span>
                         </span>
                         <span
@@ -318,7 +320,7 @@ export const CayoAiChatBar: React.FC<CayoAiChatBarProps> = ({
               className="mt-4 flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#E6E6E2] px-4 text-[0.875rem] font-semibold text-[#151515] hover:border-[#FF7A00] hover:text-[#FF7A00] dark:border-[#32322F] dark:text-[#FFFFFF]"
             >
               <Settings2 className="h-4 w-4" aria-hidden="true" />
-              <span>Ouvrir le centre Cayo AI</span>
+              <span>{copy.openControlCenter}</span>
             </button>
           </div>
         </div>

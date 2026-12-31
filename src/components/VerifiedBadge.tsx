@@ -1,4 +1,6 @@
 import React from 'react';
+import { useSungaI18n } from '../i18n';
+import { getUiChromeCopy } from '../i18n/locales/uiChrome25';
 
 interface VerifiedBadgeProps {
   size?: 'sm' | 'md' | 'lg';
@@ -9,6 +11,7 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
   size = 'md',
   className = '',
 }) => {
+  const { language } = useSungaI18n();
   const sizeMap = {
     sm: 'h-[18px] w-[18px]',
     md: 'h-[20px] w-[20px]',
@@ -18,7 +21,7 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
   return (
     <span
       role="img"
-      aria-label="Utilisateur vérifié"
+      aria-label={getUiChromeCopy(language).verifiedLabel}
       className={`inline-flex shrink-0 items-center justify-center text-[#007AFF] ${sizeMap[size]} ${className}`}
     >
       <svg

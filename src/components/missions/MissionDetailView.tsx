@@ -279,14 +279,6 @@ export const MissionDetailView: React.FC<MissionDetailViewProps> = ({
                 Créée le {formatMissionDateTime(mission.createdAt)}
               </span>
             ) : null}
-            {mission.isDemo ? (
-              <>
-                <span className="text-[#C7C7C3] dark:text-[#555552]" aria-hidden="true">
-                  ·
-                </span>
-                <span>Démo locale</span>
-              </>
-            ) : null}
           </p>
 
           <h1 className="text-balance text-[1.4375rem] font-extrabold leading-tight tracking-[-0.025em] text-[#151515] dark:text-[#FFFFFF] sm:text-[1.75rem]">

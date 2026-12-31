@@ -52,11 +52,14 @@ import {
   getGuardNoticeLines,
   getGuardSuspendedLines,
 } from '../../chat/sungaGuardCopy';
-import { useSungaI18n } from '../../i18n';
+import {
+  getChatScreenExtraCopy,
+  getUiChromeCopy,
+  useSungaI18n,
+} from '../../i18n';
 import { MessageTranslationMap } from '../../chat/sungaLingua';
 import {
   ChatMessage,
-  DEMO_PROVIDERS,
   DemoConversation,
   DemoProvider,
 } from '../../data/sungaMockData';
@@ -145,17 +148,6 @@ function revokeAttachmentBlobUrl(url?: string): void {
 }
 
 function buildCorrespondentProviderPayload(conversation: DemoConversation): DemoProvider {
-  const isRemote = conversation.dataSource === 'supabase_remote';
-  if (!isRemote) {
-    if (conversation.providerId) {
-      const found = DEMO_PROVIDERS.find((p) => p.id === conversation.providerId);
-      if (found) return found;
-    }
-    const byName = DEMO_PROVIDERS.find(
-      (p) => p.fullName.toLowerCase() === conversation.participantName.toLowerCase(),
-    );
-    if (byName) return byName;
-  }
 
   return {
     id: conversation.participantUserId || conversation.providerId || conversation.id,
@@ -184,7 +176,7 @@ function buildCorrespondentProviderPayload(conversation: DemoConversation): Demo
     interventionZone: conversation.locationLabel || 'Kinshasa',
     availabilitySchedule: '',
     demoReviews: [],
-    isDemo: Boolean(conversation.isDemo),
+    isDemo: false,
     hasRating: false,
     hasBasePrice: false,
     availabilityKnown: Boolean(conversation.availabilityKnown),
@@ -219,6 +211,8 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
 }) => {
   const { language } = useSungaI18n();
   const guardCopy = getGuardCopy(language);
+  const chatCopy = getChatScreenExtraCopy(language);
+  const chromeCopy = getUiChromeCopy(language);
   const [draftMessage, setDraftMessage] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState<readonly ChatAttachment[]>([]);
   const [replyTarget, setReplyTarget] = useState<ChatReplyPreview | null>(null);
@@ -391,32 +385,73 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   const { showState, clearState } = useSystemState();
 
   useEffect(() => {
-    if (currentUserId) {
-      setResolvedAuthUserId(currentUserId);
-      return;
-    }
     if (!isRemote || !isSupabaseConfigured()) {
       setResolvedAuthUserId(null);
       return;
     }
     const client = getSupabaseClient();
-    if (!client) return;
+    if (!client) {
+      setResolvedAuthUserId(null);
+      return;
+    }
     let active = true;
-    void client.auth.getSession().then(({ data }) => {
-      if (active) {
-        setResolvedAuthUserId(data.session?.user?.id ?? null);
+    const applySessionUser = (
+      session: {
+        access_token?: string | null;
+        expires_at?: number | null;
+        user?: { id?: string | null; is_anonymous?: boolean | null } | null;
+      } | null,
+    ) => {
+      if (!active) return;
+      const isExpired =
+        typeof session?.expires_at === 'number' && session.expires_at * 1000 <= Date.now();
+      const userId =
+        session &&
+        typeof session.access_token === 'string' &&
+        session.access_token.trim().length > 0 &&
+        !isExpired &&
+        session.user?.is_anonymous !== true &&
+        typeof session.user?.id === 'string'
+          ? session.user.id
+          : null;
+      setResolvedAuthUserId(userId);
+    };
+
+    void client.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (error) {
+          applySessionUser(null);
+          return;
+        }
+        applySessionUser(data.session ?? null);
+      })
+      .catch(() => {
+        applySessionUser(null);
+      });
+
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        applySessionUser(null);
+        return;
       }
+      applySessionUser(session);
     });
+
     return () => {
       active = false;
+      subscription.unsubscribe();
     };
   }, [currentUserId, isRemote]);
 
   useEffect(() => {
     setRemotePeerPulse(null);
+    // Liste explicite des participants autorisés : échoue fermé ([]) si l'UUID du pair est absent.
     const allowedParticipantIds = conversation.participantUserId
       ? [conversation.participantUserId]
-      : undefined;
+      : [];
     const controller = createSungaPulseController({
       conversationId: conversation.id,
       localUserId: resolvedAuthUserId,
@@ -524,7 +559,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
           clearState(classified.stateId);
           fileInputRef.current?.click();
         },
-        secondaryLabel: 'Annuler',
+        secondaryLabel: chromeCopy.cancelLabel,
         onSecondary: () => clearState(classified.stateId),
       });
     }
@@ -584,8 +619,8 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
     const firstAtt = msg.attachments?.[0];
     setReplyTarget({
       id: msg.id,
-      senderLabel: msg.sender === 'me' ? 'Vous' : conversation.participantName,
-      text: msg.text.trim() || firstAtt?.name || 'Pièce jointe',
+      senderLabel: msg.sender === 'me' ? chatCopy.youLabel : conversation.participantName,
+      text: msg.text.trim() || firstAtt?.name || chatCopy.attachmentLabel,
       attachmentKind: firstAtt?.kind,
     });
     textareaRef.current?.focus();
@@ -840,17 +875,17 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   const roleLabel = formatParticipantRoleLabel(conversation.participantRole);
   const accountTypeTag =
     conversation.participantAccountType === 'provider'
-      ? 'Prestataire'
+      ? chatCopy.providerRole
       : conversation.participantAccountType === 'client'
-        ? 'Client'
+        ? chatCopy.clientRole
         : '';
-  const baseSubtitle =
-    roleLabel || accountTypeTag;
+  const baseSubtitle = roleLabel || accountTypeTag;
+  const localizedAvailability = isAvailable ? chatCopy.availableLabel : availabilityLabel ?? '';
   const subtitleLabel = baseSubtitle
     ? isAvailable
-      ? `${baseSubtitle} · Disponible`
+      ? `${baseSubtitle} · ${chatCopy.availableLabel}`
       : baseSubtitle
-    : availabilityLabel ?? '';
+    : localizedAvailability;
 
   const isClientCorrespondent =
     conversation.participantAccountType === 'client' ||
@@ -877,7 +912,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
   return (
     <div
       role="region"
-      aria-label={`Conversation avec ${conversation.participantName}`}
+      aria-label={chatCopy.conversationWithTpl.replace('{name}', conversation.participantName)}
       style={
         mobileViewportBox
           ? {
@@ -895,7 +930,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
           <button
             type="button"
             onClick={onBack}
-            aria-label="Retour"
+            aria-label={chatCopy.backBtn}
             className="flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151210] transition-transform hover:bg-[#5a2d0a0f] active:scale-90 focus-visible:outline-[3px] focus-visible:outline-[#b85c17] motion-reduce:transition-none dark:text-[#FFFFFF] dark:hover:bg-[#FFFFFF]/10"
           >
             <ChevronLeft className="h-[23px] w-[23px] rtl:rotate-180" strokeWidth={1.8} aria-hidden="true" />
@@ -904,7 +939,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
           <button
             type="button"
             onClick={handleOpenCorrespondentPublicProfile}
-            aria-label={`Voir le profil public de ${conversation.participantName}`}
+            aria-label={chatCopy.viewPublicProfileTpl.replace('{name}', conversation.participantName)}
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-[10px] rounded-full py-0.5 text-start transition-colors hover:bg-[#5a2d0a08] focus-visible:outline-[3px] focus-visible:outline-[#b85c17] dark:hover:bg-[#FFFFFF]/5"
           >
             <div className="relative flex h-[46px] w-[46px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#171514] text-[16px] font-bold text-[#FFFFFF] dark:bg-[#2A2623]">
@@ -921,7 +956,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
               )}
               {isAvailable ? (
                 <span
-                  aria-label="Disponible"
+                  aria-label={chatCopy.availableLabel}
                   className="absolute end-0.5 bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#FFFFFF] bg-[#f5780a] dark:border-[#151515]"
                 />
               ) : null}
@@ -947,7 +982,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
           <button
             type="button"
             onClick={() => setShowInfoPanel(true)}
-            aria-label="Options de la discussion"
+            aria-label={chatCopy.optionsBtn}
             aria-expanded={showInfoPanel}
             className="flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151210] transition-transform hover:bg-[#5a2d0a0f] active:scale-90 focus-visible:outline-[3px] focus-visible:outline-[#b85c17] motion-reduce:transition-none dark:text-[#FFFFFF] dark:hover:bg-[#FFFFFF]/10"
           >
@@ -985,9 +1020,9 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
               className="inline-flex min-h-[32px] cursor-pointer items-center justify-center gap-2 rounded-full bg-[#fffd] px-3.5 py-1 text-[13px] font-medium text-[#4a413a] shadow-[0_1px_4px_#5a2d0a1a] hover:bg-[#FFFFFF] focus-visible:outline-[3px] focus-visible:outline-[#b85c17] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#242424dd] dark:text-[#E5E0DA]"
             >
               {isLoadingOlder ? (
-                <SungaLoader variant="inline" label="Chargement des messages précédents" />
+                <SungaLoader variant="inline" label={chatCopy.loadingOlder} />
               ) : (
-                'Charger les messages précédents'
+                chatCopy.loadOlder
               )}
             </button>
           </div>
@@ -996,7 +1031,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         {combinedMessages.length === 0 && effectivePeerPulse === 'idle' ? (
           <div className="my-auto flex justify-center py-12">
             <span className="rounded-full bg-[#fffd] px-4 py-2 text-[14px] font-medium text-[#4a413a] shadow-[0_1px_4px_#5a2d0a1a] dark:bg-[#242424dd] dark:text-[#E5E0DA]">
-              Aucun message pour le moment.
+              {chatCopy.noMessagesYet}
             </span>
           </div>
         ) : (
@@ -1100,7 +1135,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
           <div className="mx-[10px] mb-1 flex items-center justify-between gap-2 rounded-2xl bg-[#fffffff2] px-3.5 py-2 shadow-[0_2px_10px_#5a2d0a1a] dark:bg-[#1E1E1Ef2]">
             <div className="min-w-0 flex-1 border-s-2 border-[#f5780a] ps-2.5">
               <p className="truncate text-[13px] font-bold text-[#151210] dark:text-[#FFFFFF]">
-                Réponse à {replyTarget.senderLabel}
+                {chatCopy.replyToTpl.replace('{name}', replyTarget.senderLabel)}
               </p>
               <p className="truncate text-[13px] text-[#5f554d] dark:text-[#BDB5AE]">
                 {replyTarget.text}
@@ -1109,7 +1144,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
             <button
               type="button"
               onClick={() => setReplyTarget(null)}
-              aria-label="Annuler la réponse"
+              aria-label={chatCopy.cancelReply}
               className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151210] hover:bg-[#5a2d0a12] focus-visible:outline-[3px] focus-visible:outline-[#b85c17] dark:text-[#FFFFFF]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1119,7 +1154,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
 
         {pendingAttachments.length > 0 ? (
           <div
-            aria-label="Pièces jointes prêtes à l'envoi"
+            aria-label={chatCopy.pendingAttachmentsAria}
             className="mx-[10px] mb-1 flex gap-2 overflow-x-auto rounded-2xl bg-[#fffffff2] p-2 shadow-[0_2px_10px_#5a2d0a1a] dark:bg-[#1E1E1Ef2]"
           >
             {pendingAttachments.map((att) => (
@@ -1163,7 +1198,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                 <button
                   type="button"
                   onClick={() => handleRemovePendingAttachment(att.id)}
-                  aria-label={`Retirer ${att.name}`}
+                  aria-label={`${chatCopy.deleteBtn}: ${att.name}`}
                   className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#ecd9c6]/60 text-[#151210] hover:bg-[#171514] hover:text-[#FFFFFF] focus-visible:outline-[3px] focus-visible:outline-[#b85c17] dark:bg-[#333333] dark:text-[#FFFFFF]"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1179,8 +1214,8 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         >
           <div className="flex min-w-0 flex-1 items-end rounded-[26px] bg-[#FFFFFF] px-[6px] py-[4px] shadow-[0_4px_18px_#5a2d0a1f] dark:bg-[#1E1E1E] dark:shadow-[0_4px_18px_rgba(0,0,0,0.45)]">
             <label
-              aria-label="Joindre"
-              title="Joindre des photos, vidéos ou fichiers (max 250 Mo)"
+              aria-label={chatCopy.attachmentLabel}
+              title={chatCopy.attachmentLabel}
               className={`grid shrink-0 place-items-center rounded-full p-[8px] focus-within:outline-[3px] focus-within:outline-[#b85c17] ${
                 isSuspendedNow
                   ? 'cursor-not-allowed text-[#9E9E9E]'
@@ -1195,7 +1230,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                 hidden
                 onChange={(e) => void handleFileChange(e)}
                 disabled={isSuspendedNow}
-                aria-label="Sélectionner un fichier à joindre"
+                aria-label={chatCopy.attachmentLabel}
               />
             </label>
 
@@ -1217,9 +1252,9 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
                 }
               }}
               placeholder={
-                isSuspendedNow ? guardCopy.composerSuspendedPlaceholder : 'Message'
+                isSuspendedNow ? guardCopy.composerSuspendedPlaceholder : chatCopy.writeBtn
               }
-              aria-label="Message"
+              aria-label={chatCopy.writeBtn}
               rows={1}
               autoComplete="off"
               className="min-h-[44px] max-h-[120px] min-w-0 flex-1 resize-none border-0 bg-transparent px-[8px] py-[10px] text-[17px] leading-[1.4] text-[#151210] placeholder:text-[#6f655d] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:text-[#FFFFFF] dark:placeholder:text-[#A3A3A3]"
@@ -1229,7 +1264,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
           <button
             type="submit"
             disabled={!canSend}
-            aria-label="Envoyer"
+            aria-label={chatCopy.writeBtn}
             className={`grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full bg-[#f5780a] text-[#FFFFFF] shadow-[0_4px_18px_#5a2d0a1f] transition-transform active:scale-90 focus-visible:outline-[3px] focus-visible:outline-[#b85c17] motion-reduce:transition-none ${
               canSend
                 ? 'cursor-pointer hover:bg-[#e56d00]'
@@ -1282,7 +1317,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`Aperçu de ${previewImage.name}`}
+          aria-label={previewImage.name}
           onClick={() => setPreviewImage(null)}
           className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-[#171514]/88 p-4"
         >
@@ -1293,7 +1328,7 @@ export const WebChatConversationView: React.FC<WebChatConversationViewProps> = (
             <button
               type="button"
               onClick={() => setPreviewImage(null)}
-              aria-label="Fermer l'aperçu"
+              aria-label={chromeCopy.closeLabel}
               className="absolute top-3 end-3 z-10 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#171514]/80 text-[#FFFFFF] hover:bg-[#f5780a] focus-visible:outline-[3px] focus-visible:outline-[#b85c17]"
             >
               <X className="h-4 w-4" />

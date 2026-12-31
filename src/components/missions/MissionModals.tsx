@@ -11,7 +11,6 @@ import {
   MissionOperationResult,
   MissionParticipant,
 } from '../../missions/missionTypes';
-import { LocalDemoDataBadge } from './MissionStatusBadge';
 import { SungaActionFeedback, SungaPressButton } from './SungaMotion';
 
 interface NewMissionRequestModalProps {
@@ -95,10 +94,9 @@ export const NewMissionRequestModal: React.FC<NewMissionRequestModalProps> = ({
 
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <LocalDemoDataBadge />
             <h2
               id="new-mission-title"
-              className="mt-1 text-[1.1875rem] font-extrabold tracking-[-0.02em] text-[#151515] dark:text-[#FFFFFF]"
+              className="text-[1.1875rem] font-extrabold tracking-[-0.02em] text-[#151515] dark:text-[#FFFFFF]"
             >
               Demander un devis
             </h2>

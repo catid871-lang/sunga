@@ -19,7 +19,7 @@ export const S1VerificationRequest: React.FC<S1VerificationRequestProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSubmitRequest(selectedDoc);
-    setSubmittedMessage('Votre dossier a été transmis à l’équipe de conformité SUNGA (simulation locale).');
+    setSubmittedMessage('Votre demande a bien été transmise pour vérification.');
   };
 
   const isApproved = details.status === 'approved';
@@ -83,7 +83,7 @@ export const S1VerificationRequest: React.FC<S1VerificationRequestProps> = ({
       <form onSubmit={handleSubmit} className="space-y-3">
         <div>
           <label className="mb-1.5 block text-[0.875rem] font-bold text-[#151515]">
-            Justificatif à soumettre (démonstration)
+            Justificatif à soumettre
           </label>
           <select
             value={selectedDoc}

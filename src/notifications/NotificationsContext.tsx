@@ -28,6 +28,9 @@ import {
   NotificationRealtimeStatus,
   NotificationRole,
 } from './notificationTypes';
+import { getActiveSungaLanguage } from '../i18n/i18nClient';
+import { normalizeUserFacingError } from '../i18n/errorNormalizer';
+import { getNotificationCenterCopy } from '../i18n/locales/pulseNotif25';
 
 export type NotificationsSyncState = 'idle' | 'unconfigured' | 'loading' | 'ready' | 'error';
 
@@ -75,7 +78,10 @@ const EMPTY_CONTEXT_VALUE: NotificationsContextValue = {
   markAsRead: async () => false,
   markAllAsRead: async () => false,
   clearActionError: () => {},
-  updatePreference: async () => ({ ok: false, error: 'Non connecté.' }),
+  updatePreference: async () => ({
+    ok: false,
+    error: normalizeUserFacingError({ code: 'session_not_found' }, { language: getActiveSungaLanguage() }).message,
+  }),
 };
 
 const NotificationsContext = createContext<NotificationsContextValue>(EMPTY_CONTEXT_VALUE);
@@ -137,8 +143,13 @@ export const NotificationsProvider: React.FC<NotificationsProviderProps> = ({
       return;
     }
     if (result.status === 'error') {
+      const lang = getActiveSungaLanguage();
       setNotifications([]);
-      setError(result.error ?? 'Impossible de charger les notifications.');
+      setError(
+        result.error
+          ? normalizeUserFacingError(result.error, { language: lang }).message
+          : getNotificationCenterCopy(lang).errorLoadBody,
+      );
       setSyncState('error');
       return;
     }
@@ -295,7 +306,7 @@ export const NotificationsProvider: React.FC<NotificationsProviderProps> = ({
       if (!client || !validUserId) {
         return {
           ok: false,
-          error: 'Connexion serveur indisponible dans cet environnement.',
+          error: normalizeUserFacingError({ code: 'server_error' }, { language: getActiveSungaLanguage() }).message,
         };
       }
 
@@ -311,12 +322,17 @@ export const NotificationsProvider: React.FC<NotificationsProviderProps> = ({
       );
 
       if (activeUserIdRef.current !== validUserId) {
-        return { ok: false, error: 'Compte modifié.' };
+        return {
+          ok: false,
+          error: normalizeUserFacingError({ code: 'session_expired' }, { language: getActiveSungaLanguage() }).message,
+        };
       }
 
       if (result.status !== 'ok' || !result.data) {
-        const message =
-          result.error ?? 'Impossible d’enregistrer vos préférences de notifications.';
+        const lang = getActiveSungaLanguage();
+        const message = result.error
+          ? normalizeUserFacingError(result.error, { language: lang }).message
+          : getNotificationCenterCopy(lang).errorLoadBody;
         setPreferencesError(message);
         return { ok: false, error: message };
       }

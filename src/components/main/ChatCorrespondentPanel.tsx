@@ -14,7 +14,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { DemoConversation, DemoProvider, DEMO_PROVIDERS } from '../../data/sungaMockData';
+import { DemoConversation, DemoProvider } from '../../data/sungaMockData';
 import { useMissions } from '../../missions/MissionContext';
 import { formatMissionDualAmount } from '../../missions/missionRules';
 import { formatParticipantRoleLabel } from '../../chat/chatRules';
@@ -60,17 +60,6 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
     (!conversation.participantAccountType && roleLabel.toLowerCase() === 'client');
 
   const matchedProvider: DemoProvider | null = useMemo(() => {
-    // Séparation stricte : ne jamais mélanger DEMO_PROVIDERS dans une conversation Supabase réelle.
-    if (!isRemote) {
-      if (conversation.providerId) {
-        const found = DEMO_PROVIDERS.find((p) => p.id === conversation.providerId);
-        if (found) return found;
-      }
-      const byName = DEMO_PROVIDERS.find(
-        (p) => p.fullName.toLowerCase() === conversation.participantName.toLowerCase(),
-      );
-      if (byName) return byName;
-    }
 
     return {
       id: conversation.participantUserId || conversation.providerId || conversation.id,
@@ -99,14 +88,14 @@ export const ChatCorrespondentPanel: React.FC<ChatCorrespondentPanelProps> = ({
       interventionZone: conversation.locationLabel || 'Kinshasa',
       availabilitySchedule: '',
       demoReviews: [],
-      isDemo: Boolean(conversation.isDemo),
+      isDemo: false,
       hasRating: false,
       hasBasePrice: false,
       availabilityKnown: Boolean(conversation.availabilityKnown),
       yearsExperienceKnown: false,
       categoryKnown: false,
     };
-  }, [conversation, isRemote]);
+  }, [conversation]);
 
   const linkedMissions = useMemo(() => {
     const nameLower = conversation.participantName.toLowerCase();

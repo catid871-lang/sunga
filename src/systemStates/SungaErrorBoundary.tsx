@@ -1,5 +1,7 @@
 import React from 'react';
 import { SungaSystemStateScreen } from './SungaSystemStateScreen';
+import { getActiveSungaLanguage } from '../i18n/i18nClient';
+import { getUiChromeCopy } from '../i18n/locales/uiChrome25';
 
 interface SungaErrorBoundaryState {
   hasError: boolean;
@@ -48,7 +50,7 @@ export class SungaErrorBoundary extends React.Component<
           stateId="unexpected_error"
           payload={{
             nonDismissable: true,
-            secondaryLabel: 'Essayer de reprendre',
+            secondaryLabel: getUiChromeCopy(getActiveSungaLanguage()).tryResume,
             onPrimary: this.handleReload,
             onSecondary: this.handleResume,
           }}

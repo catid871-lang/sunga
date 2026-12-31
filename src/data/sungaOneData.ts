@@ -81,41 +81,4 @@ export const INITIAL_S1_SERVICES: readonly S1ServiceItem[] = [
   },
 ] as const;
 
-export const INITIAL_S1_TRANSACTIONS: readonly S1TransactionItem[] = [
-  {
-    id: 'tx-101',
-    reference: 'S1-DEMO-94821',
-    serviceName: 'Mise en avant À LA UNE (30 jours)',
-    amountFc: 15000,
-    dateLabel: '01 Déc 2026',
-    status: 'successful',
-    statusLabel: 'Réussi (Démo)',
-  },
-  {
-    id: 'tx-102',
-    reference: 'S1-DEMO-88310',
-    serviceName: 'Vérification Professionnelle (Frais dossier)',
-    amountFc: 10000,
-    dateLabel: '15 Nov 2026',
-    status: 'successful',
-    statusLabel: 'Réussi (Démo)',
-  },
-  {
-    id: 'tx-103',
-    reference: 'S1-DEMO-72109',
-    serviceName: 'Support Prioritaire S1 (Mois dernier)',
-    amountFc: 12000,
-    dateLabel: '01 Nov 2026',
-    status: 'successful',
-    statusLabel: 'Réussi (Démo)',
-  },
-  {
-    id: 'tx-104',
-    reference: 'S1-DEMO-55412',
-    serviceName: 'Boost Visibilité Express (7 jours)',
-    amountFc: 6000,
-    dateLabel: '10 Déc 2026',
-    status: 'pending',
-    statusLabel: 'En attente de confirmation',
-  },
-] as const;
+export const INITIAL_S1_TRANSACTIONS: readonly S1TransactionItem[] = [] as const;

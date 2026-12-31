@@ -7,6 +7,9 @@ import {
   SystemStateWaveVariant,
 } from './systemStateTypes';
 import { SungaLoader } from '../components/SungaLoader';
+import { useSungaI18n } from '../i18n';
+import { getSystemStateLocalePack } from '../i18n/locales/systemStates25';
+import { getNotificationCenterCopy } from '../i18n/locales/pulseNotif25';
 
 export interface SungaSystemStateScreenProps {
   stateId: SystemStateId;
@@ -86,7 +89,15 @@ export const SungaSystemStateScreen: React.FC<SungaSystemStateScreenProps> = ({
   onDismiss,
   isBusy = false,
 }) => {
+  const { language } = useSungaI18n();
+  const localePack = useMemo(() => getSystemStateLocalePack(language), [language]);
+  const notifCopy = useMemo(() => getNotificationCenterCopy(language), [language]);
   const def = getSystemStateDefinition(stateId);
+  const localizedDef = localePack.states[stateId] ?? {
+    title: def.title,
+    message: def.message,
+    primaryLabel: def.primaryLabel,
+  };
   const [internalBusy, setInternalBusy] = useState(false);
   const [cooldownLeft, setCooldownLeft] = useState<number>(() =>
     stateId === 'rate_limited' && payload?.retryAfterSeconds
@@ -115,8 +126,8 @@ export const SungaSystemStateScreen: React.FC<SungaSystemStateScreenProps> = ({
 
   const secondaryText =
     payload?.secondaryLabel ??
-    def.secondaryLabel ??
-    (payload?.onSecondary ? 'Retour' : undefined);
+    (def.secondaryLabel ? localePack.secondaryBack : undefined) ??
+    (payload?.onSecondary ? localePack.secondaryBack : undefined);
 
   const handlePrimaryClick = async () => {
     if (busy) return;
@@ -183,7 +194,7 @@ export const SungaSystemStateScreen: React.FC<SungaSystemStateScreenProps> = ({
       return payload.fileName;
     }
     if (stateId === 'payment_failed' && payload?.paymentRef) {
-      return `Référence : ${payload.paymentRef}`;
+      return `ID: ${payload.paymentRef}`;
     }
     if (stateId === 'email_unverified' && payload?.targetEmail) {
       return payload.targetEmail;
@@ -192,10 +203,12 @@ export const SungaSystemStateScreen: React.FC<SungaSystemStateScreenProps> = ({
       return payload.permissionLabel;
     }
     if (isRateLimitWaiting) {
-      return `Nouvel essai possible dans ${cooldownLeft} s`;
+      return language === 'fr'
+        ? `Nouvel essai possible dans ${cooldownLeft} s`
+        : localePack.cooldownWait.replace('{seconds}', String(cooldownLeft));
     }
     return null;
-  }, [cooldownLeft, isRateLimitWaiting, payload, stateId]);
+  }, [cooldownLeft, isRateLimitWaiting, language, localePack.cooldownWait, payload, stateId]);
 
   const wrapperClass =
     variant === 'fullscreen'
@@ -251,11 +264,11 @@ export const SungaSystemStateScreen: React.FC<SungaSystemStateScreenProps> = ({
             className="text-[1.75rem] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#151515] dark:text-[#FFFFFF] sm:text-[1.95rem] sunga-fade-up"
             style={{ textWrap: 'balance' }}
           >
-            {def.title}
+            {localizedDef.title}
           </h1>
 
           <p className="mt-3 max-w-[330px] text-[0.98rem] leading-[1.55] text-[#666662] dark:text-[#B4B4AE] sunga-fade-up">
-            {def.message}
+            {localizedDef.message}
           </p>
 
           {contextNote ? (
@@ -281,8 +294,8 @@ export const SungaSystemStateScreen: React.FC<SungaSystemStateScreenProps> = ({
             {busy ? <SungaLoader variant="button" /> : null}
             <span>
               {isRateLimitWaiting && def.id === 'rate_limited'
-                ? `Patientez (${cooldownLeft} s)`
-                : def.primaryLabel}
+                ? localePack.cooldownWait.replace('{seconds}', String(cooldownLeft))
+                : localizedDef.primaryLabel}
             </span>
           </button>
 
@@ -318,7 +331,7 @@ export const SungaSystemStateScreen: React.FC<SungaSystemStateScreenProps> = ({
               onClick={onDismiss}
               className="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-full px-4 text-[0.875rem] font-medium text-[#7A7A75] dark:text-[#A3A3A0] transition-colors hover:text-[#151515] dark:hover:text-[#FFFFFF]"
             >
-              Fermer
+              {notifCopy.close}
             </button>
           ) : null}
         </div>

@@ -46,6 +46,10 @@ import {
 } from '../cayoAiTypes';
 import { UseCayoAiReturn } from '../useCayoAi';
 import { CayoAiFeedbackSheet } from './CayoAiFeedbackSheet';
+import { useSungaI18n } from '../../i18n';
+import { getCayoAiCopy } from '../../i18n/locales/cayoAi25';
+import { getCayoAiCenterExtraCopy } from '../../i18n/locales/cayoAiCenter25';
+import { normalizeUserFacingError } from '../../i18n/errorNormalizer';
 
 export interface CayoAiControlCenterProps {
   cayoAi: UseCayoAiReturn;
@@ -55,16 +59,6 @@ export interface CayoAiControlCenterProps {
   onOpenConversation: (conversationId: string) => void;
 }
 
-const TABS: ReadonlyArray<{ id: CayoAiTabId; label: string }> = [
-  { id: 'overview', label: 'Assistant' },
-  { id: 'conversations', label: 'Conversations' },
-  { id: 'knowledge', label: 'Connaissances' },
-  { id: 'handoffs', label: 'Transferts' },
-  { id: 'feedback', label: 'Évaluations' },
-  { id: 'stats', label: 'Statistiques' },
-  { id: 'roadmap', label: 'À venir' },
-];
-
 export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
   cayoAi,
   conversations,
@@ -72,6 +66,29 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
   onBack,
   onOpenConversation,
 }) => {
+  const { language: appLanguage, formatDate } = useSungaI18n();
+  const cayoCopy = getCayoAiCopy(appLanguage);
+  const cx = getCayoAiCenterExtraCopy(appLanguage);
+  const TABS: ReadonlyArray<{ id: CayoAiTabId; label: string }> = [
+    { id: 'overview', label: cx.tabAssistant },
+    { id: 'conversations', label: cayoCopy.tabConversations },
+    { id: 'knowledge', label: cayoCopy.tabKnowledge },
+    { id: 'handoffs', label: cx.tabHandoffs },
+    { id: 'feedback', label: cayoCopy.tabFeedback },
+    { id: 'stats', label: cx.tabStats },
+    { id: 'roadmap', label: cx.tabRoadmap },
+  ];
+  const getToneLabel = (id: CayoAiTone, fallback: string) => {
+    if (id === 'professional_friendly') return cayoCopy.toneProfessionalFriendly;
+    if (id === 'formal') return cayoCopy.toneFormal;
+    if (id === 'warm') return cayoCopy.toneWarm;
+    if (id === 'concise') return cayoCopy.toneConcise;
+    return fallback;
+  };
+  const safeErr = (err?: string | null, fallback?: string) =>
+    err
+      ? normalizeUserFacingError(err, { language: appLanguage }).message
+      : (fallback ?? cayoCopy.actionUnavailable);
   const [activeTab, setActiveTab] = useState<CayoAiTabId>(initialTab);
   const [feedbackBanner, setFeedbackBanner] = useState<{
     tone: 'ok' | 'err';
@@ -163,9 +180,9 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
     const res = await cayoAi.toggleGlobalActive(next);
     setBusyKey(null);
     if (res.ok) {
-      showBanner('ok', next ? 'Cayo AI est maintenant actif.' : 'Cayo AI est maintenant inactif.');
+      showBanner('ok', next ? cayoCopy.enabledGlobal : cayoCopy.disabledGlobal);
     } else {
-      showBanner('err', res.error ?? 'Impossible de modifier le statut de Cayo AI.');
+      showBanner('err', safeErr(res.error));
     }
   };
 
@@ -184,9 +201,9 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
     });
     setBusyKey(null);
     if (res.ok) {
-      showBanner('ok', 'Configuration de Cayo AI enregistrée.');
+      showBanner('ok', cayoCopy.saved);
     } else {
-      showBanner('err', res.error ?? 'Échec de l’enregistrement.');
+      showBanner('err', safeErr(res.error));
     }
   };
 
@@ -221,10 +238,10 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
       setShowGroupModal(false);
       showBanner(
         'ok',
-        editingGroup ? 'Groupe mis à jour.' : 'Groupe créé.',
+        editingGroup ? cx.groupUpdated : cx.groupCreated,
       );
     } else {
-      showBanner('err', res.error ?? 'Impossible d’enregistrer le groupe.');
+      showBanner('err', safeErr(res.error));
     }
   };
 
@@ -246,9 +263,9 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
     setBusyKey(null);
     if (res.ok) {
       setAssigningGroup(null);
-      showBanner('ok', `Conversations associées à « ${assigningGroup.name} ».`);
+      showBanner('ok', cx.groupAssignedTpl.replace('{name}', assigningGroup.name));
     } else {
-      showBanner('err', res.error ?? 'Impossible d’associer les conversations.');
+      showBanner('err', safeErr(res.error));
     }
   };
 
@@ -293,10 +310,10 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
       setShowKnowledgeModal(false);
       showBanner(
         'ok',
-        editingKnowledge ? 'Information mise à jour.' : 'Information ajoutée à la base.',
+        editingKnowledge ? cx.knowledgeUpdated : cx.knowledgeAdded,
       );
     } else {
-      showBanner('err', res.error ?? 'Impossible d’enregistrer cette information.');
+      showBanner('err', safeErr(res.error));
     }
   };
 
@@ -315,17 +332,17 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
           <button
             type="button"
             onClick={onBack}
-            aria-label="Retour au tableau de bord"
+            aria-label={cayoCopy.closeControls}
             className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F3] text-[#151515] transition-colors hover:bg-[#EAEAE6] dark:bg-[#232321] dark:text-[#FFFFFF] dark:hover:bg-[#2E2E2B]"
           >
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
           <div className="min-w-0">
             <h1 className="truncate font-['Manrope',sans-serif] text-[1.375rem] font-extrabold leading-tight tracking-[-0.025em]">
-              Cayo AI
+              {cayoCopy.controlCenterTitle}
             </h1>
             <p className="truncate text-[0.8125rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-              Assistant intelligent prestataire
+              {cayoCopy.controlCenterSubtitle}
             </p>
           </div>
         </div>
@@ -345,14 +362,14 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
               }`}
               aria-hidden="true"
             />
-            <span>{cayoAi.profile.isActive ? 'Actif' : 'Inactif'}</span>
+            <span>{cayoAi.profile.isActive ? cayoCopy.active : cayoCopy.inactive}</span>
           </span>
 
           <button
             type="button"
             onClick={() => void cayoAi.refresh()}
             disabled={cayoAi.isLoading}
-            aria-label="Actualiser Cayo AI"
+            aria-label={cayoCopy.retry}
             className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-[#5E5E5B] transition-colors hover:bg-[#F5F5F3] hover:text-[#151515] disabled:opacity-50 dark:text-[#B5B5B0] dark:hover:bg-[#252523]"
           >
             <RefreshCw
@@ -365,7 +382,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
 
       {/* Navigation par onglets soulignés — pas de surcharge visuelle */}
       <nav
-        aria-label="Sections Cayo AI"
+        aria-label={cx.sectionsAria}
         className="flex items-center gap-5 overflow-x-auto border-b border-[#ECECE9] pb-px [scrollbar-width:none] dark:border-[#292927]"
       >
         {TABS.map((tab) => {
@@ -414,13 +431,17 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
           <div className="min-w-0 space-y-1">
             <p className="font-semibold">
-              {cayoAi.isRemoteConnected
-                ? 'Certaines ressources backend Cayo AI ne sont pas encore accessibles.'
-                : 'Connexion backend requise pour synchroniser Cayo AI.'}
+              {cayoCopy.historyError}
             </p>
             <p className="text-[0.75rem] opacity-90">
-              {Array.from(new Set(cayoAi.issues.map((i) => i.message)))
-                .slice(0, 3)
+              {Array.from(
+                new Set(
+                  cayoAi.issues.map((i) =>
+                    normalizeUserFacingError(i.message, { language: appLanguage }).message,
+                  ),
+                ),
+              )
+                .slice(0, 2)
                 .join(' · ')}
             </p>
           </div>
@@ -440,7 +461,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
           <button
             type="button"
             onClick={() => setFeedbackBanner(null)}
-            aria-label="Fermer le message"
+            aria-label={cx.dismissMessage}
             className="cursor-pointer rounded-full p-1 opacity-75 hover:opacity-100"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -457,19 +478,17 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
             <div className="flex items-center justify-between gap-4 border-b border-[#ECECE9] pb-6 dark:border-[#292927]">
               <div className="min-w-0">
                 <h2 className="font-['Manrope',sans-serif] text-[1.0625rem] font-bold tracking-[-0.015em]">
-                  Activation de {cayoAi.profile.agent_name || 'Cayo AI'}
+                  {cayoAi.profile.agent_name || 'Cayo AI'}
                 </h2>
                 <p className="mt-1 text-[0.875rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                  {cayoAi.profile.isActive
-                    ? 'L’assistant répond uniquement dans les conversations autorisées.'
-                    : 'En pause : aucune réponse automatique n’est envoyée.'}
+                  {cayoAi.profile.isActive ? cayoCopy.enabledGlobal : cayoCopy.disabledGlobal}
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={cayoAi.profile.isActive}
-                aria-label="Activer ou désactiver Cayo AI"
+                aria-label={cayoCopy.controlCenterTitle}
                 data-testid="cayo-ai-global-toggle"
                 disabled={busyKey === 'global-toggle'}
                 onClick={() => void handleToggleGlobal()}
@@ -493,7 +512,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                     htmlFor="cayo-name"
                     className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
                   >
-                    Nom de l’assistant
+                    {cayoCopy.agentNameLabel}
                   </label>
                   <input
                     id="cayo-name"
@@ -511,7 +530,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                     htmlFor="cayo-language"
                     className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
                   >
-                    Langue principale
+                    {cayoCopy.languageLabel}
                   </label>
                   <select
                     id="cayo-language"
@@ -523,7 +542,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                   >
                     {CAYO_AI_LANGUAGES.map((lang) => (
                       <option key={lang.id} value={lang.id}>
-                        {lang.label}
+                        {lang.id === 'customer_language' ? cayoCopy.langCustomer : lang.label}
                       </option>
                     ))}
                   </select>
@@ -532,7 +551,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
 
               <div className="space-y-2">
                 <span className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-                  Ton des réponses
+                  {cayoCopy.toneLabel}
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {CAYO_AI_TONES.map((option) => {
@@ -548,7 +567,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                             : 'border-[#E6E6E2] bg-[#FFFFFF] text-[#4A4A47] hover:border-[#FF7A00] dark:border-[#32322F] dark:bg-[#1C1C1B] dark:text-[#C8C8C4]'
                         }`}
                       >
-                        {option.label}
+                        {getToneLabel(option.id, option.label)}
                       </button>
                     );
                   })}
@@ -560,14 +579,14 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                   htmlFor="cayo-instructions"
                   className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
                 >
-                  Instructions personnalisées
+                  {cayoCopy.instructionsLabel}
                 </label>
                 <textarea
                   id="cayo-instructions"
                   rows={4}
                   value={customInstructions}
                   onChange={(e) => setCustomInstructions(e.target.value)}
-                  placeholder="Expliquez comment l’assistant doit présenter vos services, quelles informations demander au client et ce qu’il ne doit jamais promettre…"
+                  placeholder={cayoCopy.instructionsLabel}
                   className="w-full resize-y rounded-2xl border border-[#E6E6E2] bg-[#FAFAFA] px-3.5 py-3 text-[0.875rem] leading-relaxed focus:border-[#FF7A00] focus:outline-none dark:border-[#32322F] dark:bg-[#1E1E1C]"
                 />
               </div>
@@ -578,14 +597,14 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                     htmlFor="cayo-welcome"
                     className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
                   >
-                    Message d’accueil
+                    {cayoCopy.greetingLabel}
                   </label>
                   <textarea
                     id="cayo-welcome"
                     rows={3}
                     value={welcomeMessage}
                     onChange={(e) => setWelcomeMessage(e.target.value)}
-                    placeholder="Bonjour ! Je suis l’assistant de… Comment puis-je vous aider ?"
+                    placeholder={cayoCopy.greetingLabel}
                     className="w-full resize-none rounded-2xl border border-[#E6E6E2] bg-[#FAFAFA] px-3.5 py-2.5 text-[0.875rem] leading-relaxed focus:border-[#FF7A00] focus:outline-none dark:border-[#32322F] dark:bg-[#1E1E1C]"
                   />
                 </div>
@@ -595,14 +614,14 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                     htmlFor="cayo-handoff"
                     className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
                   >
-                    Message de transfert vers vous
+                    {cayoCopy.handoffLabel}
                   </label>
                   <textarea
                     id="cayo-handoff"
                     rows={3}
                     value={handoffMessage}
                     onChange={(e) => setHandoffMessage(e.target.value)}
-                    placeholder="Je transmets votre demande directement au prestataire qui vous répondra rapidement."
+                    placeholder={cayoCopy.handoffLabel}
                     className="w-full resize-none rounded-2xl border border-[#E6E6E2] bg-[#FAFAFA] px-3.5 py-2.5 text-[0.875rem] leading-relaxed focus:border-[#FF7A00] focus:outline-none dark:border-[#32322F] dark:bg-[#1E1E1C]"
                   />
                 </div>
@@ -611,15 +630,15 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <span className="text-[0.75rem] text-[#7A7A76] dark:text-[#969692]">
                   {cayoAi.profile.updatedAt
-                    ? `Dernière mise à jour : ${new Date(cayoAi.profile.updatedAt).toLocaleDateString('fr-FR')}`
-                    : 'Non encore synchronisé'}
+                    ? formatDate(cayoAi.profile.updatedAt)
+                    : cayoCopy.inactive}
                 </span>
                 <button
                   type="submit"
                   disabled={busyKey === 'save-profile'}
                   className="inline-flex min-h-[46px] cursor-pointer items-center justify-center rounded-full bg-[#FF7A00] px-6 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E86E00] disabled:opacity-60"
                 >
-                  {busyKey === 'save-profile' ? 'Enregistrement…' : 'Enregistrer la configuration'}
+                  {busyKey === 'save-profile' ? cayoCopy.saving : cayoCopy.saveProfile}
                 </button>
               </div>
             </form>
@@ -633,19 +652,15 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
             <div className="flex items-center justify-between gap-4 border-b border-[#ECECE9] pb-5 dark:border-[#292927]">
               <div className="min-w-0">
                 <h2 className="font-['Manrope',sans-serif] text-[1rem] font-bold">
-                  Nouvelles conversations
+                  {cayoCopy.defaultNewConvsTitle}
                 </h2>
                 <p className="mt-0.5 text-[0.8125rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                  Activer automatiquement Cayo AI pour chaque nouvelle discussion entrante.
+                  {cayoCopy.defaultNewConvsDesc}
                 </p>
                 {cayoAi.settings.default_new_conversations &&
                 cayoAi.settings.default_new_conversations_since ? (
                   <p className="mt-1 text-[0.75rem] text-[#7A7A76] dark:text-[#969692]">
-                    Actif depuis le{' '}
-                    {new Date(cayoAi.settings.default_new_conversations_since).toLocaleDateString(
-                      'fr-FR',
-                    )}
-                    .
+                    {formatDate(cayoAi.settings.default_new_conversations_since)}
                   </p>
                 ) : null}
               </div>
@@ -653,7 +668,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                 type="button"
                 role="switch"
                 aria-checked={cayoAi.settings.default_new_conversations}
-                aria-label="Activer par défaut pour les nouvelles conversations"
+                aria-label={cayoCopy.defaultNewConvsTitle}
                 data-testid="cayo-ai-default-new-toggle"
                 onClick={() => {
                   const next = !cayoAi.settings.default_new_conversations;
@@ -662,9 +677,9 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                       res.ok ? 'ok' : 'err',
                       res.ok
                         ? next
-                          ? 'Activation automatique activée pour les nouvelles conversations.'
-                          : 'Activation automatique désactivée.'
-                        : res.error ?? 'Échec de mise à jour.',
+                          ? cayoCopy.enabledGlobal
+                          : cayoCopy.disabledGlobal
+                        : safeErr(res.error),
                     );
                   });
                 }}
@@ -687,10 +702,10 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="font-['Manrope',sans-serif] text-[1rem] font-bold">
-                    Groupes de conversations
+                    {cx.groupsTitle}
                   </h2>
                   <p className="text-[0.8125rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                    Activez ou désactivez Cayo AI sur plusieurs discussions en une fois.
+                    {cx.groupsSubtitle}
                   </p>
                 </div>
                 <button
@@ -700,13 +715,13 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                   className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#151515] px-4 text-[0.8125rem] font-semibold text-[#FFFFFF] transition-colors hover:bg-[#2A2A28] dark:bg-[#FF7A00] dark:hover:bg-[#E86E00]"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Nouveau</span>
+                  <span>{cx.newBtn}</span>
                 </button>
               </div>
 
               {cayoAi.groups.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-[#DFDFDA] px-4 py-6 text-center text-[0.875rem] text-[#6E6E6A] dark:border-[#32322F] dark:text-[#A3A3A0]">
-                  Aucun groupe créé. Créez un groupe (ex. « Clients prioritaires ») pour piloter vos discussions.
+                  {cx.noGroupsYet}
                 </div>
               ) : (
                 <ul className="divide-y divide-[#ECECE9] border-t border-b border-[#ECECE9] dark:divide-[#292927] dark:border-[#292927]">
@@ -724,8 +739,8 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                             {group.name}
                           </p>
                           <p className="text-[0.75rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                            {count} {count <= 1 ? 'conversation' : 'conversations'} ·{' '}
-                            {group.isEnabled ? 'Cayo AI activé' : 'Cayo AI désactivé'}
+                            {count} {count <= 1 ? cx.convSingular : cx.convPlural} ·{' '}
+                            {group.isEnabled ? cx.groupAiOn : cx.groupAiOff}
                           </p>
                         </div>
 
@@ -736,20 +751,20 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                             className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full bg-[#F5F5F3] px-3 text-[0.75rem] font-semibold text-[#151515] hover:bg-[#EAEAE6] dark:bg-[#242422] dark:text-[#FFFFFF]"
                           >
                             <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Discussions</span>
+                            <span>{cx.discussionsBtn}</span>
                           </button>
 
                           <button
                             type="button"
                             role="switch"
                             aria-checked={group.isEnabled}
-                            aria-label={`Activer Cayo AI pour le groupe ${group.name}`}
+                            aria-label={cx.toggleGroupAria.replace('{name}', group.name)}
                             onClick={() =>
                               void cayoAi
                                 .updateGroup(group.id, { isEnabled: !group.isEnabled })
                                 .then((res) => {
                                   if (!res.ok) {
-                                    showBanner('err', res.error ?? 'Échec de mise à jour.');
+                                    showBanner('err', safeErr(res.error));
                                   }
                                 })
                             }
@@ -769,7 +784,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                           <button
                             type="button"
                             onClick={() => openRenameGroupModal(group)}
-                            aria-label={`Renommer ${group.name}`}
+                            aria-label={cx.renameAria.replace('{name}', group.name)}
                             className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#6E6E6A] hover:bg-[#F5F5F3] hover:text-[#151515] dark:hover:bg-[#262624]"
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -781,11 +796,11 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                               void cayoAi.deleteGroup(group.id).then((res) => {
                                 showBanner(
                                   res.ok ? 'ok' : 'err',
-                                  res.ok ? 'Groupe supprimé.' : res.error ?? 'Suppression impossible.',
+                                  res.ok ? cx.groupDeleted : safeErr(res.error),
                                 );
                               })
                             }
-                            aria-label={`Supprimer ${group.name}`}
+                            aria-label={cx.deleteAria.replace('{name}', group.name)}
                             className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#6E6E6A] hover:bg-[#FDECEC] hover:text-[#B42318] dark:hover:bg-[#2F1A1A]"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -802,16 +817,16 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
             <section className="space-y-3">
               <div>
                 <h2 className="font-['Manrope',sans-serif] text-[1rem] font-bold">
-                  Discussions individuelles
+                  {cx.individualTitle}
                 </h2>
                 <p className="text-[0.8125rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                  Priorité : transfert / reprise manuelle → exclusion individuelle → réglage conversation → groupe → défaut nouvelles conversations.
+                  {cx.individualPriority}
                 </p>
               </div>
 
               {conversations.length === 0 ? (
                 <p className="py-6 text-center text-[0.875rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                  Aucune conversation active pour le moment.
+                  {cx.noActiveConversations}
                 </p>
               ) : (
                 <ul className="divide-y divide-[#ECECE9] border-t border-b border-[#ECECE9] dark:divide-[#292927] dark:border-[#292927]">
@@ -882,20 +897,20 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                                 .setConversationMode(conv.id, nextMode)
                                 .then((res) => {
                                   if (!res.ok) {
-                                    showBanner('err', res.error ?? 'Action impossible.');
+                                    showBanner('err', safeErr(res.error));
                                   } else {
                                     showBanner(
                                       'ok',
                                       nextMode === 'enabled'
-                                        ? 'Cayo AI activé pour cette discussion.'
-                                        : 'Cayo AI désactivé pour cette discussion.',
+                                        ? cayoCopy.enabledToast
+                                        : cayoCopy.disabledToast,
                                     );
                                   }
                                 })
                             }
                             className="min-h-[34px] cursor-pointer rounded-full border border-[#E6E6E2] px-3 text-[0.75rem] font-semibold hover:border-[#FF7A00] hover:text-[#FF7A00] dark:border-[#32322F]"
                           >
-                            {isIndividuallyEnabled ? 'Désactiver' : 'Activer'}
+                            {isIndividuallyEnabled ? cx.disableBtn : cx.enableBtn}
                           </button>
                           <button
                             type="button"
@@ -904,7 +919,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                                 .setConversationExcluded(conv.id, !st.excludedFromGroup)
                                 .then((res) => {
                                   if (!res.ok) {
-                                    showBanner('err', res.error ?? 'Action impossible.');
+                                    showBanner('err', safeErr(res.error));
                                   }
                                 })
                             }
@@ -914,7 +929,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                                 : 'bg-[#F5F5F3] text-[#4A4A47] dark:bg-[#242422] dark:text-[#C8C8C4]'
                             }`}
                           >
-                            {st.excludedFromGroup ? 'Exclue' : 'Exclure'}
+                            {st.excludedFromGroup ? cx.excludedBtn : cx.excludeBtn}
                           </button>
                         </div>
                       </li>
@@ -932,10 +947,10 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-['Manrope',sans-serif] text-[1.0625rem] font-bold">
-                  Base de connaissances
+                  {cx.knowledgeTitle}
                 </h2>
                 <p className="text-[0.8125rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                  Informations fiables utilisées par Cayo AI pour répondre à vos clients.
+                  {cx.knowledgeSubtitle}
                 </p>
               </div>
               <button
@@ -945,7 +960,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                 className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-4 text-[0.8125rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Ajouter</span>
+                <span>{cayoCopy.add}</span>
               </button>
             </div>
 
@@ -960,7 +975,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                     : 'bg-[#F5F5F3] text-[#4A4A47] dark:bg-[#242422] dark:text-[#C8C8C4]'
                 }`}
               >
-                Tout ({cayoAi.knowledge.length})
+                {cx.allCountTpl.replace('{count}', String(cayoAi.knowledge.length))}
               </button>
               {CAYO_AI_KNOWLEDGE_CATEGORIES.map((cat) => (
                 <button
@@ -982,14 +997,14 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
             <div className="flex items-start gap-2.5 rounded-2xl bg-[#F7F7F5] px-4 py-3 text-[0.8125rem] text-[#5E5E5B] dark:bg-[#20201E] dark:text-[#B8B8B3]">
               <FileUp className="mt-0.5 h-4 w-4 shrink-0 text-[#7A7A76]" aria-hidden="true" />
               <p>
-                L’import de fichiers PDF et l’extraction automatique d’images ne sont pas encore disponibles côté serveur. Saisissez vos informations manuellement ci-dessus.
+                {cx.manualImportNote}
               </p>
             </div>
 
             {filteredKnowledge.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#DFDFDA] px-4 py-10 text-center text-[0.875rem] text-[#6E6E6A] dark:border-[#32322F] dark:text-[#A3A3A0]">
                 <BookOpen className="mx-auto mb-2 h-6 w-6 opacity-60" aria-hidden="true" />
-                <p>Aucune entrée dans cette catégorie.</p>
+                <p>{cx.noKnowledgeInCategory}</p>
               </div>
             ) : (
               <ul className="divide-y divide-[#ECECE9] border-t border-b border-[#ECECE9] dark:divide-[#292927] dark:border-[#292927]">
@@ -1005,7 +1020,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                             </span>
                             {!item.isActive ? (
                               <span className="text-[0.6875rem] font-medium text-[#7A7A76]">
-                                · Désactivée
+                                {cx.deactivatedTag}
                               </span>
                             ) : null}
                           </div>
@@ -1020,7 +1035,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                           <button
                             type="button"
                             onClick={() => openEditKnowledge(item)}
-                            aria-label={`Modifier ${item.title}`}
+                            aria-label={`${cayoCopy.edit} ${item.title}`}
                             className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#6E6E6A] hover:bg-[#F5F5F3] hover:text-[#151515] dark:hover:bg-[#262624]"
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1031,11 +1046,11 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                               void cayoAi.deleteKnowledge(item.id).then((res) => {
                                 showBanner(
                                   res.ok ? 'ok' : 'err',
-                                  res.ok ? 'Information supprimée.' : res.error ?? 'Suppression impossible.',
+                                  res.ok ? cx.knowledgeDeleted : safeErr(res.error),
                                 );
                               })
                             }
-                            aria-label={`Supprimer ${item.title}`}
+                            aria-label={cx.deleteAria.replace('{name}', item.title)}
                             className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#6E6E6A] hover:bg-[#FDECEC] hover:text-[#B42318] dark:hover:bg-[#2F1A1A]"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1055,10 +1070,10 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
           <div className="space-y-6">
             <div>
               <h2 className="font-['Manrope',sans-serif] text-[1.0625rem] font-bold">
-                Interventions humaines requises
+                {cx.handoffsTitle}
               </h2>
               <p className="mt-1 text-[0.875rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                Cayo AI vous transfère automatiquement les discussions sensibles afin que vous gardiez le contrôle.
+                {cx.handoffsSubtitle}
               </p>
             </div>
 
@@ -1076,7 +1091,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
             {cayoAi.handoffConversations.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#DFDFDA] px-4 py-10 text-center text-[0.875rem] text-[#6E6E6A] dark:border-[#32322F] dark:text-[#A3A3A0]">
                 <Hand className="mx-auto mb-2 h-6 w-6 opacity-60" aria-hidden="true" />
-                <p>Aucune conversation n’attend actuellement votre intervention.</p>
+                <p>{cx.noHandoffs}</p>
               </div>
             ) : (
               <ul className="divide-y divide-[#ECECE9] border-t border-b border-[#ECECE9] dark:divide-[#292927] dark:border-[#292927]">
@@ -1094,7 +1109,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                             aria-hidden="true"
                           />
                           <p className="truncate font-['Manrope',sans-serif] text-[0.9375rem] font-bold">
-                            {conv?.participantName ?? `Conversation ${item.conversationId.slice(0, 8)}`}
+                            {conv?.participantName ?? cx.conversationFallbackTpl.replace('{id}', item.conversationId.slice(0, 8))}
                           </p>
                           <span className="rounded-full bg-[#FFF4EB] px-2.5 py-0.5 text-[0.6875rem] font-semibold text-[#D96500] dark:bg-[#2A1E13] dark:text-[#FFA24C]">
                             {getHandoffReasonLabel(item.handoffReason)}
@@ -1113,7 +1128,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                           onClick={() => onOpenConversation(item.conversationId)}
                           className="min-h-[38px] cursor-pointer rounded-full bg-[#151515] px-4 text-[0.8125rem] font-semibold text-[#FFFFFF] hover:bg-[#2A2A28] dark:bg-[#FF7A00]"
                         >
-                          Ouvrir
+                          {cx.openBtn}
                         </button>
                         <button
                           type="button"
@@ -1123,13 +1138,13 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                               .then((res) => {
                                 showBanner(
                                   res.ok ? 'ok' : 'err',
-                                  res.ok ? 'Transfert marqué comme traité.' : res.error ?? 'Action impossible.',
+                                  res.ok ? cx.handoffResolved : safeErr(res.error),
                                 );
                               })
                           }
                           className="min-h-[38px] cursor-pointer rounded-full border border-[#E6E6E2] px-3.5 text-[0.8125rem] font-semibold text-[#4A4A47] hover:border-[#FF7A00] dark:border-[#32322F] dark:text-[#C8C8C4]"
                         >
-                          Clôturer
+                          {cx.resolveBtn}
                         </button>
                       </div>
                     </li>
@@ -1140,22 +1155,22 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
           </div>
         ) : null}
 
-        {/* 5. ÉVALUATIONS (`public.cayo_ai_feedback`) */}
+        {/* 5. ÉVALUATIONS */}
         {activeTab === 'feedback' ? (
           <div className="space-y-8">
             <section className="space-y-3">
               <div>
                 <h2 className="font-['Manrope',sans-serif] text-[1.0625rem] font-bold">
-                  Réponses récentes à évaluer
+                  {cx.feedbackSectionTitle}
                 </h2>
                 <p className="text-[0.8125rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                  Notez les réponses générées par Cayo AI et proposez une correction si nécessaire.
+                  {cx.feedbackSectionSubtitle}
                 </p>
               </div>
 
               {cayoAi.runs.filter((r) => Boolean(r.responseText)).length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-[#DFDFDA] px-4 py-8 text-center text-[0.875rem] text-[#6E6E6A] dark:border-[#32322F] dark:text-[#A3A3A0]">
-                  Aucune réponse générée enregistrée dans <code>public.cayo_ai_runs</code>.
+                  {cx.noGeneratedReplies}
                 </div>
               ) : (
                 <ul className="divide-y divide-[#ECECE9] border-t border-b border-[#ECECE9] dark:divide-[#292927] dark:border-[#292927]">
@@ -1174,13 +1189,13 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-[0.75rem] text-[#7A7A76]">
                               {run.createdAt
-                                ? new Date(run.createdAt).toLocaleString('fr-FR')
-                                : 'Exécution récente'}
+                                ? formatDate(run.createdAt)
+                                : cx.recentRun}
                             </span>
                             <div className="flex items-center gap-2">
                               {existingFb ? (
                                 <span className="text-[0.75rem] font-semibold text-[#D96500]">
-                                  {existingFb.rating === 'helpful' ? 'Évaluée : utile' : 'Évaluée : à corriger'}
+                                  {existingFb.rating === 'helpful' ? cx.ratedHelpful : cx.ratedNeedsFix}
                                 </span>
                               ) : null}
                               <button
@@ -1197,7 +1212,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                                 className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[#F5F5F3] px-3 text-[0.75rem] font-semibold text-[#151515] hover:bg-[#FFF4EB] hover:text-[#D96500] dark:bg-[#242422] dark:text-[#FFFFFF]"
                               >
                                 <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Utile</span>
+                                <span>{cayoCopy.feedbackHelpful}</span>
                               </button>
                               <button
                                 type="button"
@@ -1213,7 +1228,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                                 className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[#F5F5F3] px-3 text-[0.75rem] font-semibold text-[#151515] hover:bg-[#151515] hover:text-[#FFFFFF] dark:bg-[#242422] dark:text-[#FFFFFF]"
                               >
                                 <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Corriger</span>
+                                <span>{cx.correctBtn}</span>
                               </button>
                             </div>
                           </div>
@@ -1227,24 +1242,24 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
             {cayoAi.feedback.length > 0 ? (
               <section className="space-y-3">
                 <h3 className="font-['Manrope',sans-serif] text-[0.9375rem] font-bold">
-                  Historique de vos retours ({cayoAi.feedback.length})
+                  {cx.feedbackHistoryTitleTpl.replace('{count}', String(cayoAi.feedback.length))}
                 </h3>
                 <ul className="divide-y divide-[#ECECE9] border-t border-b border-[#ECECE9] dark:divide-[#292927] dark:border-[#292927]">
                   {cayoAi.feedback.map((fb) => (
                     <li key={fb.id} className="space-y-1 py-3.5 text-[0.875rem]">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-[#D96500] dark:text-[#FFA24C]">
-                          {fb.rating === 'helpful' ? 'Utile' : 'Non utile'}
+                          {fb.rating === 'helpful' ? cayoCopy.feedbackHelpful : cayoCopy.feedbackNotHelpful}
                         </span>
                         <span className="text-[0.75rem] text-[#7A7A76]">
                           {fb.createdAt
-                            ? new Date(fb.createdAt).toLocaleDateString('fr-FR')
+                            ? formatDate(fb.createdAt)
                             : ''}
                         </span>
                       </div>
                       {fb.correctedResponse ? (
                         <p className="text-[#151515] dark:text-[#FFFFFF]">
-                          Correction : {fb.correctedResponse}
+                          {cx.correctionPrefix} {fb.correctedResponse}
                         </p>
                       ) : null}
                       {fb.explanation ? (
@@ -1260,15 +1275,15 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
           </div>
         ) : null}
 
-        {/* 6. STATISTIQUES (`public.cayo_ai_runs`) */}
+        {/* 6. STATISTIQUES */}
         {activeTab === 'stats' ? (
           <div className="space-y-6">
             <div>
               <h2 className="font-['Manrope',sans-serif] text-[1.0625rem] font-bold">
-                Suivi des exécutions
+                {cx.statsTitle}
               </h2>
               <p className="mt-1 text-[0.8125rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                Données réelles issues de <code>public.cayo_ai_runs</code> et <code>public.cayo_ai_feedback</code>.
+                {cx.statsSubtitle}
               </p>
             </div>
 
@@ -1279,10 +1294,10 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
               >
                 <BarChart3 className="mx-auto mb-2 h-6 w-6 opacity-60" aria-hidden="true" />
                 <p className="font-medium text-[#151515] dark:text-[#FFFFFF]">
-                  Aucune statistique disponible pour le moment
+                  {cx.statsEmptyTitle}
                 </p>
                 <p className="mt-1 text-[0.8125rem]">
-                  Les compteurs s’afficheront automatiquement dès que des exécutions Cayo AI seront enregistrées.
+                  {cx.statsEmptyDesc}
                 </p>
               </div>
             ) : (
@@ -1291,11 +1306,11 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                 className="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-b border-[#ECECE9] py-5 sm:grid-cols-3 dark:border-[#292927]"
               >
                 {[
-                  { label: 'Réponses générées', value: cayoAi.stats.responsesGenerated },
-                  { label: 'Conversations suivies', value: cayoAi.stats.conversationsHandled },
-                  { label: 'Transferts prestataire', value: cayoAi.stats.handoffsToProvider },
-                  { label: 'Réponses évaluées', value: cayoAi.stats.responsesEvaluated },
-                  { label: 'Échecs de traitement', value: cayoAi.stats.processingFailures },
+                  { label: cx.statsGenerated, value: cayoAi.stats.responsesGenerated },
+                  { label: cx.statsHandled, value: cayoAi.stats.conversationsHandled },
+                  { label: cx.statsHandoffs, value: cayoAi.stats.handoffsToProvider },
+                  { label: cx.statsEvaluated, value: cayoAi.stats.responsesEvaluated },
+                  { label: cx.statsFailures, value: cayoAi.stats.processingFailures },
                 ].map((metric) => (
                   <div key={metric.label}>
                     <p className="text-[0.75rem] font-medium text-[#6E6E6A] dark:text-[#A3A3A0]">
@@ -1316,10 +1331,10 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
           <div className="space-y-6">
             <div>
               <h2 className="font-['Manrope',sans-serif] text-[1.0625rem] font-bold">
-                Évolutions prévues
+                {cx.roadmapTitle}
               </h2>
               <p className="mt-1 text-[0.8125rem] text-[#6E6E6A] dark:text-[#A3A3A0]">
-                Ces modules sont préparés dans l’interface et seront activés dès que leur backend sera disponible.
+                {cx.roadmapSubtitle}
               </p>
             </div>
 
@@ -1355,7 +1370,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                     </div>
                   </div>
                   <span className="shrink-0 rounded-full bg-[#F5F5F3] px-2.5 py-1 text-[0.6875rem] font-semibold text-[#6E6E6A] dark:bg-[#242422] dark:text-[#A3A3A0]">
-                    Bientôt
+                    {cx.comingSoon}
                   </span>
                 </li>
               ))}
@@ -1380,12 +1395,12 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
             <div className="flex items-center justify-between">
               <h3 className="flex items-center gap-2 font-['Manrope',sans-serif] text-[1.0625rem] font-extrabold">
                 <FolderPlus className="h-4 w-4 text-[#FF7A00]" aria-hidden="true" />
-                <span>{editingGroup ? 'Modifier le groupe' : 'Nouveau groupe'}</span>
+                <span>{editingGroup ? cx.editGroupTitle : cx.newGroupTitle}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setShowGroupModal(false)}
-                aria-label="Fermer"
+                aria-label={cayoCopy.close}
                 className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F3] dark:bg-[#2A2A27]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -1394,20 +1409,20 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
 
             <div className="space-y-1.5">
               <label htmlFor="cayo-group-name" className="block text-[0.8125rem] font-semibold">
-                Nom du groupe
+                {cx.groupNameLabel}
               </label>
               <input
                 id="cayo-group-name"
                 type="text"
                 value={groupNameDraft}
                 onChange={(e) => setGroupNameDraft(e.target.value)}
-                placeholder="Ex. Clients prioritaires"
+                placeholder={cx.groupNamePlaceholder}
                 className="min-h-[46px] w-full rounded-2xl border border-[#E6E6E2] bg-[#FAFAFA] px-3.5 text-[0.9375rem] focus:border-[#FF7A00] focus:outline-none dark:border-[#32322F] dark:bg-[#232321]"
               />
             </div>
 
             <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 text-[0.875rem] font-medium">
-              <span>Activer Cayo AI pour ce groupe</span>
+              <span>{cayoCopy.enableHere}</span>
               <input
                 type="checkbox"
                 checked={groupEnabledDraft}
@@ -1422,14 +1437,14 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                 onClick={() => setShowGroupModal(false)}
                 className="min-h-[42px] cursor-pointer rounded-full px-4 text-[0.875rem] font-semibold text-[#5E5E5B]"
               >
-                Annuler
+                {cayoCopy.cancel}
               </button>
               <button
                 type="submit"
                 disabled={busyKey === 'save-group'}
                 className="min-h-[42px] cursor-pointer rounded-full bg-[#FF7A00] px-5 text-[0.875rem] font-bold text-[#FFFFFF] hover:bg-[#E86E00]"
               >
-                {busyKey === 'save-group' ? 'Enregistrement…' : 'Enregistrer'}
+                {busyKey === 'save-group' ? cayoCopy.saving : cayoCopy.save}
               </button>
             </div>
           </form>
@@ -1450,12 +1465,12 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
           >
             <div className="mb-3 flex items-center justify-between">
               <h3 className="font-['Manrope',sans-serif] text-[1.0625rem] font-extrabold">
-                Associer à « {assigningGroup.name} »
+                {cx.assignToGroupTpl.replace('{name}', assigningGroup.name)}
               </h3>
               <button
                 type="button"
                 onClick={() => setAssigningGroup(null)}
-                aria-label="Fermer"
+                aria-label={cayoCopy.close}
                 className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F3] dark:bg-[#2A2A27]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -1464,7 +1479,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
 
             {conversations.length === 0 ? (
               <p className="py-6 text-center text-[0.875rem] text-[#6E6E6A]">
-                Aucune conversation disponible.
+                {cx.noAvailableConversations}
               </p>
             ) : (
               <ul className="flex-1 divide-y divide-[#ECECE9] overflow-y-auto dark:divide-[#292927]">
@@ -1488,7 +1503,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                             {conv.participantName}
                           </span>
                           <span className="block truncate text-[0.75rem] text-[#6E6E6A]">
-                            {conv.lastMessage || 'Aucun message'}
+                            {conv.lastMessage || cx.noMessageYet}
                           </span>
                         </span>
                         <span
@@ -1513,7 +1528,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                 onClick={() => setAssigningGroup(null)}
                 className="min-h-[42px] cursor-pointer rounded-full px-4 text-[0.875rem] font-semibold text-[#5E5E5B]"
               >
-                Annuler
+                {cayoCopy.cancel}
               </button>
               <button
                 type="button"
@@ -1521,7 +1536,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                 onClick={() => void handleSaveGroupAssignments()}
                 className="min-h-[42px] cursor-pointer rounded-full bg-[#FF7A00] px-5 text-[0.875rem] font-bold text-[#FFFFFF]"
               >
-                Valider ({selectedConvIdsForGroup.length})
+                {cx.confirmCountTpl.replace('{count}', String(selectedConvIdsForGroup.length))}
               </button>
             </div>
           </div>
@@ -1543,12 +1558,12 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
           >
             <div className="flex items-center justify-between">
               <h3 className="font-['Manrope',sans-serif] text-[1.0625rem] font-extrabold">
-                {editingKnowledge ? 'Modifier l’entrée' : 'Ajouter une connaissance'}
+                {editingKnowledge ? cx.editKnowledgeTitle : cx.addKnowledgeTitle}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowKnowledgeModal(false)}
-                aria-label="Fermer"
+                aria-label={cayoCopy.close}
                 className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F3] dark:bg-[#2A2A27]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -1557,7 +1572,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
 
             <div className="space-y-1.5">
               <label htmlFor="cayo-kn-cat" className="block text-[0.8125rem] font-semibold">
-                Catégorie
+                {cx.categoryLabel}
               </label>
               <select
                 id="cayo-kn-cat"
@@ -1575,7 +1590,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
 
             <div className="space-y-1.5">
               <label htmlFor="cayo-kn-title" className="block text-[0.8125rem] font-semibold">
-                Titre
+                {cx.knowledgeTitleLabel}
               </label>
               <input
                 id="cayo-kn-title"
@@ -1589,7 +1604,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
 
             <div className="space-y-1.5">
               <label htmlFor="cayo-kn-content" className="block text-[0.8125rem] font-semibold">
-                Contenu
+                {cx.knowledgeContentLabel}
               </label>
               <textarea
                 id="cayo-kn-content"
@@ -1602,7 +1617,7 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
             </div>
 
             <label className="flex min-h-[40px] cursor-pointer items-center justify-between text-[0.875rem]">
-              <span>Active dans les réponses</span>
+              <span>{cayoCopy.active}</span>
               <input
                 type="checkbox"
                 checked={knowledgeActive}
@@ -1617,14 +1632,14 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
                 onClick={() => setShowKnowledgeModal(false)}
                 className="min-h-[42px] cursor-pointer rounded-full px-4 text-[0.875rem] font-semibold text-[#5E5E5B]"
               >
-                Annuler
+                {cayoCopy.cancel}
               </button>
               <button
                 type="submit"
                 disabled={busyKey === 'save-knowledge'}
                 className="min-h-[42px] cursor-pointer rounded-full bg-[#FF7A00] px-5 text-[0.875rem] font-bold text-[#FFFFFF]"
               >
-                {busyKey === 'save-knowledge' ? 'Enregistrement…' : 'Enregistrer'}
+                {busyKey === 'save-knowledge' ? cayoCopy.saving : cayoCopy.save}
               </button>
             </div>
           </form>
@@ -1653,8 +1668,10 @@ export const CayoAiControlCenter: React.FC<CayoAiControlCenterProps> = ({
           <span className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
             <span>
-              {handoffCount}{' '}
-              {handoffCount <= 1 ? 'conversation attend' : 'conversations attendent'} votre intervention
+              {(handoffCount <= 1 ? cx.handoffPendingOneTpl : cx.handoffPendingManyTpl).replace(
+                '{count}',
+                String(handoffCount),
+              )}
             </span>
           </span>
           <ChevronRight className="h-4 w-4" aria-hidden="true" />

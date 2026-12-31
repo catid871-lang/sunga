@@ -55,6 +55,35 @@ import {
   frV1Fallback,
 } from './locales/v1ExtraFallback';
 import {
+  kgV1Extra,
+  lnV1Extra,
+  luaV1Extra,
+  swV1Extra,
+} from './locales/v1ExtraRdc';
+import {
+  deV1Extra,
+  elV1Extra,
+  esV1Extra,
+  itV1Extra,
+  nlV1Extra,
+  plV1Extra,
+  ptV1Extra,
+  roV1Extra,
+  ruV1Extra,
+  trV1Extra,
+} from './locales/v1ExtraEurope';
+import {
+  arV1Extra,
+  bnV1Extra,
+  filV1Extra,
+  hiV1Extra,
+  idV1Extra,
+  jaV1Extra,
+  koV1Extra,
+  urV1Extra,
+  zhHansV1Extra,
+} from './locales/v1ExtraAsiaRtl';
+import {
   SungaBaseTranslations,
   SungaExtraDomains,
   SungaTranslations,
@@ -87,30 +116,30 @@ function composeLocale(
 
 export const SUNGA_TRANSLATION_RESOURCES: Record<string, SungaTranslations> = {
   fr: composeLocale(fr, frExt, frV1Fallback, frExtraFallback),
-  ln: composeLocale(ln, lnExt, frV1Fallback, frExtraFallback),
-  kg: composeLocale(kg, kgExt, frV1Fallback, frExtraFallback),
-  sw: composeLocale(sw, swExt, frV1Fallback, frExtraFallback),
-  lua: composeLocale(lua, luaExt, frV1Fallback, frExtraFallback),
+  ln: composeLocale(ln, lnExt, lnV1Extra.v1, lnV1Extra.extra),
+  kg: composeLocale(kg, kgExt, kgV1Extra.v1, kgV1Extra.extra),
+  sw: composeLocale(sw, swExt, swV1Extra.v1, swV1Extra.extra),
+  lua: composeLocale(lua, luaExt, luaV1Extra.v1, luaV1Extra.extra),
   en: composeLocale(en, enExt, enV1Fallback, enExtraFallback),
-  es: composeLocale(es, esExt, enV1Fallback, enExtraFallback),
-  de: composeLocale(de, deExt, enV1Fallback, enExtraFallback),
-  pt: composeLocale(pt, ptExt, enV1Fallback, enExtraFallback),
-  it: composeLocale(it, itExt, enV1Fallback, enExtraFallback),
-  nl: composeLocale(nl, nlExt, enV1Fallback, enExtraFallback),
-  'zh-Hans': composeLocale(zhHans, zhHansExt, enV1Fallback, enExtraFallback),
-  ja: composeLocale(ja, jaExt, enV1Fallback, enExtraFallback),
-  ko: composeLocale(ko, koExt, enV1Fallback, enExtraFallback),
-  hi: composeLocale(hi, hiExt, enV1Fallback, enExtraFallback),
-  bn: composeLocale(bn, bnExt, enV1Fallback, enExtraFallback),
-  ur: composeLocale(ur, urExt, enV1Fallback, enExtraFallback),
-  ar: composeLocale(ar, arExt, enV1Fallback, enExtraFallback),
-  tr: composeLocale(tr, trExt, enV1Fallback, enExtraFallback),
-  ru: composeLocale(ru, ruExt, enV1Fallback, enExtraFallback),
-  id: composeLocale(id, idExt, enV1Fallback, enExtraFallback),
-  fil: composeLocale(fil, filExt, enV1Fallback, enExtraFallback),
-  ro: composeLocale(ro, roExt, enV1Fallback, enExtraFallback),
-  pl: composeLocale(pl, plExt, enV1Fallback, enExtraFallback),
-  el: composeLocale(el, elExt, enV1Fallback, enExtraFallback),
+  es: composeLocale(es, esExt, esV1Extra.v1, esV1Extra.extra),
+  de: composeLocale(de, deExt, deV1Extra.v1, deV1Extra.extra),
+  pt: composeLocale(pt, ptExt, ptV1Extra.v1, ptV1Extra.extra),
+  it: composeLocale(it, itExt, itV1Extra.v1, itV1Extra.extra),
+  nl: composeLocale(nl, nlExt, nlV1Extra.v1, nlV1Extra.extra),
+  'zh-Hans': composeLocale(zhHans, zhHansExt, zhHansV1Extra.v1, zhHansV1Extra.extra),
+  ja: composeLocale(ja, jaExt, jaV1Extra.v1, jaV1Extra.extra),
+  ko: composeLocale(ko, koExt, koV1Extra.v1, koV1Extra.extra),
+  hi: composeLocale(hi, hiExt, hiV1Extra.v1, hiV1Extra.extra),
+  bn: composeLocale(bn, bnExt, bnV1Extra.v1, bnV1Extra.extra),
+  ur: composeLocale(ur, urExt, urV1Extra.v1, urV1Extra.extra),
+  ar: composeLocale(ar, arExt, arV1Extra.v1, arV1Extra.extra),
+  tr: composeLocale(tr, trExt, trV1Extra.v1, trV1Extra.extra),
+  ru: composeLocale(ru, ruExt, ruV1Extra.v1, ruV1Extra.extra),
+  id: composeLocale(id, idExt, idV1Extra.v1, idV1Extra.extra),
+  fil: composeLocale(fil, filExt, filV1Extra.v1, filV1Extra.extra),
+  ro: composeLocale(ro, roExt, roV1Extra.v1, roV1Extra.extra),
+  pl: composeLocale(pl, plExt, plV1Extra.v1, plV1Extra.extra),
+  el: composeLocale(el, elExt, elV1Extra.v1, elV1Extra.extra),
 };
 
 export const SUNGA_I18N_NAMESPACES = [
@@ -329,6 +358,32 @@ export function getSungaTranslations(langCode?: string | null): SungaTranslation
       : normalizeLanguageCode(langCode)
     : activeSungaLanguage;
   return SUNGA_TRANSLATION_RESOURCES[code] ?? SUNGA_TRANSLATION_RESOURCES.fr;
+}
+
+export function hasSungaTranslationKey(
+  key: string,
+  langCode?: string | null,
+): boolean {
+  const resolved = langCode
+    ? SUNGA_TRANSLATION_RESOURCES[langCode]
+      ? langCode
+      : normalizeLanguageCode(langCode)
+    : activeSungaLanguage;
+  const lng = SUNGA_TRANSLATION_RESOURCES[resolved] ? resolved : 'fr';
+  return sungaI18n.exists(key, { lng, fallbackLng: false });
+}
+
+export function translateSungaPlural(
+  singularTemplate: string,
+  pluralTemplate: string,
+  count: number,
+  vars?: Record<string, string | number>,
+): string {
+  const template = Math.abs(count) === 1 ? singularTemplate : pluralTemplate;
+  const merged: Record<string, string | number> = { ...(vars ?? {}), count };
+  return template.replace(/\{\{?(\w+)\}?\}/g, (match, token: string) =>
+    merged[token] !== undefined ? String(merged[token]) : match,
+  );
 }
 
 export function translateSunga(

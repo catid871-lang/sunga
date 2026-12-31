@@ -1,5 +1,7 @@
 import React from 'react';
 import { Bell } from 'lucide-react';
+import { useSungaI18n } from '../i18n';
+import { getNotificationCenterCopy } from '../i18n/locales/pulseNotif25';
 
 export interface NotificationBellButtonProps {
   readonly unreadCount: number;
@@ -16,13 +18,15 @@ export const NotificationBellButton: React.FC<NotificationBellButtonProps> = ({
   className = '',
   testId = 'notifications-bell-btn',
 }) => {
+  const { language } = useSungaI18n();
+  const notifCopy = getNotificationCenterCopy(language);
   const safeCount = Number.isFinite(unreadCount) && unreadCount > 0 ? Math.floor(unreadCount) : 0;
   const badgeText = safeCount > 99 ? '99+' : String(safeCount);
-  const label =
-    ariaLabel ??
-    (safeCount > 0
-      ? `Notifications (${safeCount} non ${safeCount > 1 ? 'lues' : 'lue'})`
-      : 'Notifications');
+  const unreadLabel = (safeCount === 1 ? notifCopy.unreadLabelOne : notifCopy.unreadLabelMany).replace(
+    '{count}',
+    String(safeCount),
+  );
+  const label = ariaLabel ?? (safeCount > 0 ? `${notifCopy.title} (${unreadLabel})` : notifCopy.title);
 
   return (
     <button

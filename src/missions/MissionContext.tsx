@@ -11,7 +11,7 @@ import {
   loadSavedNotificationPreferences,
   NotificationPreferences,
 } from '../utils/settingsPreferences';
-import { localDemoMissionAdapter } from './localMissionAdapter';
+import { supabaseMissionAdapterPlaceholder } from './supabaseMissionAdapter';
 import { MissionRealtimeTransportAdapter } from './missionEvents';
 import { countActionableMissions } from './missionRules';
 import { createMissionApplicationService } from './missionService';
@@ -92,7 +92,7 @@ export const MissionProvider: React.FC<{
   children: React.ReactNode;
 }> = ({
   initialRole = 'client',
-  adapter = localDemoMissionAdapter,
+  adapter = supabaseMissionAdapterPlaceholder,
   realtimeAdapter,
   activeUserId,
   children,
@@ -355,11 +355,9 @@ export const MissionProvider: React.FC<{
   );
 
   const resetDemoMissions = useCallback(async () => {
-    if (!service.resetDemoData) return;
-    const fresh = await service.resetDemoData();
-    setMissions(fresh.missions);
-    setNotifications(fresh.notifications);
-    setToastMessage('Données locales de démonstration réinitialisées.');
+    const next = await service.loadState();
+    setMissions(next.missions);
+    setNotifications(next.notifications);
   }, [service]);
 
   const actionableCountForActiveRole = useMemo(

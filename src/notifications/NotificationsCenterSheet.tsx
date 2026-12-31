@@ -18,16 +18,18 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { formatRelativeNotificationDate } from './notificationService';
 import {
   AppNotification,
-  NOTIFICATION_CATEGORY_LABELS,
   NotificationCategory,
   NotificationNavigationTarget,
   NotificationRole,
   resolveNotificationRoute,
 } from './notificationTypes';
 import type { NotificationsSyncState } from './NotificationsContext';
+import { useSungaI18n } from '../i18n';
+import { getNotificationCenterCopy } from '../i18n/locales/pulseNotif25';
+import { getSystemStateLocalePack } from '../i18n/locales/systemStates25';
+import { normalizeUserFacingError } from '../i18n/errorNormalizer';
 
 export interface NotificationsCenterSheetProps {
   readonly isOpen: boolean;
@@ -89,8 +91,22 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
   usePortal = true,
   variant = 'modal',
 }) => {
+  const { language, formatRelativeTime } = useSungaI18n();
+  const copy = getNotificationCenterCopy(language);
+  const sysPack = getSystemStateLocalePack(language);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const isInline = variant === 'inline';
+
+  const safeErrorMessage = error
+    ? normalizeUserFacingError(error, { language }).message
+    : copy.errorLoadBody;
+  const safeActionErrorMessage = actionError
+    ? normalizeUserFacingError(actionError, { language }).message
+    : null;
+  const unreadAriaLabel = (unreadCount === 1 ? copy.unreadLabelOne : copy.unreadLabelMany).replace(
+    '{count}',
+    String(unreadCount),
+  );
 
   useEffect(() => {
     if (isInline || !isOpen || typeof window === 'undefined') return;
@@ -142,18 +158,19 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
             <button
               type="button"
               onClick={onClose}
-              aria-label="Fermer les notifications"
+              aria-label={copy.close}
               className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#151515] transition-colors hover:bg-[#F5F5F5] sm:hidden dark:text-[#FFFFFF] dark:hover:bg-[#242424]"
             >
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </button>
           ) : null}
           <h2 className="truncate text-[1.25rem] font-extrabold tracking-[-0.02em] text-[#151515] dark:text-[#FFFFFF]">
-            Notifications
+            {copy.title}
           </h2>
           {unreadCount > 0 ? (
             <span
               data-testid="notifications-header-count"
+              aria-label={unreadAriaLabel}
               className="inline-flex min-w-[20px] h-[20px] shrink-0 items-center justify-center rounded-full bg-[#FF7A00] px-1.5 text-[11px] font-bold tabular-nums text-[#FFFFFF]"
             >
               {unreadCount > 99 ? '99+' : unreadCount}
@@ -175,14 +192,14 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
               ) : (
                 <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span>Tout lire</span>
+              <span>{isMarkingAll ? copy.markingAll : copy.markAllRead}</span>
             </button>
           ) : null}
           {!isInline ? (
             <button
               type="button"
               onClick={onClose}
-              aria-label="Fermer"
+              aria-label={copy.close}
               className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[#6E6E6E] transition-colors hover:bg-[#F5F5F5] hover:text-[#151515] sm:inline-flex dark:text-[#A3A3A3] dark:hover:bg-[#242424] dark:hover:text-[#FFFFFF]"
             >
               <X className="h-5 w-5" aria-hidden="true" />
@@ -191,13 +208,13 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
         </div>
       </header>
 
-        {/* Erreur d'action (ex: échec mise à jour read_at) */}
-        {actionError ? (
+        {/* Erreur d'action (normalisée et localisée) */}
+        {safeActionErrorMessage ? (
           <div
             role="alert"
             className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#F1B8BE] bg-[#FCEBEC] px-3 py-2 text-[0.8125rem] text-[#842029]"
           >
-            <span className="min-w-0 flex-1">{actionError}</span>
+            <span className="min-w-0 flex-1">{safeActionErrorMessage}</span>
             {onDismissActionError ? (
               <button
                 type="button"
@@ -219,7 +236,7 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
             >
               <Loader2 className="h-6 w-6 animate-spin text-[#FF7A00]" aria-hidden="true" />
               <p className="mt-3 text-[0.875rem] font-medium text-[#6E6E6E] dark:text-[#A3A3A3]">
-                Chargement des notifications…
+                {copy.loading}
               </p>
             </div>
           ) : syncState === 'unconfigured' ? (
@@ -231,10 +248,10 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
                 <Bell className="h-5 w-5" aria-hidden="true" />
               </div>
               <p className="mt-4 text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                Connexion serveur non configurée
+                {sysPack.schemaErrorSafeTitle}
               </p>
               <p className="mt-1.5 max-w-xs text-[0.8125rem] leading-relaxed text-[#6E6E6E] dark:text-[#A3A3A3]">
-                Connectez votre compte avec la configuration Supabase active pour recevoir vos notifications en temps réel.
+                {sysPack.schemaErrorSafeMessage}
               </p>
             </div>
           ) : syncState === 'error' ? (
@@ -247,10 +264,10 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
                 <AlertCircle className="h-5 w-5" aria-hidden="true" />
               </div>
               <p className="mt-4 text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                Impossible de charger les notifications
+                {copy.errorLoadTitle}
               </p>
               <p className="mt-1.5 max-w-xs text-[0.8125rem] leading-relaxed text-[#6E6E6E] dark:text-[#A3A3A3]">
-                {error || 'Vérifiez votre connexion puis réessayez.'}
+                {safeErrorMessage}
               </p>
               <button
                 type="button"
@@ -258,7 +275,7 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
                 className="mt-4 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FF7A00] px-5 text-[0.8125rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E56D00]"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Réessayer</span>
+                <span>{copy.retry}</span>
               </button>
             </div>
           ) : notifications.length === 0 ? (
@@ -270,10 +287,10 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
                 <Bell className="h-5 w-5" aria-hidden="true" />
               </div>
               <p className="mt-4 text-[0.9375rem] font-bold text-[#151515] dark:text-[#FFFFFF]">
-                Aucune notification pour le moment
+                {copy.emptyTitle}
               </p>
               <p className="mt-1 max-w-xs text-[0.8125rem] text-[#6E6E6E] dark:text-[#A3A3A3]">
-                Vos messages, mises à jour et activités apparaîtront ici dès leur arrivée.
+                {copy.emptyBody}
               </p>
             </div>
           ) : (
@@ -284,8 +301,8 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
               {notifications.map((item) => {
                 const isUnread = !item.readAt;
                 const Icon = getCategoryIcon(item.category);
-                const categoryLabel = NOTIFICATION_CATEGORY_LABELS[item.category];
-                const relativeDate = formatRelativeNotificationDate(item.createdAt);
+                const categoryLabel = copy.categories[item.category];
+                const relativeDate = formatRelativeTime(item.createdAt);
                 const hasTarget = resolveNotificationRoute(item, role) !== null;
 
                 return (
@@ -334,13 +351,13 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
                         ) : null}
 
                         {hasTarget ? (
-                          <span className="sr-only">Ouvrir la section concernée</span>
+                          <span className="sr-only">{copy.title}</span>
                         ) : null}
                       </div>
 
                       {isUnread ? (
                         <span
-                          aria-label="Non lue"
+                          aria-label={unreadAriaLabel}
                           className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-[#FF7A00]"
                         />
                       ) : null}
@@ -357,7 +374,7 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
   if (isInline) {
     return (
       <section
-        aria-label="Centre de notifications"
+        aria-label={copy.title}
         data-testid="notifications-center"
         className="mx-auto w-full max-w-2xl pb-8"
       >
@@ -371,7 +388,7 @@ export const NotificationsCenterSheet: React.FC<NotificationsCenterSheetProps> =
       className="fixed inset-0 z-[80] flex flex-col justify-end bg-[#151515]/45 sm:items-center sm:justify-center sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Centre de notifications"
+      aria-label={copy.title}
       data-testid="notifications-center"
       onClick={onClose}
     >

@@ -9,7 +9,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  DEMO_PROVIDERS,
   DemoProvider,
   UserProfileState,
 } from '../../data/sungaMockData';
@@ -22,7 +21,7 @@ import {
 import { updateUserProfileAvatar } from '../../services/registrationService';
 import { getSupabaseClient, isSupabaseConfigured } from '../../services/supabaseClient';
 import { SupabaseChatClientLike } from '../../chat/supabaseChatAdapter';
-import { getFavoriteProviders, LocalClientReview } from '../../utils/sungaLogic';
+import { LocalClientReview } from '../../utils/sungaLogic';
 
 export interface ClientSocialProfileViewProps {
   profile: UserProfileState;
@@ -278,9 +277,6 @@ export const ClientSocialProfileView: React.FC<ClientSocialProfileViewProps> = (
     : null;
 
   const resolvedFavorites = useMemo(() => {
-    if (!isSupabaseConfigured()) {
-      return getFavoriteProviders(DEMO_PROVIDERS, favoriteProviderIds);
-    }
     return favoriteProviderIds
       .map((id) => remoteFavorites[id] ?? null)
       .filter((p): p is DemoProvider => Boolean(p));

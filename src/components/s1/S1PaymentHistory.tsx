@@ -17,7 +17,7 @@ export const S1PaymentHistory: React.FC<S1PaymentHistoryProps> = ({ transactions
           <div>
             <h3 className="text-[1.125rem] font-bold text-[#151515]">Mes paiements S1</h3>
             <p className="text-[0.8125rem] text-[#6E6E6E]">
-              Historique des transactions et règlements de démonstration
+              Historique de vos transactions et règlements
             </p>
           </div>
         </div>
@@ -26,51 +26,57 @@ export const S1PaymentHistory: React.FC<S1PaymentHistoryProps> = ({ transactions
         </span>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[500px] text-left text-[0.875rem]">
-          <thead>
-            <tr className="border-b border-[#E5E5E5] text-[#6E6E6E]">
-              <th className="pb-2.5 font-bold">Référence</th>
-              <th className="pb-2.5 font-bold">Service concerné</th>
-              <th className="pb-2.5 font-bold">Montant</th>
-              <th className="pb-2.5 font-bold">Date</th>
-              <th className="pb-2.5 font-bold">Statut</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#E5E5E5]">
-            {transactions.map((tx) => (
-              <tr key={tx.id} className="transition-colors hover:bg-[#F6F6F6]/50">
-                <td className="py-3 font-mono text-[0.8125rem] font-bold text-[#151515]">
-                  {tx.reference}
-                </td>
-                <td className="py-3 font-medium text-[#151515]">{tx.serviceName}</td>
-                <td className="py-3 font-bold text-[#FF7A00]">
-                  {tx.amountFc.toLocaleString('fr-FR')} FC
-                </td>
-                <td className="py-3 text-[#6E6E6E]">{tx.dateLabel}</td>
-                <td className="py-3">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[0.75rem] font-bold ${
-                      tx.status === 'successful'
-                        ? 'bg-[#10B981]/10 text-[#047857]'
-                        : tx.status === 'pending'
-                          ? 'bg-[#F59E0B]/10 text-[#B45309]'
-                          : 'bg-[#EF4444]/10 text-[#B91C1C]'
-                    }`}
-                  >
-                    {tx.statusLabel}
-                  </span>
-                </td>
+      {transactions.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#E5E5E5] bg-[#FAFAFA] px-4 py-8 text-center text-[0.875rem] text-[#6E6E6E]">
+          Aucune transaction enregistrée pour le moment.
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[500px] text-left text-[0.875rem]">
+            <thead>
+              <tr className="border-b border-[#E5E5E5] text-[#6E6E6E]">
+                <th className="pb-2.5 font-bold">Référence</th>
+                <th className="pb-2.5 font-bold">Service concerné</th>
+                <th className="pb-2.5 font-bold">Montant</th>
+                <th className="pb-2.5 font-bold">Date</th>
+                <th className="pb-2.5 font-bold">Statut</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-[#E5E5E5]">
+              {transactions.map((tx) => (
+                <tr key={tx.id} className="transition-colors hover:bg-[#F6F6F6]/50">
+                  <td className="py-3 font-mono text-[0.8125rem] font-bold text-[#151515]">
+                    {tx.reference}
+                  </td>
+                  <td className="py-3 font-medium text-[#151515]">{tx.serviceName}</td>
+                  <td className="py-3 font-bold text-[#FF7A00]">
+                    {tx.amountFc.toLocaleString('fr-FR')} FC
+                  </td>
+                  <td className="py-3 text-[#6E6E6E]">{tx.dateLabel}</td>
+                  <td className="py-3">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[0.75rem] font-bold ${
+                        tx.status === 'successful'
+                          ? 'bg-[#10B981]/10 text-[#047857]'
+                          : tx.status === 'pending'
+                            ? 'bg-[#F59E0B]/10 text-[#B45309]'
+                            : 'bg-[#EF4444]/10 text-[#B91C1C]'
+                      }`}
+                    >
+                      {tx.statusLabel}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#F6F6F6] p-3 text-[0.75rem] text-[#6E6E6E]">
         <ShieldAlert className="h-4 w-4 shrink-0 text-[#FF7A00]" />
         <span>
-          Avertissement : SUNGA ne conserve aucun fonds financier. Toutes les opérations sont des références de simulation locale en attendant l&apos;intégration des passerelles bancaires et Mobile Money partenaires.
+          SUNGA ne conserve aucun fonds financier. Seules les opérations confirmées par Supabase et les prestataires de paiement partenaires apparaissent ici.
         </span>
       </div>
     </div>

@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { CayoAiActionResult, CayoAiFeedbackItem, CayoAiFeedbackRating } from '../cayoAiTypes';
+import { useSungaI18n } from '../../i18n';
+import { getCayoAiCopy } from '../../i18n/locales/cayoAi25';
+import { normalizeUserFacingError } from '../../i18n/errorNormalizer';
 
 interface CayoAiFeedbackSheetProps {
   isOpen: boolean;
@@ -31,6 +34,8 @@ export const CayoAiFeedbackSheet: React.FC<CayoAiFeedbackSheetProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const { language } = useSungaI18n();
+  const copy = getCayoAiCopy(language);
   const [rating, setRating] = useState<CayoAiFeedbackRating>(initialRating);
   const [correctedResponse, setCorrectedResponse] = useState('');
   const [explanation, setExplanation] = useState('');
@@ -63,7 +68,11 @@ export const CayoAiFeedbackSheet: React.FC<CayoAiFeedbackSheetProps> = ({
     });
     setIsSaving(false);
     if (!res.ok) {
-      setFeedbackError(res.error ?? 'Impossible d’enregistrer votre évaluation.');
+      setFeedbackError(
+        res.error
+          ? normalizeUserFacingError(res.error, { language }).message
+          : copy.feedbackSaveError,
+      );
       return;
     }
     onClose();
@@ -86,12 +95,12 @@ export const CayoAiFeedbackSheet: React.FC<CayoAiFeedbackSheetProps> = ({
             id="cayo-feedback-title"
             className="font-['Manrope',sans-serif] text-[1.0625rem] font-extrabold tracking-[-0.015em]"
           >
-            Évaluer la réponse Cayo AI
+            {copy.feedbackTitle}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer l’évaluation"
+            aria-label={copy.feedbackClose}
             className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F3] text-[#151515] hover:bg-[#EAEAE6] dark:bg-[#2A2A27] dark:text-[#FFFFFF]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -105,7 +114,7 @@ export const CayoAiFeedbackSheet: React.FC<CayoAiFeedbackSheetProps> = ({
         ) : null}
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Utilité de la réponse">
+          <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label={copy.feedbackRatingLabel}>
             <button
               type="button"
               role="radio"
@@ -118,7 +127,7 @@ export const CayoAiFeedbackSheet: React.FC<CayoAiFeedbackSheetProps> = ({
               }`}
             >
               <ThumbsUp className="h-4 w-4" aria-hidden="true" />
-              <span>Utile</span>
+              <span>{copy.feedbackHelpful}</span>
             </button>
 
             <button
@@ -133,7 +142,7 @@ export const CayoAiFeedbackSheet: React.FC<CayoAiFeedbackSheetProps> = ({
               }`}
             >
               <ThumbsDown className="h-4 w-4" aria-hidden="true" />
-              <span>Non utile</span>
+              <span>{copy.feedbackNotHelpful}</span>
             </button>
           </div>
 
@@ -142,14 +151,14 @@ export const CayoAiFeedbackSheet: React.FC<CayoAiFeedbackSheetProps> = ({
               htmlFor="cayo-feedback-correction"
               className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
             >
-              Réponse corrigée (optionnel)
+              {copy.feedbackCorrectedLabel}
             </label>
             <textarea
               id="cayo-feedback-correction"
               rows={3}
               value={correctedResponse}
               onChange={(e) => setCorrectedResponse(e.target.value)}
-              placeholder="Indiquez la réponse idéale à envoyer la prochaine fois…"
+              placeholder={copy.feedbackCorrectedPlaceholder}
               className="w-full resize-none rounded-2xl border border-[#E6E6E2] bg-[#FAFAFA] px-3.5 py-2.5 text-[0.875rem] text-[#151515] placeholder:text-[#8A8A86] focus:border-[#FF7A00] focus:outline-none dark:border-[#32322F] dark:bg-[#232321] dark:text-[#FFFFFF]"
             />
           </div>
@@ -159,14 +168,14 @@ export const CayoAiFeedbackSheet: React.FC<CayoAiFeedbackSheetProps> = ({
               htmlFor="cayo-feedback-explanation"
               className="block text-[0.8125rem] font-semibold text-[#151515] dark:text-[#FFFFFF]"
             >
-              Explication pour améliorer Cayo AI (optionnel)
+              {copy.feedbackExplanationLabel}
             </label>
             <textarea
               id="cayo-feedback-explanation"
               rows={2}
               value={explanation}
               onChange={(e) => setExplanation(e.target.value)}
-              placeholder="Ex. Préciser le tarif de déplacement selon la commune…"
+              placeholder={copy.feedbackExplanationPlaceholder}
               className="w-full resize-none rounded-2xl border border-[#E6E6E2] bg-[#FAFAFA] px-3.5 py-2.5 text-[0.875rem] text-[#151515] placeholder:text-[#8A8A86] focus:border-[#FF7A00] focus:outline-none dark:border-[#32322F] dark:bg-[#232321] dark:text-[#FFFFFF]"
             />
           </div>
@@ -186,14 +195,14 @@ export const CayoAiFeedbackSheet: React.FC<CayoAiFeedbackSheetProps> = ({
               onClick={onClose}
               className="min-h-[44px] cursor-pointer rounded-full px-4 text-[0.875rem] font-semibold text-[#5E5E5B] hover:bg-[#F5F5F3] dark:text-[#B5B5B0] dark:hover:bg-[#282825]"
             >
-              Annuler
+              {copy.cancel}
             </button>
             <button
               type="submit"
               disabled={isSaving}
               className="min-h-[44px] cursor-pointer rounded-full bg-[#FF7A00] px-5 text-[0.875rem] font-bold text-[#FFFFFF] transition-colors hover:bg-[#E86E00] disabled:opacity-60"
             >
-              {isSaving ? 'Enregistrement…' : 'Enregistrer'}
+              {isSaving ? copy.saving : copy.save}
             </button>
           </div>
         </form>

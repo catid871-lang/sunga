@@ -12,15 +12,13 @@ import {
   MoreVertical,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   SlidersHorizontal,
   User,
   X,
 } from 'lucide-react';
-import { DEMO_PROVIDERS, DemoProvider } from '../../data/sungaMockData';
+import { DemoProvider } from '../../data/sungaMockData';
 import { useSungaI18n } from '../../i18n';
-import { DEMO_CLIENT_PARTICIPANT } from '../../missions/missionDemoData';
 import {
   computeMissionSummaryMetrics,
   filterMissionsForClient,
@@ -185,7 +183,7 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
   onBack,
   initialMissionId = null,
   onClearInitialMission,
-  clientParticipant = DEMO_CLIENT_PARTICIPANT,
+  clientParticipant = { id: '', fullName: '', initials: '', commune: '' },
   lockedRole,
 }) => {
   const { t, language } = useSungaI18n();
@@ -212,7 +210,6 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
     reportDispute,
     markNotificationRead,
     markAllNotificationsRead,
-    resetDemoMissions,
   } = useMissions();
 
   const [selectedMissionId, setSelectedMissionId] = useState<string | null>(initialMissionId);
@@ -688,30 +685,6 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
                     <div className="my-1 border-t border-[#ECECE9] dark:border-[#2A2A28]" />
                   </>
                 ) : null}
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={async () => {
-                    setShowHeaderMenu(false);
-                    try {
-                      await resetDemoMissions();
-                      setScreenFeedback({
-                        tone: 'info',
-                        message: 'Données de démonstration actualisées.',
-                      });
-                    } catch {
-                      setScreenFeedback({
-                        tone: 'error',
-                        message: 'Impossible d’actualiser les missions pour le moment.',
-                      });
-                    }
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2 px-3.5 py-2.5 text-start text-[0.875rem] font-medium text-[#5C5C5A] hover:bg-[#F6F6F4] hover:text-[#151515] dark:text-[#A3A3A0] dark:hover:bg-[#252523] dark:hover:text-[#FFFFFF]"
-                >
-                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  <span>Actualiser la démo</span>
-                </button>
               </div>
             ) : null}
           </div>
@@ -1075,35 +1048,9 @@ export const WebMissionsScreen: React.FC<WebMissionsScreenProps> = ({
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <ul className="divide-y divide-[#ECECE9] overflow-y-auto pr-1 dark:divide-[#2A2A28]">
-              {DEMO_PROVIDERS.map((prov) => (
-                <li key={prov.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPickedProvider(prov);
-                      setShowProviderPicker(false);
-                    }}
-                    className="sunga-pressable flex w-full cursor-pointer items-center gap-3 py-3 text-start hover:bg-[#F9F9F8] dark:hover:bg-[#232321]"
-                  >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#151515] text-[0.8125rem] font-bold text-[#FFFFFF] dark:bg-[#2A2A28]">
-                      {prov.initials}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[0.875rem] font-semibold text-[#151515] dark:text-[#FFFFFF]">
-                        {prov.fullName}
-                      </p>
-                      <p className="truncate text-[0.75rem] text-[#666664] dark:text-[#A3A3A0]">
-                        {prov.profession} · {prov.commune}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-[0.8125rem] font-bold text-[#FF7A00]">
-                      Choisir
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="rounded-xl border border-[#ECECE9] bg-[#F9F9F8] px-4 py-6 text-center text-[0.875rem] text-[#5C5C5A] dark:border-[#2A2A28] dark:bg-[#232321] dark:text-[#A3A3A0]">
+              Sélectionnez un prestataire directement depuis la recherche ou sa fiche profil pour envoyer une demande.
+            </div>
           </div>
         </div>
       ) : null}

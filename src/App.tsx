@@ -2,10 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, RefreshCw } from 'lucide-react';
 import { User } from '@supabase/supabase-js';
 import {
-  DEFAULT_DEMO_PROFILE,
-  DEMO_CONVERSATIONS,
   DemoConversation,
   DemoProvider,
+  EMPTY_USER_PROFILE,
   ServiceCategoryId,
   UserProfileState,
 } from './data/sungaMockData';
@@ -64,7 +63,6 @@ import {
   isSafePreviewableImageAttachment,
   isSafePreviewableVideoAttachment,
   isValidChatAttachmentObjectPath,
-  localDemoChatAdapter,
   mergeMessageTranslations,
   mergePaginatedMessages,
   MessageTranslationMap,
@@ -88,8 +86,12 @@ import {
   WebRegisterScreen,
 } from './components/WebRegisterScreen';
 import { MissionProvider, useMissions } from './missions/MissionContext';
-import { DEMO_CLIENT_PARTICIPANT } from './missions/missionDemoData';
-import { SungaI18nProvider, useSungaI18n } from './i18n';
+import {
+  createSupabaseMissionAdapter,
+  SupabaseMissionParticipantProfileRow,
+  SupabaseMissionRow,
+} from './missions/supabaseMissionAdapter';
+import { getUiChromeCopy, SungaI18nProvider, useSungaI18n } from './i18n';
 import { SungaThemeProvider } from './theme/ThemeContext';
 import { ClientLayout } from './spaces/client/ClientLayout';
 import { ClientRouteId } from './spaces/client/ClientRoutes';
@@ -306,6 +308,7 @@ function AppContent() {
     actionableCountForActiveRole,
     createMission,
     setActiveRole,
+    resetDemoMissions: reloadMissions,
     toastMessage,
     clearToast,
   } = useMissions();
@@ -361,10 +364,10 @@ function AppContent() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('visitor') === '1') {
-        return { ...DEFAULT_DEMO_PROFILE, isVisitor: true };
+        return { ...EMPTY_USER_PROFILE, isVisitor: true };
       }
     }
-    return DEFAULT_DEMO_PROFILE;
+    return EMPTY_USER_PROFILE;
   });
   const profileSyncRef = useRef<{ authUserId?: string | null; isVisitor?: boolean }>({
     authUserId: profile.authUserId,
@@ -391,6 +394,10 @@ function AppContent() {
       });
     }
   }, [profile.authUserId]);
+
+  useEffect(() => {
+    void reloadMissions();
+  }, [profile.authUserId, reloadMissions]);
 
   useEffect(() => {
     registerRemoteSyncHandler(async (code) => {
@@ -510,9 +517,7 @@ function AppContent() {
     return createChatApplicationService(adapter, realtimeAdapter);
   }, []);
 
-  const [conversations, setConversations] = useState<readonly DemoConversation[]>(() =>
-    isRemoteChatMode ? [] : DEMO_CONVERSATIONS,
-  );
+  const [conversations, setConversations] = useState<readonly DemoConversation[]>([]);
   const [chatLoaded, setChatLoaded] = useState(false);
   const [chatLoadError, setChatLoadError] = useState<string | null>(null);
   const [chatActionError, setChatActionError] = useState<string | null>(null);
@@ -575,8 +580,7 @@ function AppContent() {
       return;
     }
 
-    const loaded = await localDemoChatAdapter.loadConversations(DEMO_CONVERSATIONS);
-    setConversations(loaded);
+    setConversations([]);
     setChatLoaded(true);
   };
 
@@ -594,18 +598,14 @@ function AppContent() {
             lastRemoteSyncRef.current = Date.now();
             setConversations(applyLocalArchivedPreferences(res.data, profile.authUserId));
           } else {
-            // Aucun fallback silencieux vers DEMO_CONVERSATIONS en mode Supabase.
             setConversations([]);
             setChatLoadError(res.error || 'Impossible de charger vos conversations.');
           }
           setChatLoaded(true);
         });
     } else {
-      void localDemoChatAdapter.loadConversations(DEMO_CONVERSATIONS).then((loaded) => {
-        if (!active) return;
-        setConversations(loaded);
-        setChatLoaded(true);
-      });
+      setConversations([]);
+      setChatLoaded(true);
     }
 
     return () => {
@@ -656,11 +656,6 @@ function AppContent() {
     chatLoaded,
     remoteChatService,
   ]);
-
-  useEffect(() => {
-    if (!chatLoaded || isRemoteChatMode) return;
-    void localDemoChatAdapter.saveConversations(conversations, DEMO_CONVERSATIONS);
-  }, [conversations, chatLoaded, isRemoteChatMode]);
 
   useEffect(() => {
     const currentUserId = profile.authUserId;
@@ -1295,7 +1290,7 @@ function AppContent() {
       void clearAccountMediaBlobs(prevAuthUserId);
     }
     sungaQueryClient.clear();
-    setProfile(DEFAULT_DEMO_PROFILE);
+    setProfile(EMPTY_USER_PROFILE);
     setAuthoritativeDbRole(null);
     setProfileResolutionError(null);
     setRoleResolutionPhase('unauthenticated');
@@ -1879,18 +1874,13 @@ function AppContent() {
       );
     }
 
-    const activeParticipant = profile.authUserId
-      ? {
-          id: profile.authUserId,
-          fullName:
-            `${profile.firstName} ${profile.lastName}`.trim() ||
-            DEMO_CLIENT_PARTICIPANT.fullName,
-          initials:
-            `${profile.firstName[0] ?? 'S'}${profile.lastName[0] ?? 'U'}`.toUpperCase(),
-          commune: profile.commune || DEMO_CLIENT_PARTICIPANT.commune,
-          quartier: profile.quartier || DEMO_CLIENT_PARTICIPANT.quartier,
-        }
-      : DEMO_CLIENT_PARTICIPANT;
+    const activeParticipant = {
+      id: profile.authUserId ?? '',
+      fullName: `${profile.firstName} ${profile.lastName}`.trim(),
+      initials: `${profile.firstName[0] ?? ''}${profile.lastName[0] ?? ''}`.toUpperCase(),
+      commune: profile.commune || '',
+      quartier: profile.quartier || '',
+    };
 
     if (effectiveRole === 'provider') {
       return (
@@ -2314,15 +2304,15 @@ function AppContent() {
           >
             <div className="mb-8">
               <h1 className="text-[24px] font-bold leading-tight text-[#151515] dark:text-[#FFFFFF]">
-                Bon retour
+                {t.auth.loginTitle}
               </h1>
               <p className="mt-1.5 text-[15px] leading-6 text-[#6E6E6E] dark:text-[#9CA3AF]">
-                Connectez-vous à votre compte SUNGA.
+                {t.auth.loginSubtitle}
               </p>
             </div>
 
             <WebAuthInput
-              label="Adresse e-mail"
+              label={t.settingsExtra.accountEmailLabel}
               isEmail
               value={email}
               onChange={(val) => {
@@ -2332,13 +2322,13 @@ function AppContent() {
                 if (noticeMessage) setNoticeMessage(null);
                 if (unconfirmedEmail) setUnconfirmedEmail(null);
               }}
-              placeholder="exemple@domaine.com"
+              placeholder="name@domain.com"
               autoComplete="email"
               error={emailError}
             />
 
             <WebAuthInput
-              label="Mot de passe"
+              label={t.auth.passwordLabel}
               isPassword
               value={password}
               onChange={(val) => {
@@ -2346,7 +2336,7 @@ function AppContent() {
                 if (passwordError) setPasswordError(undefined);
                 if (loginErrorMessage) setLoginErrorMessage(null);
               }}
-              placeholder="Votre mot de passe"
+              placeholder="••••••••"
               autoComplete="current-password"
               error={passwordError}
             />
@@ -2375,8 +2365,11 @@ function AppContent() {
                     )}
                     <span>
                       {resendCooldown > 0
-                        ? `Renvoyer l'e-mail (${resendCooldown} s)`
-                        : "Renvoyer l'e-mail de confirmation"}
+                        ? getUiChromeCopy(language).resendEmailCooldown.replace(
+                            '{seconds}',
+                            String(resendCooldown),
+                          )
+                        : getUiChromeCopy(language).resendEmailCta}
                     </span>
                   </button>
                 ) : null}
@@ -2417,55 +2410,7 @@ function AppContent() {
                   onClick={() => navigateTo('register')}
                   className="inline-flex min-h-[44px] cursor-pointer items-center px-3 text-[15px] font-bold text-[#FF7A00] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF7A00]"
                 >
-                  Créer un compte
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProfile((prev) => ({
-                      ...prev,
-                      authUserId: 'demo-provider-id',
-                      accountType: 'provider',
-                      firstName: 'Christian',
-                      lastName: 'Mulamba',
-                      middleName: '',
-                      joinedDemoDate: '',
-                      isVisitor: false,
-                      providerDetails: {
-                        displayName: 'Christian Mulamba',
-                        mainProfession: '',
-                        skills: '',
-                        yearsExperience: '',
-                        description: '',
-                        indicativeRates: '',
-                        minPrice: null,
-                        maxPrice: null,
-                        currency: 'CDF',
-                        interventionZone: '',
-                        availability: '',
-                        videoDemoLabel: '',
-                        portfolioLabels: [],
-                        publishedServices: [],
-                        isVerifiedDemo: false,
-                        isVisible: true,
-                        accountStatus: 'active',
-                        verificationBadgeStatus: 'unverified',
-                        promotionStatus: 'none',
-                        promotionStartDate: '',
-                        promotionEndDate: '',
-                        promotionMediaUrl: undefined,
-                      },
-                    }));
-                    setAuthoritativeDbRole('provider');
-                    setProfileResolutionError(null);
-                    setRoleResolutionPhase('resolved');
-                    setProviderRoute('dashboard');
-                    navigateTo('main');
-                  }}
-                  className="mt-2 inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-xl bg-[#171717] px-4 py-2 text-[13px] font-bold text-[#FFFFFF] shadow hover:bg-[#262626] transition-colors"
-                >
-                  Mode Prestataire Démo (Tester SUNGA ONE)
+                  {t.auth.registerLink}
                 </button>
               </div>
             </div>
@@ -2496,13 +2441,57 @@ export default function App() {
     }
   }, [showSplash]);
 
+  const supabaseMissionAdapter = useMemo(
+    () =>
+      createSupabaseMissionAdapter(() => {
+        const client = isSupabaseConfigured() ? getSupabaseClient() : null;
+        if (!client) return null;
+        return {
+          selectMissions: async () => {
+            const { data: sessionData } = await client.auth.getSession();
+            if (!sessionData?.session?.user) {
+              return { data: [], error: null };
+            }
+            const { data, error } = await client
+              .from('missions')
+              .select('id, client_id, provider_id, status, title, description, created_at, updated_at')
+              .order('created_at', { ascending: false });
+            const rows = Array.isArray(data)
+              ? data.map((row) => ({
+                  ...(row as Omit<SupabaseMissionRow, 'completed_at'>),
+                  completed_at: null,
+                }))
+              : null;
+            return {
+              data: rows,
+              error: error ? { message: error.message } : null,
+            };
+          },
+          selectParticipants: async (missionIds) => {
+            if (missionIds.length === 0) {
+              return { data: [], error: null };
+            }
+            const { data, error } = await client
+              .from('mission_participant_profiles')
+              .select('mission_id, mission_status, user_id, first_name, last_name, commune, neighborhood, avatar_path, account_type, role_in_mission')
+              .in('mission_id', [...missionIds]);
+            return {
+              data: (data as SupabaseMissionParticipantProfileRow[] | null) ?? null,
+              error: error ? { message: error.message } : null,
+            };
+          },
+        };
+      }),
+    [],
+  );
+
   return (
     <SungaErrorBoundary>
       <QueryClientProvider client={sungaQueryClient}>
         <SungaI18nProvider>
           <SungaThemeProvider>
             <SystemStateProvider>
-              <MissionProvider>
+              <MissionProvider adapter={supabaseMissionAdapter}>
                 <AppContent />
                 {showSplash ? (
                   <SungaSplashScreen

@@ -504,6 +504,10 @@ test('Phone helpers remain safe for optional profile phone numbers', () => {
 
   const emailOnlyProfile = {
     ...DEFAULT_DEMO_PROFILE,
+    firstName: 'Jean',
+    lastName: 'Kabila',
+    commune: 'Gombe',
+    quartier: 'Socimat',
     email: 'client@sunga.cd',
     phoneDigits: '',
   };

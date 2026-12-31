@@ -1,5 +1,6 @@
 import type { ClientRouteId } from '../spaces/client/ClientRoutes';
 import type { ProviderRouteId } from '../spaces/provider/ProviderRoutes';
+import { getNotificationCenterCopy } from '../i18n/locales/pulseNotif25';
 
 export type NotificationCategory =
   | 'messages'
@@ -48,8 +49,17 @@ export const NOTIFICATION_PREFERENCE_LABELS: Readonly<
   },
 };
 
-export function getNotificationPreferenceLabels(_language?: string): Record<NotificationKnownPreferenceKey, { title: string; description: string }> {
-  return NOTIFICATION_PREFERENCE_LABELS as Record<NotificationKnownPreferenceKey, { title: string; description: string }>;
+export function getNotificationPreferenceLabels(
+  language?: string | null,
+): Record<NotificationKnownPreferenceKey, { title: string; description: string }> {
+  return getNotificationCenterCopy(language ?? 'fr').preferences;
+}
+
+export function getNotificationCategoryLabel(
+  category: NotificationCategory,
+  language?: string | null,
+): string {
+  return getNotificationCenterCopy(language ?? 'fr').categories[category];
 }
 
 export interface NotificationMetadata {

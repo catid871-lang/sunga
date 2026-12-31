@@ -82,7 +82,7 @@ export const WebProviderCard: React.FC<WebProviderCardProps> = ({
               <>
                 <span>{provider.rating.toFixed(1)}</span>
                 <span className="font-normal text-[#4A4A4A]">
-                  ({provider.reviewCount} {provider.isDemo === false ? 'avis' : 'avis démo'})
+                  ({provider.reviewCount} avis)
                 </span>
               </>
             )}
@@ -97,7 +97,7 @@ export const WebProviderCard: React.FC<WebProviderCardProps> = ({
             ) : provider.isAvailableNow ? (
               <>
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-[#FF7A00]" aria-hidden="true" />
-                <span>{provider.isDemo === false ? 'Disponible' : 'Disponible (démo)'}</span>
+                <span>Disponible</span>
               </>
             ) : (
               <>

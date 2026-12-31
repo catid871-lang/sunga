@@ -1,5 +1,7 @@
 import React from 'react';
 import { SungaPulseActivity } from '../../chat/sungaPulse';
+import { useSungaI18n } from '../../i18n';
+import { getSungaPulseCopy } from '../../i18n/locales/pulseNotif25';
 
 interface SungaPulseParticlesProps {
   size?: 'sm' | 'md';
@@ -38,9 +40,13 @@ export const SungaPulseWaveGlyph: React.FC<SungaPulseParticlesProps> = ({ size =
   </span>
 );
 
-export function getSungaPulseLabel(activity: SungaPulseActivity): string {
-  if (activity === 'typing') return 'écrit…';
-  if (activity === 'preparing') return 'prépare une réponse…';
+export function getSungaPulseLabel(
+  activity: SungaPulseActivity,
+  language?: string | null,
+): string {
+  const copy = getSungaPulseCopy(language ?? 'fr');
+  if (activity === 'typing') return copy.typing;
+  if (activity === 'preparing') return copy.preparing;
   return '';
 }
 
@@ -54,8 +60,9 @@ interface SungaPulseHeaderStatusProps {
 export const SungaPulseHeaderStatus: React.FC<SungaPulseHeaderStatusProps> = ({
   activity,
 }) => {
+  const { language } = useSungaI18n();
   if (activity === 'idle') return null;
-  const label = getSungaPulseLabel(activity);
+  const label = getSungaPulseLabel(activity, language);
 
   return (
     <small
@@ -87,8 +94,9 @@ export const SungaPulseActivityZone: React.FC<SungaPulseActivityZoneProps> = ({
   activity,
   participantName,
 }) => {
+  const { language } = useSungaI18n();
   if (activity === 'idle') return null;
-  const label = getSungaPulseLabel(activity);
+  const label = getSungaPulseLabel(activity, language);
   const firstName = participantName.trim().split(/\s+/)[0] || participantName;
 
   return (
@@ -123,8 +131,9 @@ interface SungaPulseListPreviewProps {
  * Aperçu discret pour la liste de conversations (plusieurs discussions simultanées).
  */
 export const SungaPulseListPreview: React.FC<SungaPulseListPreviewProps> = ({ activity }) => {
+  const { language } = useSungaI18n();
   if (activity === 'idle') return null;
-  const label = getSungaPulseLabel(activity);
+  const label = getSungaPulseLabel(activity, language);
 
   return (
     <p
